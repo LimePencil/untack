@@ -1,0 +1,38 @@
+{
+  "fixture": "agent-report", "oracle": "author_known_inputs_and_package_xml", "kind": "synthetic_ooxml",
+  "workbook": {
+    "date1904_attribute": "0", "date_system": "1900",
+    "defined_names": [
+      {"name": "BudgetRecords", "text": "'사업비'!$B$4:$B$5"},
+      {"name": "LocalReserve", "localSheetId": "0", "text": "'사업비'!$B$6"},
+      {"name": "HiddenMarker", "hidden": "1", "text": "'보관'!$B$2"}
+    ]
+  },
+  "sheets": [
+    {"name": "사업비", "sheet_id": "1", "visibility": "visible", "part": "xl/worksheets/sheet1.xml", "declared_dimension": "A1:D13", "observed_dimension": "A1:D13",
+      "absent_cells": ["B1", "C1", "D1"], "merged_ranges": ["A1:D1"], "hidden_rows": [6], "hidden_columns": [{"min": 4, "max": 4}],
+      "cells": {
+        "A1": {"stored_kind": "string", "text": "2026년 연구개발 사업비", "attributes": {"t": "inlineStr"}},
+        "A3": {"stored_kind": "string", "text": "항목"}, "B3": {"stored_kind": "string", "text": "금액(원)"},
+        "C3": {"stored_kind": "string", "text": "집행률"}, "D3": {"stored_kind": "string", "text": "소요시간"},
+        "A4": {"stored_kind": "string", "text": "연구"},
+        "B4": {"stored_kind": "number", "attributes": {"s": "4"}, "v": {"state": "present", "text": "1200"}, "number_format": "\"₩\"#,##0"},
+        "C4": {"stored_kind": "number", "attributes": {"s": "5"}, "v": {"state": "present", "text": "0.25"}, "number_format": "0.0%"},
+        "D4": {"stored_kind": "number", "attributes": {"s": "2"}, "v": {"state": "present", "text": "1.5"}, "number_format": "[h]:mm:ss", "derived_duration_hours": 36},
+        "A5": {"stored_kind": "string", "text": "개발"}, "B5": {"stored_kind": "number", "v": {"state": "present", "text": "1800"}},
+        "A6": {"stored_kind": "string", "text": "예비"}, "B6": {"stored_kind": "number", "v": {"state": "present", "text": "500"}},
+        "A8": {"stored_kind": "string", "text": "총사업비"},
+        "B8": {"stored_kind": "number", "formula": {"text": "SUM(B4:B5)", "attributes": {}}, "v": {"state": "present", "text": "3000"}, "cache_freshness": "unknown"},
+        "A10": {"stored_kind": "string", "text": "관리번호"},
+        "B10": {"stored_kind": "number", "attributes": {"s": "3"}, "v": {"state": "present", "text": "123"}, "number_format": "000000", "derived_identifier": "000123"},
+        "B11": {"stored_kind": "string", "text_repeat": {"text": "한글😀", "count": 2000}, "unicode_scalar_count": 6000, "utf8_bytes": 20000},
+        "A12": {"stored_kind": "string", "text": "외부 링크"}, "A13": {"stored_kind": "string", "text": "보관 이동"}
+      },
+      "hyperlinks": [{"ref": "A12", "relationship_id": "link1", "target": "https://example.invalid/report", "target_mode": "External", "tooltip": "문서"}, {"ref": "A13", "location": "'보관'!B2", "display": "보관 이동"}],
+      "comments": [{"ref": "B4", "author": "작성자", "text": "실험비", "part": "xl/comments1.xml"}]
+    },
+    {"name": "보관", "sheet_id": "2", "visibility": "hidden", "part": "xl/worksheets/sheet2.xml", "declared_dimension": "A1:B2", "observed_dimension": "A1:B2", "cells": {"B2": {"stored_kind": "number", "v": {"state": "present", "text": "77"}}}},
+    {"name": "내부", "sheet_id": "3", "visibility": "veryHidden", "part": "xl/worksheets/sheet3.xml", "declared_dimension": "A2:B2", "observed_dimension": "A2:B2", "cells": {"B2": {"stored_kind": "number", "v": {"state": "present", "text": "88"}}}}
+  ],
+  "independent_arithmetic": {"B4_plus_B5": 3000, "B4_plus_B5_plus_hidden_B6": 3500, "exclude_total_row": 8}
+}

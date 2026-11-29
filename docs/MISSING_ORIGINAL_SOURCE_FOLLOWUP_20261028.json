@@ -1,0 +1,143 @@
+{
+  "date": "2026-10-28",
+  "scope": "Reviewed acquisition/classification and separately retained parser outcomes; documentation only",
+  "draft_base": "4954ac0",
+  "issues_remain_open": [
+    9,
+    24,
+    35,
+    41
+  ],
+  "positive_new_native_missing_feature_witnesses": 0,
+  "report_sha256": "89099c215a6bdea17664e21399942aa65844b1d5a822af4c5184b5677f9a2f8f",
+  "primary_sources": {
+    "goe_page": "https://www.goe.go.kr/goe/na/ntt/selectNttInfo.do?mi=10961&nttSn=1038595",
+    "goe_attachment": "https://www.goe.go.kr/resource/old/BBSMSTR_000000000144/BBS_202312050955189171.cell",
+    "moel_page": "https://www.moel.go.kr/local/seoul/info/dataroom/view.do?bbs_seq=20261000122",
+    "moel_attachment": "https://www.moel.go.kr/local/seoul/common/downloadFile.do?file_seq=20261000216&bbs_seq=20261000122&bbs_id=LOCAL5",
+    "kpc_listing": "https://license.kpc.or.kr/nasec/kpc/exprbrfrum/koasGuide.do",
+    "kpc_sample": "https://license.kpc.or.kr/nasec/download.do?filename=KOAS%5cITQ_file_for_KOAS4.2.zip",
+    "hancom_table": "https://support.hancom.com/47222cdf-4efb-471d-a1a0-6d20ccc995f6",
+    "hancom_filter": "https://support.hancom.com/aab3398f-de3f-4f34-9019-2e52873f26bf",
+    "filter_video": "https://www.youtube.com/watch?v=q5nSLmnMU0E",
+    "youngjin_book": "https://shop.youngjin.com/goods/view?no=95",
+    "youngjin_existing_examples": "http://ndisk2.youngjin.com/cd/9788931462098/CD.zip",
+    "iamg_official_catalog_relationship": "https://iamg.org/become-a-member/",
+    "iamg_media211": "https://iamgmembers.org/catalog/index.php?cPath=65&main_page=product_info&products_id=211",
+    "iamg_media209": "https://iamgmembers.org/catalog/index.php?cPath=65&main_page=product_info&products_id=209",
+    "ddk_readme_txt": "https://raw.githubusercontent.com/joncampbell123/windows_sdk_collection/d2552b4753e8bbd7d2b9193c555120543d8c248e/win/3.1/mswin/ddk/dct_pct/readme.txt",
+    "ddk_dctsetup_inf": "https://raw.githubusercontent.com/joncampbell123/windows_sdk_collection/d2552b4753e8bbd7d2b9193c555120543d8c248e/win/3.1/mswin/ddk/dct_pct/dctsetup.inf",
+    "ddk_pctsetup_inf": "https://raw.githubusercontent.com/joncampbell123/windows_sdk_collection/d2552b4753e8bbd7d2b9193c555120543d8c248e/win/3.1/mswin/ddk/dct_pct/pctsetup.inf"
+  },
+  "new_original_attachments": [
+    {
+      "source": "goe_attachment",
+      "bytes": 1393832,
+      "sha256": "40a3883311e5227484283965501b6d54a883895a7cb3e35cf334d251448cc883",
+      "classification": "CFB encrypted-package wrapper; inner workbook unclassified",
+      "parser_exit": 1,
+      "parser_error": "extraction_failed",
+      "decryption_attempted": false
+    },
+    {
+      "source": "moel_attachment",
+      "bytes": 1358231,
+      "sha256": "dfa7cac3b3429cd981a119e5d37bb4178f7ff6873dc72ded30473179e0c49d73",
+      "classification": "OOXML macro-enabled workbook package",
+      "zip_entries": 40,
+      "parser_exit": 2,
+      "extraction_status": "partial",
+      "sheets": 7,
+      "warnings": [
+        "unsupported_drawings",
+        "unsupported_extensions"
+      ],
+      "diagnostic_scope": "drawing package parts",
+      "macros_executed": false
+    }
+  ],
+  "other_routes": {
+    "kpc": {
+      "sample_sha256": "bcfd90597ed4934e7080de964c762874b0515649e170edf7c657be6c222b5c58",
+      "directory_entries": 4,
+      "direct_spreadsheet_members": 0,
+      "scope": "folder/JPEG/WMV/HWP classification, not arbitrary opaque payload absence"
+    },
+    "hancom_video": {
+      "new_originals": 0,
+      "existing_example_archive_sha256": "7ab8728eaae7c1e6200edc3d387997cde7324ef03d4af03894c0481e33fe7881",
+      "prior_originals_rehashed": 73,
+      "scope": "same book/example route; direct description has no workbook link; shortened retailer links unresolved; on-screen workbook identity unproved"
+    },
+    "iamg": {
+      "new_originals": 0,
+      "scope": "physical-media catalog lead only; availability/fulfillment/package inclusion unverified; no purchase/login/contact"
+    },
+    "other_chart_companions": {
+      "links_rechecked": 170,
+      "exact_saved_target_identities": 7,
+      "original_charts": 11,
+      "non_petro_links": 48,
+      "petro_links": 122,
+      "new_catalog_blobs": 8,
+      "new_workbooks": 0,
+      "ledger_reclassified": false,
+      "scope": "README and two INF catalogs identify known four Excel members; no explicit Sheet1 entry/rename; no generic installer/edition/global absence inference"
+    }
+  },
+  "evidence": {
+    "acquisition_campaign": {
+      "author_manifest_sha256": "0f400d10355207441c9a81e52b2dd555ec10f8aa1523249fcf703d25e69a88be",
+      "review_manifest_sha256": "016d9f012d3bdd3fe9713eb4cfb8fefac595c9c8be190762e9bd789087b7e0dd",
+      "author_checks": 149
+    },
+    "video_description": {
+      "author_manifest_sha256": "c731cd7feb16e39a50959d05e8b60f0c24c0f7d569b5b457b16173715215197c",
+      "review_manifest_sha256": "d88031d981fe9322dbf067584a60b2af678265b0e1faa9f55505b63081386bb5",
+      "author_checks": 90
+    },
+    "iamg_media": {
+      "author_manifest_sha256": "c19b3c76e9f35b3178028765931a094ad787175ff582ef5f9b2d94406d2eeb69",
+      "root_review_sha256": "2ac07002003ab680dfe568c8edb3e657c2b4ac74c3c6af5a3f8c44475ff89a37",
+      "author_and_root_replay_checks": 108
+    },
+    "other_chart_catalogs": {
+      "author_manifest_sha256": "f16d8dee3a1c6137488cba84c6537994de70eafee43b951d35842d3586dbf91f",
+      "review_manifest_sha256": "f1c0fe3955c68261b4f4d1163f4bdef6cd845ce35c07223bf12d3db60f1f3143",
+      "author_checks": 735
+    }
+  },
+  "new_parser_validation": {
+    "extract_calls": 2,
+    "content_exports": 0,
+    "native_feature_census": false,
+    "source_hashes_stable": true,
+    "executable_sha256": "d4a09362cea78545e707e23d8702756933d192feb97afcf14dac5968c419eaa1",
+    "runner_sha256": "c1133e03d8003e043e71c303db37b5ed6d4824953bae4f08376dc36626ad46f3",
+    "receipts_sha256": "0241350ca7204a59388dcda768197a369e56c9d83f170c1966056e73a55cef9d",
+    "summary_sha256": "de699d48fc5ce12369f82b0c1ea5bb5b94c999e670a0619cb7d3a4302f0e2ae8",
+    "author_manifest_sha256": "d037bcfd841959722737cd691a124f70f8e7a2cf711ec9337f3c8d4d7e0eebf5",
+    "review_status": "PASS retained-receipt/output review; no CLI rerun",
+    "review_manifest_sha256": "0087f1fcc9ce06d9514c184421a2a4fca4ab1ca417e8b864c112fc02bca51745"
+  },
+  "inherited_unchanged_code_validation": {
+    "pull_request": 201,
+    "rust_passed": 1076,
+    "python_passed": 47,
+    "rust_ignored": 17,
+    "equal_models": 1437,
+    "equal_exports": 1437,
+    "locked_inputs": 2,
+    "comparison_processes": 5752,
+    "public_check_log_sha256": "f28e229bb2667839c5f903491d8f20d3cecb450240f69785e318d010b241eac8",
+    "regression_summary_sha256": "b9a1c9b43b74db5f1220d10744d4951cf677fb0060ad0a38d276205cc33f1c8a",
+    "fresh_full_test_run_claimed": false
+  },
+  "limits": [
+    "No confirmed missing native FONT/table/filter/repetition or older REFST/companion witness",
+    "Encrypted content remains unclassified; no native zero-count inference",
+    "No historical corpus-count expansion or original-alias substitution",
+    "Public-source search is bounded, not globally exhausted",
+    "No reader or runtime behavior changes"
+  ]
+}

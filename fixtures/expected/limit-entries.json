@@ -1,0 +1,1 @@
+{"fixture": "limit-entries", "kind": "synthetic_ooxml", "oracle": "author_known_inputs_and_package_xml", "zip_entries": 27, "limit_override": {"max_zip_entries": 16}, "expected_outcome_with_override": "resource_limit", "must_not_return_silent_success": true}

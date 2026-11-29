@@ -1,0 +1,1 @@
+{"fixture": "non-ooxml", "kind": "synthetic_non_workbook", "oracle": "author_known_input", "expected_support_status": "unsupported", "is_genuine_legacy_hancell": false, "failure_reason": "not_an_ooxml_workbook_package"}

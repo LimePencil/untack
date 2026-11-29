@@ -1,0 +1,424 @@
+{
+  "schema_version": 1,
+  "status": "passed",
+  "validated_at_utc": "2026-10-16T06:28:52.472529+00:00",
+  "binary": "$HOME/hancell_parse/target/release/hancell",
+  "binary_sha256": "94178248db9765501b610d0fcd37b610069383c40c5c4a6b40e41f55f13a3487",
+  "source_identity": {
+    "production_sources_sha256": "b3e9ee6bdbfe9e333d3376dd86a143ee0ff0a400673e4b9704998e9ee5ccf0dc",
+    "files_sha256": {
+      "Cargo.lock": "f85987b7fe13f8daa669730b9f0ded95d125f9137569d5b87d7b8d0940e37164",
+      "Cargo.toml": "c207e1e150af451060930fbce637cab4b534122f37f6098579d289b5bf68db28",
+      "crates/hancell-cli/Cargo.toml": "c5c4698b8437cc7917901fc7a5e5ab1051c453b497225a864aff8c38050127b0",
+      "crates/hancell-cli/src/main.rs": "77b0360758d459888f37d58d92de43b7419dfce5d46323187b33b2024b1fc9a0",
+      "crates/hancell-cli/src/output.rs": "963830737afb44ad9f022fc8eed39e83de801050c5862e15547b56cfe0c48fdd",
+      "crates/hancell-cli/src/sheets.rs": "26e474f1f076c3f1e81ca0c06d9b70c1f2fd862fa6696ac993432fe8354397dc",
+      "crates/hancell-core/Cargo.toml": "f2e36674ebb968ca43e597162909d44fe7007cc4e9509fe4bb61b2f4ca7de666",
+      "crates/hancell-core/src/address.rs": "c792ed75a4b7cefee02a83eea30351aba0ed46a9089b4ad89dfcf590195074d3",
+      "crates/hancell-core/src/content.rs": "6444bf7e1fe37df85de4cea057af10bfdc002c1af2524c77576b5e3f36c01960",
+      "crates/hancell-core/src/date_display.rs": "f48dade8ea3f08ef0697b73ccd3f29cb744819b9d09f51a11d0172fe00caa61d",
+      "crates/hancell-core/src/drawing_text.rs": "693476f56d1fb9fd9be28a5bd11df2c761e1d7b86e55f9e16656db26a344a405",
+      "crates/hancell-core/src/export.rs": "1b56fb3c1357a6b0fa47b2a9eab3f6e78ebee4efbe038122f2807c9ae27cad68",
+      "crates/hancell-core/src/extract.rs": "7681a3355d50ea965f8f321f0f3f0e739f36eed379f093192c89a4168fa64fbf",
+      "crates/hancell-core/src/formula_metadata.rs": "ae684bc98807d96a461d0ba44db1a66db9a567e2a089c1e8f531385eb70b1f5e",
+      "crates/hancell-core/src/legacy/cfb.rs": "ab73c382a2c7b4177e972ceb45fb7829b558d1a7afeffdfd96c665cef53dd49e",
+      "crates/hancell-core/src/legacy/drawing_text.rs": "89dafb880c74078aa1cf24670d0871832a06538463342c2ff0519911fa357d23",
+      "crates/hancell-core/src/legacy/formula.rs": "2a000c163c0f55ff5f275f67df1e25a30557bed3efc9c4647424ac4ce6fd98a8",
+      "crates/hancell-core/src/legacy/mod.rs": "e92d133c360ed0f0f9765ecbb9055edc8e9deb0bffe377b9a0070932f51495f9",
+      "crates/hancell-core/src/legacy/record.rs": "acf6c0b16db40c26a36779e300ba5377c0d872a1314013807fb860c86f8b73d2",
+      "crates/hancell-core/src/legacy/strings.rs": "74cf67f0108915635d439f6c7e2028461190d90ea3573aa3555cc55fc405be0c",
+      "crates/hancell-core/src/lib.rs": "555b6b2c379f9888b99c7ea956f5f99beedafcc906ef131e408cf181a2324240",
+      "crates/hancell-core/src/limits.rs": "943080b40cd5fe819772105c2e49a955c259c38a84763363058e8c030e6229f7",
+      "crates/hancell-core/src/model.rs": "aeff7bd12635d158fd3f6350d70701b2dab20c77ae0ee3ef9d10270eebd2d83b",
+      "crates/hancell-core/src/package.rs": "39944e977eb62759b67c906e72692e92a65dd2e5d6349f795123eb613cb6cfd0",
+      "crates/hancell-core/src/query.rs": "7ea9cd540e5ef6e42d5952f7033f819cbbd27887808c482c6d29d1ed3c959715",
+      "crates/hancell-core/src/tables.rs": "546ea26cc1fa96772aeaaf0074671352e674da75b3d2ab2809ff727b52d52a1d",
+      "crates/hancell-core/src/xml.rs": "ab19dfb83502ae874b5bb2bc68c205e24728b9dabc27307dd66cbdb12c6212d4",
+      "crates/hancell-core/src/xstring.rs": "b274206f093ef700e886d9576e4510ecffcf91189bfcfecf38127fc1c6a7bd2b"
+    },
+    "validator_sha256": "698cae9551e0ce44bd08d3c267dc204c4cc1a29bf8b44f52266e9d1ed66dc158"
+  },
+  "runner": "scripts/validate_legacy.py",
+  "detailed_artifacts": "data/legacy-review/release/validation.json",
+  "input_manifest": "data/legacy-research/public/manifest.jsonl",
+  "originals_redistributable": false,
+  "independent_adversarial_tests": {
+    "passed": 16,
+    "failed": 0,
+    "command": "cargo test -p hancell-core --test legacy_adversarial"
+  },
+  "documents": [
+    {
+      "sha256": "16e1a8d7fc9724c30461f7b8074c00efdce04e4eba502d669a6b34e9f6a1d82b",
+      "original_filename": "ITQ한셀_샘플문제.cell",
+      "sheets": [
+        {
+          "name": "문제",
+          "cells": 159,
+          "populated": 93,
+          "formulas": 0,
+          "merges": 4,
+          "drawings": 1
+        },
+        {
+          "name": "제1작업",
+          "cells": 159,
+          "populated": 93,
+          "formulas": 20,
+          "merges": 4,
+          "drawings": 1
+        },
+        {
+          "name": "제2작업",
+          "cells": 101,
+          "populated": 95,
+          "formulas": 0,
+          "merges": 0,
+          "drawings": 0
+        },
+        {
+          "name": "제3작업",
+          "cells": 119,
+          "populated": 79,
+          "formulas": 8,
+          "merges": 0,
+          "drawings": 0
+        },
+        {
+          "name": "제4작업",
+          "cells": 0,
+          "populated": 0,
+          "formulas": 0,
+          "merges": 0,
+          "drawings": 1
+        }
+      ],
+      "source_evidence": {
+        "cells_proven_against_original_workbook_stream": 538,
+        "formula_cache_and_token_bytes_proven": 28,
+        "derived_expressions_with_same_cell_source": 28
+      },
+      "canonical_json": {
+        "bytes": 320300,
+        "sha256": "d0fca0f5583c31d2eef18c071789ede8bf50077a0965818a443e8544f766b068",
+        "exit": 2
+      },
+      "markdown": {
+        "bytes": 6206,
+        "sha256": "f1f29567e579df2b3a814aff7800a7cf96eb3c2f1f51b82b6be9af34be8c3567",
+        "exit": 2
+      },
+      "html_views": [
+        {
+          "sheet": "문제",
+          "range": "B4:J15",
+          "html_bytes": 40632,
+          "html_sha256": "143780988c1687bd6304a2e15585e8783613cd5d0258bde2868641216f42b0b2",
+          "saved_strings_verified_in_html": 68,
+          "rendered_merges_verified": 4,
+          "drawing_paragraphs_verified_in_html_and_markdown": 1
+        },
+        {
+          "sheet": "제1작업",
+          "range": "B4:J15",
+          "html_bytes": 71658,
+          "html_sha256": "87354f8a32b70f556af25647453d1edd6ffa34c34f186dc40c66b0e80112c84f",
+          "saved_strings_verified_in_html": 50,
+          "rendered_merges_verified": 4,
+          "drawing_paragraphs_verified_in_html_and_markdown": 1
+        },
+        {
+          "sheet": "제2작업",
+          "range": "B2:H21",
+          "html_bytes": 55213,
+          "html_sha256": "291f1177e266cfa2afbf970133993b34359b008589710ac2f1545b8b4c963c38",
+          "saved_strings_verified_in_html": 62,
+          "rendered_merges_verified": 0,
+          "drawing_paragraphs_verified_in_html_and_markdown": 0
+        },
+        {
+          "sheet": "제3작업",
+          "range": "B2:H18",
+          "html_bytes": 58565,
+          "html_sha256": "b134f5abb5e7927653205d83b901fb82fe1de94c2391891cfebd8c856de0054e",
+          "saved_strings_verified_in_html": 47,
+          "rendered_merges_verified": 0,
+          "drawing_paragraphs_verified_in_html_and_markdown": 0
+        },
+        {
+          "sheet": "제4작업",
+          "range": "A1:A1",
+          "html_bytes": 2538,
+          "html_sha256": "6c7a8a85608b975e151942169e2835366a9850d7451b8e378d90ec543ca975da",
+          "saved_strings_verified_in_html": 0,
+          "rendered_merges_verified": 0,
+          "drawing_paragraphs_verified_in_html_and_markdown": 1
+        }
+      ]
+    },
+    {
+      "sha256": "c0763e7e7b8dc241c4928ce3d8e008074083b7d6ec770bdada96f0983cb74e43",
+      "original_filename": "매각물품 예정가격 및 신청서.nxl",
+      "sheets": [
+        {
+          "name": "예정가격",
+          "cells": 98,
+          "populated": 36,
+          "formulas": 1,
+          "merges": 11,
+          "drawings": 0
+        },
+        {
+          "name": "신청서",
+          "cells": 404,
+          "populated": 10,
+          "formulas": 0,
+          "merges": 21,
+          "drawings": 0
+        },
+        {
+          "name": "VXXXXXXX",
+          "cells": 69,
+          "populated": 69,
+          "formulas": 55,
+          "merges": 0,
+          "drawings": 0
+        }
+      ],
+      "source_evidence": {
+        "cells_proven_against_original_workbook_stream": 571,
+        "formula_cache_and_token_bytes_proven": 56,
+        "derived_expressions_with_same_cell_source": 4
+      },
+      "canonical_json": {
+        "bytes": 324744,
+        "sha256": "4bd83ea53a972cf4de4d0100c158dab5cd31a3f3bd848ff2932e7bf34541cb28",
+        "exit": 2
+      },
+      "markdown": {
+        "bytes": 3505,
+        "sha256": "5f69af4e558bc79b8a404c4021a58302b8b233ba541a5b2b9f675132949cfe0e",
+        "exit": 2
+      },
+      "html_views": [
+        {
+          "sheet": "예정가격",
+          "range": "B2:K11",
+          "html_bytes": 31426,
+          "html_sha256": "09ee995b48c2aabe03bd711d5ea1a12ed7f748c6e654c6e107c340e5fc457429",
+          "saved_strings_verified_in_html": 25,
+          "rendered_merges_verified": 11,
+          "drawing_paragraphs_verified_in_html_and_markdown": 0
+        },
+        {
+          "sheet": "신청서",
+          "range": "A1:I20",
+          "html_bytes": 33785,
+          "html_sha256": "560eef2986cc73f5c243ff085910bb40b37fb02440b3e720e3692f3c4a8e7295",
+          "saved_strings_verified_in_html": 10,
+          "rendered_merges_verified": 21,
+          "drawing_paragraphs_verified_in_html_and_markdown": 0
+        },
+        {
+          "sheet": "VXXXXXXX",
+          "range": "A1:C41",
+          "html_bytes": 101791,
+          "html_sha256": "d5b4a2056e42299d4049e3bb11a6e73fede65d4978694962faf1f91d791b8285",
+          "saved_strings_verified_in_html": 13,
+          "rendered_merges_verified": 0,
+          "drawing_paragraphs_verified_in_html_and_markdown": 0
+        }
+      ],
+      "independent_scalar_comparison": {
+        "independent_reader": "xlrd 2.0.2",
+        "saved_values_compared": 115,
+        "all_nonblank_coordinates_and_typed_values_equal": true,
+        "sheet_visibility_and_merges_equal": true
+      }
+    },
+    {
+      "sha256": "7f5384be50c4b96ff5b2fed6d08993a0972a367972ff3f7743834629b91c5876",
+      "original_filename": "매각물품 예정가격 및 신청서.nxl",
+      "sheets": [
+        {
+          "name": "예정가격",
+          "cells": 98,
+          "populated": 30,
+          "formulas": 1,
+          "merges": 11,
+          "drawings": 0
+        },
+        {
+          "name": "신청서",
+          "cells": 404,
+          "populated": 10,
+          "formulas": 0,
+          "merges": 21,
+          "drawings": 0
+        },
+        {
+          "name": "VXXXXXXX",
+          "cells": 69,
+          "populated": 69,
+          "formulas": 55,
+          "merges": 0,
+          "drawings": 0
+        }
+      ],
+      "source_evidence": {
+        "cells_proven_against_original_workbook_stream": 571,
+        "formula_cache_and_token_bytes_proven": 56,
+        "derived_expressions_with_same_cell_source": 4
+      },
+      "canonical_json": {
+        "bytes": 324240,
+        "sha256": "34471a4aca478f1b937028f4c62277096ce068ae4b59ca16fab1f348d3cdc34d",
+        "exit": 2
+      },
+      "markdown": {
+        "bytes": 3389,
+        "sha256": "a19047a239a0be75afe42ea33405d8bc26c6e4f4396f33967aede0b21c0e08dc",
+        "exit": 2
+      },
+      "html_views": [
+        {
+          "sheet": "예정가격",
+          "range": "B2:K11",
+          "html_bytes": 31508,
+          "html_sha256": "058be1130d1f4b7e404356538cf00de70ff3ec24f1b0b111c0a0cf551f4cc226",
+          "saved_strings_verified_in_html": 22,
+          "rendered_merges_verified": 11,
+          "drawing_paragraphs_verified_in_html_and_markdown": 0
+        },
+        {
+          "sheet": "신청서",
+          "range": "A1:I20",
+          "html_bytes": 33783,
+          "html_sha256": "b6b42f9a502dd108a3be32449fa2a0608d9b117bcc44a174880928c0e524887b",
+          "saved_strings_verified_in_html": 10,
+          "rendered_merges_verified": 21,
+          "drawing_paragraphs_verified_in_html_and_markdown": 0
+        },
+        {
+          "sheet": "VXXXXXXX",
+          "range": "A1:C41",
+          "html_bytes": 101791,
+          "html_sha256": "c8621068a5f540691974e9acab6a053f8c1540ec98f494432132a1370520835f",
+          "saved_strings_verified_in_html": 13,
+          "rendered_merges_verified": 0,
+          "drawing_paragraphs_verified_in_html_and_markdown": 0
+        }
+      ],
+      "independent_scalar_comparison": {
+        "independent_reader": "xlrd 2.0.2",
+        "saved_values_compared": 109,
+        "all_nonblank_coordinates_and_typed_values_equal": true,
+        "sheet_visibility_and_merges_equal": true
+      }
+    },
+    {
+      "sha256": "fd446c1a00e9a6df5a2d79bb6df5e744e76df3efea95e96785e3f65746748dbb",
+      "original_filename": "캐릭터경험치.cell",
+      "sheets": [
+        {
+          "name": "요약",
+          "cells": 1004,
+          "populated": 1004,
+          "formulas": 496,
+          "merges": 0,
+          "drawings": 0
+        },
+        {
+          "name": "빅뱅 데이터와 비교",
+          "cells": 2173,
+          "populated": 2009,
+          "formulas": 1090,
+          "merges": 0,
+          "drawings": 0
+        }
+      ],
+      "source_evidence": {
+        "cells_proven_against_original_workbook_stream": 3177,
+        "formula_cache_and_token_bytes_proven": 1586,
+        "derived_expressions_with_same_cell_source": 1586
+      },
+      "canonical_json": {
+        "bytes": 2885397,
+        "sha256": "55a366bd64b1c53d3026abe4f651eb2797a396984e735f0a29c757ae5490f2d6",
+        "exit": 2
+      },
+      "markdown": {
+        "bytes": 49617,
+        "sha256": "e6f9dea1a24db3b369ae5d8b77f0067c6ef3c2ec09bd23852acb473dea5a0d00",
+        "exit": 2
+      },
+      "html_views": [
+        {
+          "sheet": "요약",
+          "range": "A1:D251",
+          "html_bytes": 1070230,
+          "html_sha256": "59e47074faccf58c02a9085b23e0433210b78248d057837d7e4918c20ccfac0d",
+          "saved_strings_verified_in_html": 9,
+          "rendered_merges_verified": 0,
+          "drawing_paragraphs_verified_in_html_and_markdown": 0
+        },
+        {
+          "sheet": "빅뱅 데이터와 비교",
+          "range": "A1:J251",
+          "html_bytes": 2439788,
+          "html_sha256": "05b8be4d336e441721a1adc56c29faa4382a6bf0540ba9d3c480da996ac2b374",
+          "saved_strings_verified_in_html": 220,
+          "rendered_merges_verified": 0,
+          "drawing_paragraphs_verified_in_html_and_markdown": 0
+        }
+      ]
+    }
+  ],
+  "totals": {
+    "originals": 4,
+    "canonical_json_exports": 4,
+    "markdown_exports": 4,
+    "html_views": 13,
+    "exact_cell_record_proofs": 4857,
+    "formula_cache_and_token_proofs": 1726,
+    "derived_expression_source_proofs": 1622,
+    "xlrd_saved_values": 224,
+    "html_saved_strings": 549,
+    "html_merges": 72,
+    "drawing_paragraphs_in_html_and_markdown": 3
+  },
+  "public_content_oracles": {
+    "oracle_rows": 250,
+    "unique_published_values": 1000,
+    "comparisons": [
+      {
+        "observation_kind": "production extraction",
+        "checks": 2000,
+        "passed": 2000,
+        "failures": 0
+      },
+      {
+        "observation_kind": "ITQ production extraction",
+        "checks": 4,
+        "passed": 4,
+        "failures": 0
+      }
+    ]
+  },
+  "limitations": [
+    "Four unchanged originals demonstrate two observed CFB workbook variants, not all legacy HanCell generations.",
+    "No licensed native HanCell open/save or rendering oracle was available.",
+    "Saved results are not recalculated and cache freshness remains unknown.",
+    "The published HTML supplies 1000 unique expected cells checked in two workbook regions; ratio values use the published two-decimal rounding.",
+    "Cell8 SST CONTINUE is explicitly unsupported; formula STRING continuation is outside the verified decoder.",
+    "Raw V2010 prefixes, unknown versions, encrypted workbooks, complete native formatting, drawings geometry, and unrecognized extensions remain unsupported or unverified.",
+    "All CLI commands exit 2 to report partial workbook extraction while retaining usable results."
+  ],
+  "final_frozen_release_validation": true,
+  "workspace_validation": {
+    "passed": 309,
+    "failed": 0,
+    "includes_independent_adversarial_tests": 16,
+    "scope": "Final frozen source; full workspace result confirmed by coordinating agent before genuine replay"
+  }
+}

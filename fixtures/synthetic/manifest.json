@@ -1,0 +1,272 @@
+{
+  "fixture_manifest_version": "1",
+  "fixtures": [
+    {
+      "id": "agent-report",
+      "kind": "synthetic_ooxml",
+      "path": "fixtures/synthetic/agent-report.cell",
+      "sha256": "ef94c2c0399b8108d3387a9e75724a12ce4f28344b4627e7870490a363914918",
+      "compressed_bytes": 29192,
+      "expanded_bytes": 27888,
+      "zip_entries": 11,
+      "producer": "scripts/generate_fixtures.py; not HanCell",
+      "redistribution_status": "project_authored",
+      "expected_support_status": "complete_for_supported_scope",
+      "features": [
+        "agent_workflow",
+        "korean",
+        "merges",
+        "visibility",
+        "names",
+        "comments",
+        "hyperlinks",
+        "long_text"
+      ],
+      "expectations": "fixtures/expected/agent-report.json"
+    },
+    {
+      "id": "agent-tables",
+      "kind": "synthetic_ooxml",
+      "path": "fixtures/synthetic/agent-tables.cell",
+      "sha256": "52fcaa12a33e861d811249d1ff1c5dc9107de447b905103cda5363cf9ee014dd",
+      "compressed_bytes": 7453,
+      "expanded_bytes": 6651,
+      "zip_entries": 7,
+      "producer": "scripts/generate_fixtures.py; not HanCell",
+      "redistribution_status": "project_authored",
+      "expected_support_status": "complete_for_supported_scope",
+      "features": [
+        "adjacent_tables",
+        "repeated_headers",
+        "totals",
+        "hidden_rows",
+        "conflicting_units",
+        "table_notes"
+      ],
+      "expectations": "fixtures/expected/agent-tables.json"
+    },
+    {
+      "id": "cell-semantics",
+      "kind": "synthetic_ooxml",
+      "path": "fixtures/synthetic/cell-semantics.cell",
+      "sha256": "01166a6ad0aa400ea47b83d6bfc8e312809f8bbc37831bdd05b86bec2f1df20f",
+      "compressed_bytes": 5970,
+      "expanded_bytes": 5052,
+      "zip_entries": 8,
+      "producer": "scripts/generate_fixtures.py; not HanCell",
+      "redistribution_status": "project_authored",
+      "expected_support_status": "partial",
+      "features": [
+        "cache_presence",
+        "shared_array_formulas",
+        "errors",
+        "rich_text",
+        "dates_1900"
+      ],
+      "expectations": "fixtures/expected/cell-semantics.json"
+    },
+    {
+      "id": "date1904",
+      "kind": "synthetic_ooxml",
+      "path": "fixtures/synthetic/date1904.cell",
+      "sha256": "933d864914d807a318452b379ed102270c335dba3fcac4e715cc6550625f3a0f",
+      "compressed_bytes": 4403,
+      "expanded_bytes": 3601,
+      "zip_entries": 7,
+      "producer": "scripts/generate_fixtures.py; not HanCell",
+      "redistribution_status": "project_authored",
+      "expected_support_status": "complete_for_supported_scope",
+      "features": [
+        "dates_1904"
+      ],
+      "expectations": "fixtures/expected/date1904.json"
+    },
+    {
+      "id": "duplicate-part",
+      "kind": "synthetic_ooxml",
+      "path": "fixtures/synthetic/duplicate-part.cell",
+      "sha256": "519e47d362b2add16e847d57a5539c2f0f63af44d86f8b2fcfd611652d299185",
+      "compressed_bytes": 4821,
+      "expanded_bytes": 3913,
+      "zip_entries": 8,
+      "producer": "scripts/generate_fixtures.py; not HanCell",
+      "redistribution_status": "project_authored",
+      "expected_support_status": "failed",
+      "features": [
+        "duplicate_zip_part"
+      ],
+      "expectations": "fixtures/expected/duplicate-part.json"
+    },
+    {
+      "id": "hancell-styles",
+      "kind": "synthetic_ooxml",
+      "path": "fixtures/synthetic/hancell-styles.cell",
+      "sha256": "1116189337900846766056f1d4ad26169d789517b9d376c29f28d6f866a168d9",
+      "compressed_bytes": 5232,
+      "expanded_bytes": 4430,
+      "zip_entries": 7,
+      "producer": "scripts/generate_fixtures.py; not HanCell",
+      "redistribution_status": "project_authored",
+      "expected_support_status": "partial",
+      "features": [
+        "alternate_content",
+        "style_counts",
+        "unnamed_style",
+        "number_format_context",
+        "unsupported_style_extensions"
+      ],
+      "expectations": "fixtures/expected/hancell-styles.json"
+    },
+    {
+      "id": "limit-entries",
+      "kind": "synthetic_ooxml",
+      "path": "fixtures/synthetic/limit-entries.cell",
+      "sha256": "d267f6fc2bf4f6bdf5f5bc95dbdee49011ab3529be88dac6ee47c5d47afe64bb",
+      "compressed_bytes": 6535,
+      "expanded_bytes": 3533,
+      "zip_entries": 27,
+      "producer": "scripts/generate_fixtures.py; not HanCell",
+      "redistribution_status": "project_authored",
+      "expected_support_status": "partial",
+      "features": [
+        "limit_override_entries",
+        "unsupported_padding_parts"
+      ],
+      "expectations": "fixtures/expected/limit-entries.json"
+    },
+    {
+      "id": "limit-text",
+      "kind": "synthetic_ooxml",
+      "path": "fixtures/synthetic/limit-text.cell",
+      "sha256": "d4e6f7d889a5fa7a8dbfbb23f30b73369dcdf151017f38fd0a331e564fb3fa69",
+      "compressed_bytes": 28881,
+      "expanded_bytes": 28079,
+      "zip_entries": 7,
+      "producer": "scripts/generate_fixtures.py; not HanCell",
+      "redistribution_status": "project_authored",
+      "expected_support_status": "complete_for_supported_scope",
+      "features": [
+        "limit_override_text"
+      ],
+      "expectations": "fixtures/expected/limit-text.json"
+    },
+    {
+      "id": "malformed-xml",
+      "kind": "synthetic_ooxml",
+      "path": "fixtures/synthetic/malformed-xml.cell",
+      "sha256": "a9a1d626e17241b7084188b676cc74060692d32adf7627ac8c473556a92d6a86",
+      "compressed_bytes": 3970,
+      "expanded_bytes": 3168,
+      "zip_entries": 7,
+      "producer": "scripts/generate_fixtures.py; not HanCell",
+      "redistribution_status": "project_authored",
+      "expected_support_status": "failed",
+      "features": [
+        "damaged_xml"
+      ],
+      "expectations": "fixtures/expected/malformed-xml.json"
+    },
+    {
+      "id": "missing-worksheet",
+      "kind": "synthetic_ooxml",
+      "path": "fixtures/synthetic/missing-worksheet.cell",
+      "sha256": "a8933e42168561a9e6241d69c0294dc3561425734ecb738350b3565d09bb751a",
+      "compressed_bytes": 3824,
+      "expanded_bytes": 3146,
+      "zip_entries": 6,
+      "producer": "scripts/generate_fixtures.py; not HanCell",
+      "redistribution_status": "project_authored",
+      "expected_support_status": "failed",
+      "features": [
+        "missing_part"
+      ],
+      "expectations": "fixtures/expected/missing-worksheet.json"
+    },
+    {
+      "id": "settlement",
+      "kind": "synthetic_ooxml",
+      "path": "fixtures/synthetic/settlement.cell",
+      "sha256": "80107c72cbdc4122dad9ecb63e15486456cdbb7cef40e67374bb619e503b79e1",
+      "compressed_bytes": 5418,
+      "expanded_bytes": 4492,
+      "zip_entries": 8,
+      "producer": "scripts/generate_fixtures.py; not HanCell",
+      "redistribution_status": "project_authored",
+      "expected_support_status": "complete_for_supported_scope",
+      "features": [
+        "hidden_sheet",
+        "shared_formula",
+        "array_formula",
+        "saved_error"
+      ],
+      "expectations": "fixtures/expected/settlement.json"
+    },
+    {
+      "id": "sparse-bounds",
+      "kind": "synthetic_ooxml",
+      "path": "fixtures/synthetic/sparse-bounds.cell",
+      "sha256": "5bda87166cbc0cabb3ab51212ffffe4dc983d12f19e3a9a9695de0c845ecd579",
+      "compressed_bytes": 5250,
+      "expanded_bytes": 4324,
+      "zip_entries": 8,
+      "producer": "scripts/generate_fixtures.py; not HanCell",
+      "redistribution_status": "project_authored",
+      "expected_support_status": "complete_for_supported_scope",
+      "features": [
+        "sparse",
+        "incorrect_dimensions"
+      ],
+      "expectations": "fixtures/expected/sparse-bounds.json"
+    },
+    {
+      "id": "unsafe-relationship",
+      "kind": "synthetic_ooxml",
+      "path": "fixtures/synthetic/unsafe-relationship.cell",
+      "sha256": "497821e9d252ab8ebb79d9aab282f65d8788efc97817af7cccba1b21fc9cd52a",
+      "compressed_bytes": 4210,
+      "expanded_bytes": 3408,
+      "zip_entries": 7,
+      "producer": "scripts/generate_fixtures.py; not HanCell",
+      "redistribution_status": "project_authored",
+      "expected_support_status": "failed",
+      "features": [
+        "invalid_part_target"
+      ],
+      "expectations": "fixtures/expected/unsafe-relationship.json"
+    },
+    {
+      "id": "unsupported-features",
+      "kind": "synthetic_ooxml",
+      "path": "fixtures/synthetic/unsupported-features.cell",
+      "sha256": "321847415aeecfda1dbac903b27a785194f7fa193c47d013f504d27bac2e471a",
+      "compressed_bytes": 5904,
+      "expanded_bytes": 4352,
+      "zip_entries": 13,
+      "producer": "scripts/generate_fixtures.py; not HanCell",
+      "redistribution_status": "project_authored",
+      "expected_support_status": "partial",
+      "features": [
+        "macros_inventory",
+        "drawings",
+        "charts",
+        "external_links",
+        "hidden_sheet"
+      ],
+      "expectations": "fixtures/expected/unsupported-features.json"
+    },
+    {
+      "id": "non-ooxml",
+      "kind": "synthetic_non_workbook",
+      "path": "fixtures/synthetic/non-ooxml.cell",
+      "sha256": "d302bbc4f878a834eeced44fb68fa430c1183af3f5659d80311da4622511a22a",
+      "compressed_bytes": 61,
+      "producer": "scripts/generate_fixtures.py; not a genuine legacy file",
+      "redistribution_status": "project_authored",
+      "expected_support_status": "unsupported",
+      "features": [
+        "non_zip_detection"
+      ],
+      "expectations": "fixtures/expected/non-ooxml.json"
+    }
+  ]
+}

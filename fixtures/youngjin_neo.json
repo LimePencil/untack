@@ -1,0 +1,1001 @@
+{
+  "schema_version": 1,
+  "policy": "Publisher originals remain under ignored data/. Public availability does not grant redistribution rights. HTTP hashes pin acquired bytes, not authenticated publisher identity. Shared-file metadata is not counted as a workbook.",
+  "archive_members": 57,
+  "unique_spreadsheets": 54,
+  "unique_non_workbook_inputs": 1,
+  "inputs": [
+    {
+      "id": "youngjin-neo-49a6ecbe57ce801a",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/49a6ecbe57ce801a0150538f6c27a8de49a422f02f27f757d373171bdfeae079.cell",
+      "sha256": "49a6ecbe57ce801a0150538f6c27a8de49a422f02f27f757d373171bdfeae079",
+      "size_bytes": 23548,
+      "original_filename": "예제파일/한글/3장/전국공연장리스트.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤▒█/3└σ/└ⁿ▒╣░°┐¼└σ╕«╜║╞«.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한글/3장/전국공연장리스트.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-22eecd7d0d9da424",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/22eecd7d0d9da424a8e3f59f3b87ac1251847cf425ca640f8b119da8e2184c34.cell",
+      "sha256": "22eecd7d0d9da424a8e3f59f3b87ac1251847cf425ca640f8b119da8e2184c34",
+      "size_bytes": 10300,
+      "original_filename": "예제파일/한글/6장/교육생명단.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤▒█/6└σ/▒│└░╗²╕φ┤▄.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한글/6장/교육생명단.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-150308d289424dda",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/150308d289424dda8c259edade66fb833282b8cb40c06ba07543d79d1943e003.cell",
+      "sha256": "150308d289424dda8c259edade66fb833282b8cb40c06ba07543d79d1943e003",
+      "size_bytes": 11154,
+      "original_filename": "예제파일/한셀/2장/2장_연습문제_1.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/2└σ/2└σ_┐¼╜└╣«┴ª_1.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/2장/2장_연습문제_1.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-5b9e49bddfb96485",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/5b9e49bddfb964855fce11bdb0170666b37004d5120847cf65536b36dc706fb3.cell",
+      "sha256": "5b9e49bddfb964855fce11bdb0170666b37004d5120847cf65536b36dc706fb3",
+      "size_bytes": 11165,
+      "original_filename": "예제파일/한셀/2장/2장_연습문제_1_완성.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/2└σ/2└σ_┐¼╜└╣«┴ª_1_┐╧╝║.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/2장/2장_연습문제_1_완성.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-ea3dbd2dc36382c0",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/ea3dbd2dc36382c0b741f29c5ec85db89c8891b1f14ee39b9da07039f5f0def2.cell",
+      "sha256": "ea3dbd2dc36382c0b741f29c5ec85db89c8891b1f14ee39b9da07039f5f0def2",
+      "size_bytes": 11254,
+      "original_filename": "예제파일/한셀/2장/2장_연습문제_2.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/2└σ/2└σ_┐¼╜└╣«┴ª_2.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/2장/2장_연습문제_2.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-5e866d91628d32b1",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/5e866d91628d32b16da8a414a97f594c8f4e336ee5c101602fdb000eff84c7b4.cell",
+      "sha256": "5e866d91628d32b16da8a414a97f594c8f4e336ee5c101602fdb000eff84c7b4",
+      "size_bytes": 16793,
+      "original_filename": "예제파일/한셀/2장/2장_연습문제_2_완성.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/2└σ/2└σ_┐¼╜└╣«┴ª_2_┐╧╝║.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/2장/2장_연습문제_2_완성.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-327c792d05ecac36",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/327c792d05ecac363471b7523b766c4f63aafa73524d3556c093ee4a1e3503d2.cell",
+      "sha256": "327c792d05ecac363471b7523b766c4f63aafa73524d3556c093ee4a1e3503d2",
+      "size_bytes": 16740,
+      "original_filename": "예제파일/한셀/2장/한셀_2장.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/2└σ/╟╤╝┐_2└σ.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/2장/한셀_2장.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-1bf78ded1d19b1d7",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/1bf78ded1d19b1d76fb24ec90fb90f220baf62a2db1a3a6e8f44fb5bedc8df15.cell",
+      "sha256": "1bf78ded1d19b1d76fb24ec90fb90f220baf62a2db1a3a6e8f44fb5bedc8df15",
+      "size_bytes": 37310,
+      "original_filename": "예제파일/한셀/2장/한셀_2장_완성.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/2└σ/╟╤╝┐_2└σ_┐╧╝║.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/2장/한셀_2장_완성.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-9d1d136d7a02c8df",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/9d1d136d7a02c8dff992df46c30eddcf5d1af6555c31c93a97497988dcdd049a.cell",
+      "sha256": "9d1d136d7a02c8dff992df46c30eddcf5d1af6555c31c93a97497988dcdd049a",
+      "size_bytes": 15822,
+      "original_filename": "예제파일/한셀/3장/3장_연습문제_1_완성.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/3└σ/3└σ_┐¼╜└╣«┴ª_1_┐╧╝║.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/3장/3장_연습문제_1_완성.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-b36b7977bd9d2afd",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/b36b7977bd9d2afd5649edb54b35fdfc3a72a7296c4cc7976bf3346b4fd373e0.cell",
+      "sha256": "b36b7977bd9d2afd5649edb54b35fdfc3a72a7296c4cc7976bf3346b4fd373e0",
+      "size_bytes": 15488,
+      "original_filename": "예제파일/한셀/3장/3장_연습문제_2.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/3└σ/3└σ_┐¼╜└╣«┴ª_2.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/3장/3장_연습문제_2.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-50ff2195dadb573a",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/50ff2195dadb573aa3e56fff70999f98c8933e3deb1cda73116a1e13ed65e491.cell",
+      "sha256": "50ff2195dadb573aa3e56fff70999f98c8933e3deb1cda73116a1e13ed65e491",
+      "size_bytes": 14094,
+      "original_filename": "예제파일/한셀/3장/한셀_3장.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/3└σ/╟╤╝┐_3└σ.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/3장/한셀_3장.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-7448d063f7ef537c",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/7448d063f7ef537c7ab876c815744d50db210a5a74f3768c6b5b4415c7f4b390.cell",
+      "sha256": "7448d063f7ef537c7ab876c815744d50db210a5a74f3768c6b5b4415c7f4b390",
+      "size_bytes": 1333927,
+      "original_filename": "예제파일/한셀/3장/한셀_3장_완성.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/3└σ/╟╤╝┐_3└σ_┐╧╝║.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/3장/한셀_3장_완성.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-3b8713940dd23bc6",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/3b8713940dd23bc695a9728fd5f39e52eb98e3eb48057ff52930cf828dc7eef0.cell",
+      "sha256": "3b8713940dd23bc695a9728fd5f39e52eb98e3eb48057ff52930cf828dc7eef0",
+      "size_bytes": 9738,
+      "original_filename": "예제파일/한셀/4장/4장_연습문제_1.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/4└σ/4└σ_┐¼╜└╣«┴ª_1.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/4장/4장_연습문제_1.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-bfb7ffc7d4df6538",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/bfb7ffc7d4df653813a5c782f1ab9728f38647902b404eacd1cb46f45e049d25.cell",
+      "sha256": "bfb7ffc7d4df653813a5c782f1ab9728f38647902b404eacd1cb46f45e049d25",
+      "size_bytes": 9889,
+      "original_filename": "예제파일/한셀/4장/4장_연습문제_1_완성.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/4└σ/4└σ_┐¼╜└╣«┴ª_1_┐╧╝║.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/4장/4장_연습문제_1_완성.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-7ab3c6838794422a",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/7ab3c6838794422a946d0ebd9d46cc82e5c3a4881ac33d1d5676e0081f455c1f.cell",
+      "sha256": "7ab3c6838794422a946d0ebd9d46cc82e5c3a4881ac33d1d5676e0081f455c1f",
+      "size_bytes": 9946,
+      "original_filename": "예제파일/한셀/4장/4장_연습문제_2.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/4└σ/4└σ_┐¼╜└╣«┴ª_2.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/4장/4장_연습문제_2.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-79e4db9ec27a96c4",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/79e4db9ec27a96c4c39cf60561de63437a7ff4abb16e3f8d02f62c417cae5966.cell",
+      "sha256": "79e4db9ec27a96c4c39cf60561de63437a7ff4abb16e3f8d02f62c417cae5966",
+      "size_bytes": 10383,
+      "original_filename": "예제파일/한셀/4장/4장_연습문제_2_완성.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/4└σ/4└σ_┐¼╜└╣«┴ª_2_┐╧╝║.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/4장/4장_연습문제_2_완성.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-6a36dfaf86bac3e2",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/6a36dfaf86bac3e234e9c5272b2043ec36270bc50b955bce12ca43b4e8353f98.cell",
+      "sha256": "6a36dfaf86bac3e234e9c5272b2043ec36270bc50b955bce12ca43b4e8353f98",
+      "size_bytes": 42022,
+      "original_filename": "예제파일/한셀/4장/한셀_4장.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/4└σ/╟╤╝┐_4└σ.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/4장/한셀_4장.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-f8d9e81ee95a726e",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/f8d9e81ee95a726e96e41005f6fdeec281e5cf31f28e6cca96b37c89cf79841d.cell",
+      "sha256": "f8d9e81ee95a726e96e41005f6fdeec281e5cf31f28e6cca96b37c89cf79841d",
+      "size_bytes": 46822,
+      "original_filename": "예제파일/한셀/4장/한셀_4장_완성.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/4└σ/╟╤╝┐_4└σ_┐╧╝║.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/4장/한셀_4장_완성.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-9e4388e03f0395d4",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/9e4388e03f0395d46d83ea917aa8d8201bc97a9960989ad6e4cf2df6bd727e7d.cell",
+      "sha256": "9e4388e03f0395d46d83ea917aa8d8201bc97a9960989ad6e4cf2df6bd727e7d",
+      "size_bytes": 9618,
+      "original_filename": "예제파일/한셀/5장/5장_연습문제_1.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/5└σ/5└σ_┐¼╜└╣«┴ª_1.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/5장/5장_연습문제_1.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-011eaab149233234",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/011eaab149233234c4c0c4eccdb4094fffa465bb446f752a3c74617ddaadf034.cell",
+      "sha256": "011eaab149233234c4c0c4eccdb4094fffa465bb446f752a3c74617ddaadf034",
+      "size_bytes": 10293,
+      "original_filename": "예제파일/한셀/5장/5장_연습문제_1_완성.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/5└σ/5└σ_┐¼╜└╣«┴ª_1_┐╧╝║.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/5장/5장_연습문제_1_완성.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-0bb330329056e298",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/0bb330329056e29875d78c29dfe2e01445ffd97cd2d5a2fffa93ce3e9becebd7.cell",
+      "sha256": "0bb330329056e29875d78c29dfe2e01445ffd97cd2d5a2fffa93ce3e9becebd7",
+      "size_bytes": 9549,
+      "original_filename": "예제파일/한셀/5장/5장_연습문제_2.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/5└σ/5└σ_┐¼╜└╣«┴ª_2.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/5장/5장_연습문제_2.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-b7abae410f622cd9",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/b7abae410f622cd98686c82342a9234492b2c505e2ff5a75f0ae59721f61e7d5.cell",
+      "sha256": "b7abae410f622cd98686c82342a9234492b2c505e2ff5a75f0ae59721f61e7d5",
+      "size_bytes": 9880,
+      "original_filename": "예제파일/한셀/5장/5장_연습문제_2_완성.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/5└σ/5└σ_┐¼╜└╣«┴ª_2_┐╧╝║.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/5장/5장_연습문제_2_완성.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-b11b63d7b2ad5c2a",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/b11b63d7b2ad5c2a5d66b9f4e7d3d0422c46a893d1b35271b01f66615c00da37.cell",
+      "sha256": "b11b63d7b2ad5c2a5d66b9f4e7d3d0422c46a893d1b35271b01f66615c00da37",
+      "size_bytes": 18694,
+      "original_filename": "예제파일/한셀/5장/한셀_5장.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/5└σ/╟╤╝┐_5└σ.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/5장/한셀_5장.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-846351f07fdc880a",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/846351f07fdc880aee1381e0e1552ecb194eec45814d53addeb2a4436e40a494.cell",
+      "sha256": "846351f07fdc880aee1381e0e1552ecb194eec45814d53addeb2a4436e40a494",
+      "size_bytes": 20666,
+      "original_filename": "예제파일/한셀/5장/한셀_5장_완성.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/5└σ/╟╤╝┐_5└σ_┐╧╝║.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/5장/한셀_5장_완성.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-15b7de213633fa00",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/15b7de213633fa007eabc53b01a0d4c9657450ec511719f2af632d288863215f.cell",
+      "sha256": "15b7de213633fa007eabc53b01a0d4c9657450ec511719f2af632d288863215f",
+      "size_bytes": 9718,
+      "original_filename": "예제파일/한셀/6장/6장_연습문제_1.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/6└σ/6└σ_┐¼╜└╣«┴ª_1.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/6장/6장_연습문제_1.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-8445ea1d4cb1f1c3",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/8445ea1d4cb1f1c3ce6351ae1fd9d1565ac1e1b25a7a6ea185eefa0d447046ea.cell",
+      "sha256": "8445ea1d4cb1f1c3ce6351ae1fd9d1565ac1e1b25a7a6ea185eefa0d447046ea",
+      "size_bytes": 10418,
+      "original_filename": "예제파일/한셀/6장/6장_연습문제_1_완성.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/6└σ/6└σ_┐¼╜└╣«┴ª_1_┐╧╝║.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/6장/6장_연습문제_1_완성.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-09ad864b712705b4",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/09ad864b712705b466d91b4d475ac9c1fee8948794e376c47736ec6b8424af4f.cell",
+      "sha256": "09ad864b712705b466d91b4d475ac9c1fee8948794e376c47736ec6b8424af4f",
+      "size_bytes": 9838,
+      "original_filename": "예제파일/한셀/6장/6장_연습문제_2.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/6└σ/6└σ_┐¼╜└╣«┴ª_2.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/6장/6장_연습문제_2.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-6f610c3222750d17",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/6f610c3222750d171de6f25405a6540cffa3612ec03cf136f81845f9b735f3e7.cell",
+      "sha256": "6f610c3222750d171de6f25405a6540cffa3612ec03cf136f81845f9b735f3e7",
+      "size_bytes": 10635,
+      "original_filename": "예제파일/한셀/6장/6장_연습문제_2_완성.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/6└σ/6└σ_┐¼╜└╣«┴ª_2_┐╧╝║.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/6장/6장_연습문제_2_완성.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-7141f7bb2b9c9b26",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/7141f7bb2b9c9b26d486639508389309a350d450cb18a40df998ce6a8cadf655.cell",
+      "sha256": "7141f7bb2b9c9b26d486639508389309a350d450cb18a40df998ce6a8cadf655",
+      "size_bytes": 32569,
+      "original_filename": "예제파일/한셀/6장/한셀_6장_1.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/6└σ/╟╤╝┐_6└σ_1.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/6장/한셀_6장_1.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-5b605220bd95a7cb",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/5b605220bd95a7cba5f03bee5867fecbfd7015f496f8c80bc80ed4aff5b8b8b8.cell",
+      "sha256": "5b605220bd95a7cba5f03bee5867fecbfd7015f496f8c80bc80ed4aff5b8b8b8",
+      "size_bytes": 32413,
+      "original_filename": "예제파일/한셀/6장/한셀_6장_1_완성.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/6└σ/╟╤╝┐_6└σ_1_┐╧╝║.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/6장/한셀_6장_1_완성.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-aa7fa9c79d88121f",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/aa7fa9c79d88121f59fda24bfbc2709c4706e321cfcc8b7f313528a65ba8c40e.cell",
+      "sha256": "aa7fa9c79d88121f59fda24bfbc2709c4706e321cfcc8b7f313528a65ba8c40e",
+      "size_bytes": 11902,
+      "original_filename": "예제파일/한셀/6장/한셀_6장_2.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/6└σ/╟╤╝┐_6└σ_2.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/6장/한셀_6장_2.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-4e3588d29f3d0625",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/4e3588d29f3d0625cd229372deb7bbb714c3b87e9b2009112532137185fac9a8.cell",
+      "sha256": "4e3588d29f3d0625cd229372deb7bbb714c3b87e9b2009112532137185fac9a8",
+      "size_bytes": 12353,
+      "original_filename": "예제파일/한셀/6장/한셀_6장_2_완성.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/6└σ/╟╤╝┐_6└σ_2_┐╧╝║.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/6장/한셀_6장_2_완성.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-d1d17c5ae6db3698",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/d1d17c5ae6db369851309442c18c8c4ef1e62449790582232abee56748e2b056.cell",
+      "sha256": "d1d17c5ae6db369851309442c18c8c4ef1e62449790582232abee56748e2b056",
+      "size_bytes": 9204,
+      "original_filename": "예제파일/한셀/7장/7장_연습문제_1.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/7└σ/7└σ_┐¼╜└╣«┴ª_1.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/7장/7장_연습문제_1.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-feb8aa873de08c9e",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/feb8aa873de08c9ee55f45eb67625fcc24b9ee0207dc4f380902074da1c12a4d.cell",
+      "sha256": "feb8aa873de08c9ee55f45eb67625fcc24b9ee0207dc4f380902074da1c12a4d",
+      "size_bytes": 12982,
+      "original_filename": "예제파일/한셀/7장/7장_연습문제_1_완성.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/7└σ/7└σ_┐¼╜└╣«┴ª_1_┐╧╝║.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/7장/7장_연습문제_1_완성.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-a527a94366ee93d6",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/a527a94366ee93d641f57d30e53d52c0fa73fe95ef1a10b74bd3d64a7a7cb64c.cell",
+      "sha256": "a527a94366ee93d641f57d30e53d52c0fa73fe95ef1a10b74bd3d64a7a7cb64c",
+      "size_bytes": 9227,
+      "original_filename": "예제파일/한셀/7장/7장_연습문제_2.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/7└σ/7└σ_┐¼╜└╣«┴ª_2.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/7장/7장_연습문제_2.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-cb11672884a4f1fd",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/cb11672884a4f1fd1f41103042745456d956de729040a1fd586409af9ac2e28a.cell",
+      "sha256": "cb11672884a4f1fd1f41103042745456d956de729040a1fd586409af9ac2e28a",
+      "size_bytes": 12305,
+      "original_filename": "예제파일/한셀/7장/7장_연습문제_2_완성.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/7└σ/7└σ_┐¼╜└╣«┴ª_2_┐╧╝║.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/7장/7장_연습문제_2_완성.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-8b8d2f962e6ddfde",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/8b8d2f962e6ddfded73499c36320828261646d1d258023dea32a8e5903a2e818.cell",
+      "sha256": "8b8d2f962e6ddfded73499c36320828261646d1d258023dea32a8e5903a2e818",
+      "size_bytes": 668,
+      "original_filename": "예제파일/한셀/7장/zNex~$hare7장연습문제_1.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/7└σ/zNex~$hare7└σ┐¼╜└╣«┴ª_1.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "share_metadata",
+      "expected": "not_workbook",
+      "archive_members": [
+        "예제파일/한셀/7장/zNex~$hare7장연습문제_1.cell",
+        "예제파일/한셀/7장/zNex~$hare7장연습문제_2.cell",
+        "예제파일/한셀/7장/zNex~$hare7장연습문제_2_완성.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-efbbbed33c0f6609",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/efbbbed33c0f66097a7b295be75f3b4cea6a58e57ab406ddbdbbe2069afd4d99.cell",
+      "sha256": "efbbbed33c0f66097a7b295be75f3b4cea6a58e57ab406ddbdbbe2069afd4d99",
+      "size_bytes": 24999,
+      "original_filename": "예제파일/한셀/7장/한셀_7장.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/7└σ/╟╤╝┐_7└σ.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/7장/한셀_7장.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-8278b19d65ec5b56",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/8278b19d65ec5b5633c13d6c1d810f7e19ca89d73faef4a76e7aabb521fb8247.cell",
+      "sha256": "8278b19d65ec5b5633c13d6c1d810f7e19ca89d73faef4a76e7aabb521fb8247",
+      "size_bytes": 75672,
+      "original_filename": "예제파일/한셀/7장/한셀_7장_완성.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/7└σ/╟╤╝┐_7└σ_┐╧╝║.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/7장/한셀_7장_완성.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-7f6d443011dc6a51",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/7f6d443011dc6a5130b7d6cf25e79136bd8243a524fa47d0d3c63db76a31e363.cell",
+      "sha256": "7f6d443011dc6a5130b7d6cf25e79136bd8243a524fa47d0d3c63db76a31e363",
+      "size_bytes": 9389,
+      "original_filename": "예제파일/한셀/8장/8장_연습문제_1.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/8└σ/8└σ_┐¼╜└╣«┴ª_1.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/8장/8장_연습문제_1.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-46fbc073d12c2a1d",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/46fbc073d12c2a1d36c4cf3fc7219ce9e42fd3c60735e81b885f05ea46e9493b.cell",
+      "sha256": "46fbc073d12c2a1d36c4cf3fc7219ce9e42fd3c60735e81b885f05ea46e9493b",
+      "size_bytes": 11067,
+      "original_filename": "예제파일/한셀/8장/8장_연습문제_1_완성.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/8└σ/8└σ_┐¼╜└╣«┴ª_1_┐╧╝║.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/8장/8장_연습문제_1_완성.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-cfbe1386b02b1935",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/cfbe1386b02b1935fc95211435802bddd2ff2c3a605e4b1b2aae50e6979bb4f7.cell",
+      "sha256": "cfbe1386b02b1935fc95211435802bddd2ff2c3a605e4b1b2aae50e6979bb4f7",
+      "size_bytes": 8734,
+      "original_filename": "예제파일/한셀/8장/8장_연습문제_2.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/8└σ/8└σ_┐¼╜└╣«┴ª_2.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/8장/8장_연습문제_2.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-18b7b5b5f0a6aee6",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/18b7b5b5f0a6aee6a253b3cf9b7134c1bb5ced01032b42bfcaca4f118d533165.cell",
+      "sha256": "18b7b5b5f0a6aee6a253b3cf9b7134c1bb5ced01032b42bfcaca4f118d533165",
+      "size_bytes": 10657,
+      "original_filename": "예제파일/한셀/8장/8장_연습문제_2_완성.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/8└σ/8└σ_┐¼╜└╣«┴ª_2_┐╧╝║.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/8장/8장_연습문제_2_완성.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-1fa40afa9c2343c2",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/1fa40afa9c2343c25f01d9e71f4d4d95ef8d857b1993653d5834c164f79eda45.cell",
+      "sha256": "1fa40afa9c2343c25f01d9e71f4d4d95ef8d857b1993653d5834c164f79eda45",
+      "size_bytes": 10202,
+      "original_filename": "예제파일/한셀/8장/한셀_8장.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/8└σ/╟╤╝┐_8└σ.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/8장/한셀_8장.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-dadf561a2cbb9845",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/dadf561a2cbb9845c876cc9c5cdf3a83c5e0e0d35c39692c5d880d8f523d5288.cell",
+      "sha256": "dadf561a2cbb9845c876cc9c5cdf3a83c5e0e0d35c39692c5d880d8f523d5288",
+      "size_bytes": 14489,
+      "original_filename": "예제파일/한셀/8장/한셀_8장_완성.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/8└σ/╟╤╝┐_8└σ_┐╧╝║.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/8장/한셀_8장_완성.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-a4d0e8677830bc3e",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/a4d0e8677830bc3e17142950a5c53c68379e159c0df7db0624753219f3beabfa.cell",
+      "sha256": "a4d0e8677830bc3e17142950a5c53c68379e159c0df7db0624753219f3beabfa",
+      "size_bytes": 83053,
+      "original_filename": "예제파일/한셀/함수/과학기술함수.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/╟╘╝÷/░·╟╨▒Γ╝·╟╘╝÷.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/함수/과학기술함수.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-b4ba40d6dc5530a5",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/b4ba40d6dc5530a500cb27c2f2fcf53b4d337eda889a52632fcc24eee732c272.cell",
+      "sha256": "b4ba40d6dc5530a500cb27c2f2fcf53b4d337eda889a52632fcc24eee732c272",
+      "size_bytes": 33707,
+      "original_filename": "예제파일/한셀/함수/날짜_시간 함수.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/╟╘╝÷/│»┬Ñ_╜├░ú ╟╘╝÷.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/함수/날짜_시간 함수.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-2d92bdcf987581ee",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/2d92bdcf987581eea586daf71e013c8096ef1667ff3c5857d740eedb77fbaef3.cell",
+      "sha256": "2d92bdcf987581eea586daf71e013c8096ef1667ff3c5857d740eedb77fbaef3",
+      "size_bytes": 17570,
+      "original_filename": "예제파일/한셀/함수/논리값함수.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/╟╘╝÷/│φ╕«░¬╟╘╝÷.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/함수/논리값함수.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-65cfec2d6d8fe6e2",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/65cfec2d6d8fe6e2fb759c95a0cbf8dbca863d1550fcac8fcd6124164f5e4152.cell",
+      "sha256": "65cfec2d6d8fe6e2fb759c95a0cbf8dbca863d1550fcac8fcd6124164f5e4152",
+      "size_bytes": 36942,
+      "original_filename": "예제파일/한셀/함수/데이터베이스 함수.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/╟╘╝÷/╡Ñ└╠┼═║ú└╠╜║ ╟╘╝÷.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/함수/데이터베이스 함수.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-f8ed140c5c3029e1",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/f8ed140c5c3029e1af17a683edb5bf72f9cff7978ad96ec3d7d632384048a9ed.cell",
+      "sha256": "f8ed140c5c3029e1af17a683edb5bf72f9cff7978ad96ec3d7d632384048a9ed",
+      "size_bytes": 65706,
+      "original_filename": "예제파일/한셀/함수/문자열 함수.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/╟╘╝÷/╣«└┌┐¡ ╟╘╝÷.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/함수/문자열 함수.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-0e4f4346cca451c1",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/0e4f4346cca451c12fc9a3126abb6d23eda48eb6e48784dd03d500264f8092a1.cell",
+      "sha256": "0e4f4346cca451c12fc9a3126abb6d23eda48eb6e48784dd03d500264f8092a1",
+      "size_bytes": 26370,
+      "original_filename": "예제파일/한셀/함수/삼각함수.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/╟╘╝÷/╗∩░ó╟╘╝÷.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/함수/삼각함수.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-77cc025115e7e9ff",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/77cc025115e7e9ffc018eb556a5565d5d1a694ddab5036128e24a040c90a8799.cell",
+      "sha256": "77cc025115e7e9ffc018eb556a5565d5d1a694ddab5036128e24a040c90a8799",
+      "size_bytes": 90473,
+      "original_filename": "예제파일/한셀/함수/수학함수.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/╟╘╝÷/╝÷╟╨╟╘╝÷.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/함수/수학함수.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-faa44708a5780834",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/faa44708a5780834fdf3cc206c53084a074bda2e8e8e45a50c4411f14a6f3764.cell",
+      "sha256": "faa44708a5780834fdf3cc206c53084a074bda2e8e8e45a50c4411f14a6f3764",
+      "size_bytes": 34472,
+      "original_filename": "예제파일/한셀/함수/정보함수.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/╟╘╝÷/┴ñ║╕╟╘╝÷.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/함수/정보함수.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-781e64c7364dc862",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/781e64c7364dc862bad1bb5da509ef870df47eb1f857287c162799ff328a7518.cell",
+      "sha256": "781e64c7364dc862bad1bb5da509ef870df47eb1f857287c162799ff328a7518",
+      "size_bytes": 47700,
+      "original_filename": "예제파일/한셀/함수/찾기함수.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/╟╘╝÷/├ú▒Γ╟╘╝÷.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/함수/찾기함수.cell"
+      ]
+    },
+    {
+      "id": "youngjin-neo-3b8a14d3ec5c0522",
+      "path": "$HOME/hancell_parse/data/youngjin-neo-20261021/originals/3b8a14d3ec5c052260af3601a689340d98eb5f9259693588ade36584f48e7e29.cell",
+      "sha256": "3b8a14d3ec5c052260af3601a689340d98eb5f9259693588ade36584f48e7e29",
+      "size_bytes": 135967,
+      "original_filename": "예제파일/한셀/함수/통계함수.cell",
+      "archive_member": "┐╣┴ª╞─└╧/╟╤╝┐/╟╘╝÷/┼δ░Φ╟╘╝÷.cell",
+      "archive_sha256": "9305d9684d75f66bd1c726bf7f2e94435a217d165f2aa5db6f961f30ea1d09d9",
+      "url": "http://ndisk2.youngjin.com/cd/9788931452822/cd1.zip",
+      "source_page": "https://shop.youngjin.com/goods/view?no=433",
+      "redistribution": "not cleared",
+      "kind": "youngjin-office-neo",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "archive_members": [
+        "예제파일/한셀/함수/통계함수.cell"
+      ]
+    }
+  ]
+}

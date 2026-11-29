@@ -1,0 +1,7 @@
+{
+  "fixture": "2048", "kind": "genuine_hancell", "oracle": "manually_checked_original_package_xml", "sha256": "d1f772447c259665bbc45f8ed0ee1e82f0e60de7661deeaed7ab8a16fa73e34d",
+  "package": {"parts_present": ["xl/vbsProject.bin"]},
+  "sheet_names_in_order": ["Game", "Undo", "Data", "Leader board", "config"],
+  "styles": {"part": "xl/styles.xml", "declared_cell_styles_count": "6", "actual_cell_styles_count": 6, "unnamed_cell_styles_count": 6},
+  "historical_comparison": {"sheetjs": "0.20.3 read five sheets", "openpyxl": "3.1.5 failed on unnamed style metadata", "is_independent_oracle": false}
+}

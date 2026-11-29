@@ -1,0 +1,151 @@
+{
+  "schema_version": "hancell.dtd-fixture-audit.v1",
+  "date": "2026-10-19",
+  "method": "Read original ZIP/XML bytes without parsing or expanding DTD entities; verify source hashes; cross-check pinned upstream rejection tests; exercise unchanged bounded parser.",
+  "source_commit": "bf7c9b6a1490046517cbd8e1504e702a89be4bc9",
+  "binary_sha256": "e179f4bb7dbf62fa1266102cf48ae6a7d3d98e79e26ef785453064489a4cee81",
+  "upstream_evidence": [
+    {
+      "url": "https://github.com/apache/poi/blob/bf7c9b6a1490046517cbd8e1504e702a89be4bc9/poi-ooxml/src/test/java/org/apache/poi/xssf/usermodel/TestXSSFBugs.java",
+      "sha256": "826cd1f4837e2c4ebb4df591e8ba45263afd2808fe2e1770f1e0e4a5dc8f103a",
+      "relevant_tests": [
+        "bug54764"
+      ]
+    },
+    {
+      "url": "https://github.com/apache/poi/blob/bf7c9b6a1490046517cbd8e1504e702a89be4bc9/poi-ooxml/src/test/java/org/apache/poi/openxml4j/opc/TestPackage.java",
+      "sha256": "f428fa527f6000e2092dae20dc61e707e3ebe444adc6be14fef980a59c574969",
+      "relevant_tests": [
+        "testZipEntityExpansionExceedsMemory",
+        "testZipEntityExpansionExceedsMemory2"
+      ]
+    },
+    {
+      "url": "https://github.com/apache/poi/blob/bf7c9b6a1490046517cbd8e1504e702a89be4bc9/test-data/poi-integration-exceptions.csv",
+      "sha256": "cc16a2413d0ef5489d5253167452afa372475c431603c499e4ad3a0b95a280b2",
+      "relevant_tests": []
+    }
+  ],
+  "files": [
+    {
+      "name": "54764-2.xlsx",
+      "path": "data/all-spreadsheets-20261019/xlsx/poi/54764-2.xlsx",
+      "sha256": "f5086915bf75301648346126b02c89ca18084d8b8ec8becbb47fcb276c806566",
+      "upstream_url": "https://raw.githubusercontent.com/apache/poi/bf7c9b6a1490046517cbd8e1504e702a89be4bc9/test-data/spreadsheet/54764-2.xlsx",
+      "classification": "deliberate_entity_expansion_stress_fixture",
+      "xml_parts": [
+        {
+          "part": "xl/sharedStrings.xml",
+          "sha256": "0e07c822296f7e27a286f5f5e747935ecbdd47993bf2578b233226b2a8c370dd",
+          "bytes": 1089,
+          "entity_declarations": 10,
+          "named_entity_references": 91
+        },
+        {
+          "part": "[Content_Types].xml",
+          "sha256": "2e4526a0f42996af82ce525574cc19cfa5508704aa7aa7f146e4b6e85ea29cd9",
+          "bytes": 1960,
+          "entity_declarations": 6,
+          "named_entity_references": 51
+        },
+        {
+          "part": "docProps/core.xml",
+          "sha256": "d87f08b2f1727395adb0fc16dad09bf88ab63f091f1c4a3366229e77be31c1d7",
+          "bytes": 1571,
+          "entity_declarations": 10,
+          "named_entity_references": 91
+        }
+      ],
+      "expected_result": "reject before entity expansion",
+      "verified_exit_code": 1,
+      "error": "unsupported XML: DTDs and entity declarations are prohibited"
+    },
+    {
+      "name": "54764.xlsx",
+      "path": "data/all-spreadsheets-20261019/xlsx/poi/54764.xlsx",
+      "sha256": "9b200eadb9ec0bc0f9c9b088a2f4f8bb3d73983e45a947a8929c9c22fd635886",
+      "upstream_url": "https://raw.githubusercontent.com/apache/poi/bf7c9b6a1490046517cbd8e1504e702a89be4bc9/test-data/spreadsheet/54764.xlsx",
+      "classification": "deliberate_entity_expansion_stress_fixture",
+      "xml_parts": [
+        {
+          "part": "xl/sharedStrings.xml",
+          "sha256": "0e07c822296f7e27a286f5f5e747935ecbdd47993bf2578b233226b2a8c370dd",
+          "bytes": 1089,
+          "entity_declarations": 10,
+          "named_entity_references": 91
+        },
+        {
+          "part": "docProps/core.xml",
+          "sha256": "d87f08b2f1727395adb0fc16dad09bf88ab63f091f1c4a3366229e77be31c1d7",
+          "bytes": 1571,
+          "entity_declarations": 10,
+          "named_entity_references": 91
+        }
+      ],
+      "expected_result": "reject before entity expansion",
+      "verified_exit_code": 1,
+      "error": "unsupported XML: DTDs and entity declarations are prohibited"
+    },
+    {
+      "name": "poc-xmlbomb-empty.xlsx",
+      "path": "data/all-spreadsheets-20261019/xlsx/poi/poc-xmlbomb-empty.xlsx",
+      "sha256": "4ba7b6c26d74df6da8b46fab945b09f96180a75aad88914cea7b98e787a5cb11",
+      "upstream_url": "https://raw.githubusercontent.com/apache/poi/bf7c9b6a1490046517cbd8e1504e702a89be4bc9/test-data/spreadsheet/poc-xmlbomb-empty.xlsx",
+      "classification": "deliberate_entity_expansion_stress_fixture",
+      "xml_parts": [
+        {
+          "part": "xl/sharedStrings.xml",
+          "sha256": "ab350a3715d5e24d2ce1e8cad38a51007df341e694a27a73bfa01906dfe2e128",
+          "bytes": 200379,
+          "entity_declarations": 6,
+          "named_entity_references": 50020
+        }
+      ],
+      "expected_result": "reject before entity expansion",
+      "verified_exit_code": 1,
+      "error": "unsupported XML: DTDs and entity declarations are prohibited"
+    },
+    {
+      "name": "poc-xmlbomb.xlsx",
+      "path": "data/all-spreadsheets-20261019/xlsx/poi/poc-xmlbomb.xlsx",
+      "sha256": "5edcd16d3efccd3a8ae5e0bddd7ae5ed52abb0359ba71af81370cbf869ab8d56",
+      "upstream_url": "https://raw.githubusercontent.com/apache/poi/bf7c9b6a1490046517cbd8e1504e702a89be4bc9/test-data/spreadsheet/poc-xmlbomb.xlsx",
+      "classification": "deliberate_entity_expansion_stress_fixture",
+      "xml_parts": [
+        {
+          "part": "xl/sharedStrings.xml",
+          "sha256": "6bf9b3886079f2a32ff80240ee17c677fd132baa2c444637139b62a85bf98a47",
+          "bytes": 200388,
+          "entity_declarations": 6,
+          "named_entity_references": 50020
+        }
+      ],
+      "expected_result": "reject before entity expansion",
+      "verified_exit_code": 1,
+      "error": "unsupported XML: DTDs and entity declarations are prohibited"
+    }
+  ],
+  "conclusion": "All four are expected rejection tests, not ordinary workbook compatibility gaps. Retain DTD rejection and exclude them from ordinary-file acceptance, while counting all four as passing rejection tests.",
+  "coverage_policy": {
+    "password_files": "Include verified explicit-password extraction as successes. Unknown credentials are excluded from the evaluated denominator and reported separately.",
+    "corrupt_files": "Exclude previously classified malformed/truncated inputs, with counts retained.",
+    "hostile_test_fixtures": "Exclude these four source-verified deliberate expansion fixtures from ordinary-file acceptance; require rejection.",
+    "resource_limits": "Two XLSX successes require explicit larger XML limits.",
+    "xls": {
+      "total_originals": 417,
+      "excluded_malformed_or_truncated": 14,
+      "unknown_password_unverified": 1,
+      "evaluated": 402,
+      "accepted": 402
+    },
+    "xlsx": {
+      "total_originals": 426,
+      "excluded_malformed": 25,
+      "excluded_expansion_fixtures": 4,
+      "unknown_password_unverified": 1,
+      "evaluated": 396,
+      "accepted": 396
+    },
+    "scope": "This is acceptance of the evaluated corpus, not complete feature coverage or proof for all possible workbooks."
+  }
+}

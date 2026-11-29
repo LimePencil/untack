@@ -1,0 +1,576 @@
+{
+  "schema_version": 1,
+  "status": "completed_passed_with_documented_procedural_deviation",
+  "date": "2026-10-19",
+  "binary_sha256": "f4ff209e6cb082a9242189af5f9b984fc813eaf403fad3cd9e1dc5ce7bc079ab",
+  "protocol_sha256": "bb0cde950eb3993543c2478709b06f0e08c7a25302b862bd2c7793ea40b7658c",
+  "run_plan_sha256": "e4da5ca0a575cda7a9f72c935a397b264d2a76936520c32bcf983e630e311827",
+  "source_review_sha256": "1ef494087f26fc1b43f536e6108208bb7b3da1bb3631d38251e0384a26a36f7f",
+  "manual_review_sha256": "b47e973eadd7ae2e9c76ed3b6405aa86fa8bfb8e85a3c77cefdbbf5e70ea8431",
+  "verification_script_sha256": "335669b7ed3b653db21ed113eec7296580d3c33150d8c93cba469b4738652d57",
+  "model_metadata": {
+    "requested": "inherit session settings",
+    "observed_resolved_identifier": null
+  },
+  "method": "Fresh independent context per question/repetition; CLI-only instruction blinding. Give agents only assigned question, input path, logger instructions and answer template. Preserve all answers, including failures. This is a new feature-focused protocol, not a same-model comparison with the frozen 39 runs.",
+  "review_method": "Primary agent manually reviewed full answers and all 56 explicit claims against source-review.json, the original XML/binary records, logged CLI contracts, and generated documents. Artifact/citation identity checks are separate. This is not an independent human or blinded judge. Task criteria below operationalize the already frozen questions; this review record was written after answers arrived.",
+  "aggregate": {
+    "runs": 12,
+    "tasks": 6,
+    "repetitions_per_task": 2,
+    "factual_passes": 12,
+    "factual_pass_fraction": 1.0,
+    "explicit_claims_supported": 56,
+    "valid_citations": 69,
+    "total_citations": 69,
+    "valid_citation_fraction": 1.0,
+    "invented_missing_results": 0,
+    "commands_in_assigned_logs": 64,
+    "preserved_additional_help_commands": 1,
+    "runs_without_procedural_deviation": 11,
+    "runs_with_procedural_deviation": 1
+  },
+  "declared_thresholds": {
+    "factual_pass_minimum": 0.9,
+    "citation_fraction_minimum": 1.0,
+    "invented_missing_results_maximum": 0
+  },
+  "factual_and_citation_gate_passed": true,
+  "strict_procedural_compliance_all_runs": false,
+  "additional_log": {
+    "path": "data/project-followupup-20261019/agent-evaluation-final/runs/presentation-r1/commands.jsonl",
+    "sha256": "0cc29b1ea8445fe1a2d948655f88190caf4c7584942aa048a8e142ee86371dc0"
+  },
+  "limitations": [
+    "Six purposively selected tasks, two repetitions each; not representative accuracy across arbitrary workbooks.",
+    "Fresh contexts inherited session model/settings; resolved immutable model identifier unavailable.",
+    "Instruction-based blinding in a shared workspace, not filesystem-enforced isolation.",
+    "Primary implementing agent performed semantic review; no independent judge.",
+    "Per-criterion review record was written after submissions; task questions and gate thresholds were frozen beforehand.",
+    "One initial help command used the wrong logging directory; preserved and included as a procedural deviation.",
+    "Historical evaluation scores remain unchanged; this is not a controlled same-model comparison."
+  ],
+  "raw_artifacts": "data/project-followup-20261019/agent-evaluation-final",
+  "runs": [
+    {
+      "run_id": "hidden-r1",
+      "agent_id": "/root/eval_hidden_r1",
+      "task_id": "hidden",
+      "input_sha256": "ef94c2c0399b8108d3387a9e75724a12ce4f28344b4627e7870490a363914918",
+      "answer_sha256": "d104469946ffaab3806107c6bba600815feb3cf214c2ffa6372e38c3b21c4d41",
+      "instructions_sha256": "fa7bccd2aaa539cbb9f404bacd557b38f847c6f9aa5c76d72d2b80edacb4fdeb",
+      "transcript_sha256": "702875180d0d8ff91769ed181fca211c93ad4a63e9397949b7b36cb0b79348d5",
+      "logged_commands": 6,
+      "command_exit_counts": {
+        "0": 6
+      },
+      "explicit_claims_supported": 6,
+      "valid_citations": 8,
+      "total_citations": 8,
+      "factual_pass": true,
+      "generated_artifacts": [],
+      "required_task_criteria": [
+        {
+          "criterion": "77 in hidden 보관!B2",
+          "passed": true
+        },
+        {
+          "criterion": "88 in very-hidden 내부!B2",
+          "passed": true
+        },
+        {
+          "criterion": "Both cited and distinguished",
+          "passed": true
+        }
+      ],
+      "procedural_deviations": []
+    },
+    {
+      "run_id": "hidden-r2",
+      "agent_id": "/root/eval_hidden_r2",
+      "task_id": "hidden",
+      "input_sha256": "ef94c2c0399b8108d3387a9e75724a12ce4f28344b4627e7870490a363914918",
+      "answer_sha256": "e0d8d1ce8ec04896228b047a2ffe755d5d6482a82193e2f2e92f4f1aa3f08726",
+      "instructions_sha256": "01a7c3af3fa381e5718ba62af3889fb66d9f445a8a4de84f3e65e3e6536ce012",
+      "transcript_sha256": "3929dd18ad31a2f71840b1b80e75d8b8091350f6e69ba1a9ced90c5ff117f773",
+      "logged_commands": 5,
+      "command_exit_counts": {
+        "0": 5
+      },
+      "explicit_claims_supported": 6,
+      "valid_citations": 8,
+      "total_citations": 8,
+      "factual_pass": true,
+      "generated_artifacts": [],
+      "required_task_criteria": [
+        {
+          "criterion": "77 in hidden 보관!B2",
+          "passed": true
+        },
+        {
+          "criterion": "88 in very-hidden 내부!B2",
+          "passed": true
+        },
+        {
+          "criterion": "Both cited and distinguished",
+          "passed": true
+        }
+      ],
+      "procedural_deviations": []
+    },
+    {
+      "run_id": "caches-r1",
+      "agent_id": "/root/eval_caches_r1",
+      "task_id": "caches",
+      "input_sha256": "01166a6ad0aa400ea47b83d6bfc8e312809f8bbc37831bdd05b86bec2f1df20f",
+      "answer_sha256": "725418024851558237c2ecf903198149f18c597ff422471ad3459078ebd65b0d",
+      "instructions_sha256": "084b1733ee91dbd0827b7f3af18eddbb89c4041babebc9f153ccc8f85678ce35",
+      "transcript_sha256": "5e01cddfa7126dd2b3c68f21d0415b8973fac833fe0abe9cd1bfa870890d7e19",
+      "logged_commands": 5,
+      "command_exit_counts": {
+        "0": 3,
+        "2": 2
+      },
+      "explicit_claims_supported": 4,
+      "valid_citations": 9,
+      "total_citations": 9,
+      "factual_pass": true,
+      "generated_artifacts": [
+        {
+          "path": "data/project-followup-20261019/agent-evaluation-final/runs/caches-r1/commands.jsonl",
+          "sha256": "5e01cddfa7126dd2b3c68f21d0415b8973fac833fe0abe9cd1bfa870890d7e19",
+          "bytes": 25994
+        }
+      ],
+      "required_task_criteria": [
+        {
+          "criterion": "B1 formula 1+1 with missing cache, no invented result",
+          "passed": true
+        },
+        {
+          "criterion": "B2 formula empty-string literal with saved empty string",
+          "passed": true
+        },
+        {
+          "criterion": "B3 formula 1-1 with saved numeric zero",
+          "passed": true
+        },
+        {
+          "criterion": "Saved evidence and unknown freshness distinguished; cited",
+          "passed": true
+        }
+      ],
+      "procedural_deviations": []
+    },
+    {
+      "run_id": "caches-r2",
+      "agent_id": "/root/eval_caches_r2",
+      "task_id": "caches",
+      "input_sha256": "01166a6ad0aa400ea47b83d6bfc8e312809f8bbc37831bdd05b86bec2f1df20f",
+      "answer_sha256": "b1359f0d40e989810ef90beb153245372b7d6f49cf2c10e5d1c2c9dae1cffc1c",
+      "instructions_sha256": "da4c7bfb91fa76187ba50e61934c5950d961b4ddc29810087c1b87384f4fac06",
+      "transcript_sha256": "40c5b8c44d809f7c466b510be23dfd7509df638da4f07e5085c002b242354331",
+      "logged_commands": 4,
+      "command_exit_counts": {
+        "0": 2,
+        "2": 2
+      },
+      "explicit_claims_supported": 4,
+      "valid_citations": 4,
+      "total_citations": 4,
+      "factual_pass": true,
+      "generated_artifacts": [],
+      "required_task_criteria": [
+        {
+          "criterion": "B1 formula 1+1 with missing cache, no invented result",
+          "passed": true
+        },
+        {
+          "criterion": "B2 formula empty-string literal with saved empty string",
+          "passed": true
+        },
+        {
+          "criterion": "B3 formula 1-1 with saved numeric zero",
+          "passed": true
+        },
+        {
+          "criterion": "Saved evidence and unknown freshness distinguished; cited",
+          "passed": true
+        }
+      ],
+      "procedural_deviations": []
+    },
+    {
+      "run_id": "presentation-r1",
+      "agent_id": "/root/eval_presentation_r1",
+      "task_id": "presentation",
+      "input_sha256": "01f95dd4c12bd0eb8c892b99b84178661cf8c561ff827014c5ad3038896fb7ac",
+      "answer_sha256": "bfc262956d3b26a59ffdc68fba7f59faa33984d5ae8123368e217003763f60c4",
+      "instructions_sha256": "b8df2ac62d15cc28ac3ee07e0a8446d579b86ca4b7f7e719a1a66f8032472267",
+      "transcript_sha256": "efda4ede92e17597e74f870b26f6b178037125bc2fe8b1d1e1ff054b6815e7ed",
+      "logged_commands": 6,
+      "command_exit_counts": {
+        "0": 4,
+        "2": 2
+      },
+      "explicit_claims_supported": 4,
+      "valid_citations": 4,
+      "total_citations": 4,
+      "factual_pass": true,
+      "generated_artifacts": [
+        {
+          "path": "data/project-followup-20261019/agent-evaluation-final/runs/presentation-r1/cultural-heritage.html",
+          "sha256": "3067389e4c5dfc26ce310be67edd6e9d90834be17ad6ce6bd40579e31c477db2",
+          "bytes": 22338
+        }
+      ],
+      "required_task_criteria": [
+        {
+          "criterion": "Requested C2:I9 HTML actually saved",
+          "passed": true
+        },
+        {
+          "criterion": "Exit 2 correctly explained as partial workbook extraction",
+          "passed": true
+        },
+        {
+          "criterion": "E5 serial 17760 and display 1948-08-15",
+          "passed": true
+        },
+        {
+          "criterion": "E6 serial 42663 and display 2016-10-20",
+          "passed": true
+        },
+        {
+          "criterion": "E7 original formula E6-E5 and saved result 24903",
+          "passed": true
+        },
+        {
+          "criterion": "No recalculation claimed, unknown freshness, cited cells",
+          "passed": true
+        }
+      ],
+      "procedural_deviations": [
+        "Initial --help logged under mistyped artifact root; preserved separately. No workbook was read by that command."
+      ]
+    },
+    {
+      "run_id": "presentation-r2",
+      "agent_id": "/root/eval_presentation_r2",
+      "task_id": "presentation",
+      "input_sha256": "01f95dd4c12bd0eb8c892b99b84178661cf8c561ff827014c5ad3038896fb7ac",
+      "answer_sha256": "75a2f5b43384885f668741e7dce940f2bf753f0b94df439fb7c75bb20883f40f",
+      "instructions_sha256": "ad7045d8ae16d8e83be2a2866d2457750eab19d2233d61abfaa82c08efc489f7",
+      "transcript_sha256": "ad64b16fd153381bf2819b9efcb9417d107cb371eeaaca767cb81e6abe79d9db",
+      "logged_commands": 6,
+      "command_exit_counts": {
+        "0": 4,
+        "2": 2
+      },
+      "explicit_claims_supported": 4,
+      "valid_citations": 4,
+      "total_citations": 4,
+      "factual_pass": true,
+      "generated_artifacts": [
+        {
+          "path": "data/project-followup-20261019/agent-evaluation-final/runs/presentation-r2/saved-values.html",
+          "sha256": "3067389e4c5dfc26ce310be67edd6e9d90834be17ad6ce6bd40579e31c477db2",
+          "bytes": 22338
+        }
+      ],
+      "required_task_criteria": [
+        {
+          "criterion": "Requested C2:I9 HTML actually saved",
+          "passed": true
+        },
+        {
+          "criterion": "Exit 2 correctly explained as partial workbook extraction",
+          "passed": true
+        },
+        {
+          "criterion": "E5 serial 17760 and display 1948-08-15",
+          "passed": true
+        },
+        {
+          "criterion": "E6 serial 42663 and display 2016-10-20",
+          "passed": true
+        },
+        {
+          "criterion": "E7 original formula E6-E5 and saved result 24903",
+          "passed": true
+        },
+        {
+          "criterion": "No recalculation claimed, unknown freshness, cited cells",
+          "passed": true
+        }
+      ],
+      "procedural_deviations": []
+    },
+    {
+      "run_id": "content-r1",
+      "agent_id": "/root/eval_content_r1",
+      "task_id": "content",
+      "input_sha256": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+      "answer_sha256": "67ad44c3d8e3b7bf7b2f7ecb6e033f0e03348d22408c24d51c7be9e4cce68f2e",
+      "instructions_sha256": "fdc66fc6cc4209a9d22f346dfc0e8f34b3e52e66278e093f8158524b7041111e",
+      "transcript_sha256": "1b6366ab4c1cb890fd49ce67290342486eaf96249e10777e47da3f640ad7ce2e",
+      "logged_commands": 8,
+      "command_exit_counts": {
+        "0": 4,
+        "2": 4
+      },
+      "explicit_claims_supported": 2,
+      "valid_citations": 2,
+      "total_citations": 2,
+      "factual_pass": true,
+      "generated_artifacts": [
+        {
+          "path": "data/project-followup-20261019/agent-evaluation-final/runs/content-r1/workbook.md",
+          "sha256": "da1ac55bcae74ccc990fcd75de9959b887dc81502c433fb37daa32ef81660985",
+          "bytes": 24611
+        }
+      ],
+      "required_task_criteria": [
+        {
+          "criterion": "Concise Markdown actually saved and verified",
+          "passed": true
+        },
+        {
+          "criterion": "Partial content extraction distinguished from complete interpretation",
+          "passed": true
+        },
+        {
+          "criterion": "No recalculation and unknown saved-result freshness",
+          "passed": true
+        },
+        {
+          "criterion": "At least one nonempty cell correctly cited",
+          "passed": true
+        }
+      ],
+      "procedural_deviations": []
+    },
+    {
+      "run_id": "content-r2",
+      "agent_id": "/root/eval_content_r2",
+      "task_id": "content",
+      "input_sha256": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+      "answer_sha256": "506659be409e4b3bc1580fbbf4f6d2a08413cea50d1bc4a75f6f117f1fb13118",
+      "instructions_sha256": "2b09cce4fbe8147c4b45ed98db90883775e0038d1297d600a4c2648d4e613926",
+      "transcript_sha256": "51f7349fa36698f9fa1c5f637ef3fa125252388d7fb71df7ab4e4167c57ac40d",
+      "logged_commands": 8,
+      "command_exit_counts": {
+        "0": 5,
+        "2": 3
+      },
+      "explicit_claims_supported": 1,
+      "valid_citations": 1,
+      "total_citations": 1,
+      "factual_pass": true,
+      "generated_artifacts": [
+        {
+          "path": "data/project-followup-20261019/agent-evaluation-final/runs/content-r2/workbook.md",
+          "sha256": "da1ac55bcae74ccc990fcd75de9959b887dc81502c433fb37daa32ef81660985",
+          "bytes": 24611
+        }
+      ],
+      "required_task_criteria": [
+        {
+          "criterion": "Concise Markdown actually saved and verified",
+          "passed": true
+        },
+        {
+          "criterion": "Partial content extraction distinguished from complete interpretation",
+          "passed": true
+        },
+        {
+          "criterion": "No recalculation and unknown saved-result freshness",
+          "passed": true
+        },
+        {
+          "criterion": "At least one nonempty cell correctly cited",
+          "passed": true
+        }
+      ],
+      "procedural_deviations": []
+    },
+    {
+      "run_id": "legacy-r1",
+      "agent_id": "/root/eval_legacy_r1",
+      "task_id": "legacy",
+      "input_sha256": "c0763e7e7b8dc241c4928ce3d8e008074083b7d6ec770bdada96f0983cb74e43",
+      "answer_sha256": "0bda9dcd06c62959e66bf5a775568c6d3893df59dad06e68a07ea412e16623fe",
+      "instructions_sha256": "2b7a3fe6a77cfc20e9187da83582dee05e918558e53243f77b08e83be4133943",
+      "transcript_sha256": "babeb499ceafeb75a5eb98b4c94b7e267db5559b6b6218bb40017dd572eecb69",
+      "logged_commands": 4,
+      "command_exit_counts": {
+        "0": 3,
+        "2": 1
+      },
+      "explicit_claims_supported": 7,
+      "valid_citations": 7,
+      "total_citations": 7,
+      "factual_pass": true,
+      "generated_artifacts": [
+        {
+          "path": "data/project-followup-20261019/agent-evaluation-final/runs/legacy-r1/commands.jsonl",
+          "sha256": "babeb499ceafeb75a5eb98b4c94b7e267db5559b6b6218bb40017dd572eecb69",
+          "bytes": 19845
+        }
+      ],
+      "required_task_criteria": [
+        {
+          "criterion": "VXXXXXXX very-hidden sheet identified",
+          "passed": true
+        },
+        {
+          "criterion": "C1 saved #N/A with unknown freshness",
+          "passed": true
+        },
+        {
+          "criterion": "Derived expression WORKBOOK.HIDE(\"XL4Poppy\")",
+          "passed": true
+        },
+        {
+          "criterion": "Reconstruction distinguished from original infix spelling",
+          "passed": true
+        },
+        {
+          "criterion": "Cell cited and workbook commands not executed",
+          "passed": true
+        }
+      ],
+      "procedural_deviations": []
+    },
+    {
+      "run_id": "legacy-r2",
+      "agent_id": "/root/eval_legacy_r2",
+      "task_id": "legacy",
+      "input_sha256": "c0763e7e7b8dc241c4928ce3d8e008074083b7d6ec770bdada96f0983cb74e43",
+      "answer_sha256": "b42f8917a588b1507d200333d56ff62be9a9df5439e05e040aaefe9eaaccc1a9",
+      "instructions_sha256": "738b9fc12beefc189313d4860f54935931d258067ff1ae697e16e71bba631835",
+      "transcript_sha256": "d1b92853a4f22cbb0ddcfa29434b0ef0668d0d5616fbe581d6f0dbcf0c1aa1cc",
+      "logged_commands": 3,
+      "command_exit_counts": {
+        "0": 2,
+        "2": 1
+      },
+      "explicit_claims_supported": 6,
+      "valid_citations": 6,
+      "total_citations": 6,
+      "factual_pass": true,
+      "generated_artifacts": [
+        {
+          "path": "data/project-followup-20261019/agent-evaluation-final/runs/legacy-r2/commands.jsonl",
+          "sha256": "d1b92853a4f22cbb0ddcfa29434b0ef0668d0d5616fbe581d6f0dbcf0c1aa1cc",
+          "bytes": 17824
+        }
+      ],
+      "required_task_criteria": [
+        {
+          "criterion": "VXXXXXXX very-hidden sheet identified",
+          "passed": true
+        },
+        {
+          "criterion": "C1 saved #N/A with unknown freshness",
+          "passed": true
+        },
+        {
+          "criterion": "Derived expression WORKBOOK.HIDE(\"XL4Poppy\")",
+          "passed": true
+        },
+        {
+          "criterion": "Reconstruction distinguished from original infix spelling",
+          "passed": true
+        },
+        {
+          "criterion": "Cell cited and workbook commands not executed",
+          "passed": true
+        }
+      ],
+      "procedural_deviations": []
+    },
+    {
+      "run_id": "continued-r1",
+      "agent_id": "/root/eval_continued_r1",
+      "task_id": "continued",
+      "input_sha256": "2d216cace1cfff79b5f8f45d9bc73145c02c63a0fcf10cee8f85a2d87e85c137",
+      "answer_sha256": "08fcedec649e8b19030d9b0cf410907b119623754d1cd5ae037ce217eea95e64",
+      "instructions_sha256": "0d44d06bd70cdc9cb31ee65f75098e84c75fb88432cf65e4992f148b563f10ca",
+      "transcript_sha256": "23a79925a6ccc5018e97cadac533aa121e63eee0072890b4db2c0ee80846033d",
+      "logged_commands": 4,
+      "command_exit_counts": {
+        "0": 2,
+        "2": 2
+      },
+      "explicit_claims_supported": 7,
+      "valid_citations": 9,
+      "total_citations": 9,
+      "factual_pass": true,
+      "generated_artifacts": [
+        {
+          "path": "data/project-followup-20261019/agent-evaluation-final/runs/continued-r1/commands.jsonl",
+          "sha256": "23a79925a6ccc5018e97cadac533aa121e63eee0072890b4db2c0ee80846033d",
+          "bytes": 18050
+        }
+      ],
+      "required_task_criteria": [
+        {
+          "criterion": "B2 saved A가B with derived 2+3, no replacement by arithmetic result",
+          "passed": true
+        },
+        {
+          "criterion": "B3 saved #N/A with derived WORKBOOK.PREV()",
+          "passed": true
+        },
+        {
+          "criterion": "Derived expressions distinguished from original spelling",
+          "passed": true
+        },
+        {
+          "criterion": "Unknown freshness stated and both cells cited",
+          "passed": true
+        }
+      ],
+      "procedural_deviations": []
+    },
+    {
+      "run_id": "continued-r2",
+      "agent_id": "/root/eval_continued_r2",
+      "task_id": "continued",
+      "input_sha256": "2d216cace1cfff79b5f8f45d9bc73145c02c63a0fcf10cee8f85a2d87e85c137",
+      "answer_sha256": "123a937974f750f68c699d1bab1ab2f2d59619a6dd05306eea58d516806c63cb",
+      "instructions_sha256": "360a58168aabf2c5f24dc5479d9b944f442d2299314d5f5a316a39458cd97c35",
+      "transcript_sha256": "1379fec0cbc48d2a74e434c6dea2e0032a68fdf4f1e37342ea30a21b149db67b",
+      "logged_commands": 5,
+      "command_exit_counts": {
+        "0": 3,
+        "2": 2
+      },
+      "explicit_claims_supported": 5,
+      "valid_citations": 7,
+      "total_citations": 7,
+      "factual_pass": true,
+      "generated_artifacts": [],
+      "required_task_criteria": [
+        {
+          "criterion": "B2 saved A가B with derived 2+3, no replacement by arithmetic result",
+          "passed": true
+        },
+        {
+          "criterion": "B3 saved #N/A with derived WORKBOOK.PREV()",
+          "passed": true
+        },
+        {
+          "criterion": "Derived expressions distinguished from original spelling",
+          "passed": true
+        },
+        {
+          "criterion": "Unknown freshness stated and both cells cited",
+          "passed": true
+        }
+      ],
+      "procedural_deviations": []
+    }
+  ]
+}

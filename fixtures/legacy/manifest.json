@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "generator": "scripts/generate_followup_fixtures.py",
+  "fixtures": [
+    {
+      "path": "fixtures/legacy/cell8.cell",
+      "sha256": "ce6e066f3ca38ff273f2ec9108bff10ece4d45b1bc642e4c02d9c794999c1c8e",
+      "kind": "project_authored",
+      "redistribution": "project-authored fixture; no source workbook bytes",
+      "expected": {
+        "sheet": "S",
+        "stored_cells": 3,
+        "A1": 0,
+        "B2": 5,
+        "B3": "#N/A",
+        "B2_derived": "2+3",
+        "B3_derived": "WORKBOOK.PREV()"
+      }
+    },
+    {
+      "path": "fixtures/legacy/biff8.nxl",
+      "sha256": "5584c1604440dc0e2d9815bfa0daf72d37be99f56d25662d6205c86dc8efcd1f",
+      "kind": "project_authored",
+      "redistribution": "project-authored fixture; no source workbook bytes",
+      "expected": {
+        "sheet": "S",
+        "stored_cells": 3,
+        "A1": 0,
+        "B2": 5,
+        "B3": "#N/A",
+        "B2_derived": "2+3",
+        "B3_derived": "WORKBOOK.PREV()"
+      }
+    },
+    {
+      "path": "fixtures/legacy/continued-string.nxl",
+      "sha256": "2d216cace1cfff79b5f8f45d9bc73145c02c63a0fcf10cee8f85a2d87e85c137",
+      "kind": "project_authored",
+      "redistribution": "project-authored fixture; no source workbook bytes",
+      "expected": {
+        "sheet": "S",
+        "stored_cells": 3,
+        "A1": 0,
+        "B2": "A가B",
+        "B3": "#N/A",
+        "B2_derived": "2+3",
+        "B3_derived": "WORKBOOK.PREV()"
+      }
+    }
+  ]
+}

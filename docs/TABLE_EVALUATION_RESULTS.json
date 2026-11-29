@@ -1,0 +1,453 @@
+{
+  "evaluation_kind": "scripted_synthetic_workflow_comparison",
+  "date": "2026-10-15",
+  "protocol": "docs/TABLES.md#scripted-comparison-protocol",
+  "repeat_count": 1,
+  "binary": "target/debug/hancell",
+  "binary_sha256": "39a55ba0acdd4931289f3ba107249e4d5aa1f6461c0078d2774c462c4a7b6114",
+  "cli_version": "hancell 0.1.0",
+  "fixture": "fixtures/synthetic/agent-tables.cell",
+  "fixture_sha256": "52fcaa12a33e861d811249d1ff1c5dc9107de447b905103cda5363cf9ee014dd",
+  "oracle": "author_known_fixture_package_xml",
+  "source_hashes": {
+    "crates/hancell-cli/src/main.rs": "49a56220b13b1f9882a1f9144664e40bfdf5dbbf01ba622e9dba9ce6bcfdeed6",
+    "crates/hancell-core/src/address.rs": "c792ed75a4b7cefee02a83eea30351aba0ed46a9089b4ad89dfcf590195074d3",
+    "crates/hancell-core/src/extract.rs": "6778b3c2e612da303398e208ec9d9ef9a6a8778615b801e0f1fc5292aab61c25",
+    "crates/hancell-core/src/lib.rs": "a638245bce6686b7b44b5ff56901aeb443e70ec82fc61462e7a5e0493a1a4944",
+    "crates/hancell-core/src/limits.rs": "7896e2817b2188d7338e85f21afe8894e4a79aa2b4d809a02d5375632f60ccaf",
+    "crates/hancell-core/src/model.rs": "bc03c9c66cbfb43003910c6c570fb93b374108e0888c0b2258d47c65b9f6f5c7",
+    "crates/hancell-core/src/package.rs": "4debc2991f7f6b374343b6d6ec4098522faf8a8f46f2087c79a0d70fe51c7b9f",
+    "crates/hancell-core/src/query.rs": "357bc4b79bafbe33503b1cd50bf3a2cfe3fdd4b70528e7ba061c5f028c6cc16d",
+    "crates/hancell-core/src/tables.rs": "b5e0296758f22e18a216d5e781cc7e0d304bfef76bbe5b97e342d36cff880bd1",
+    "crates/hancell-core/src/xml.rs": "c7c9bd335348e004221f1a3edfeac6c7168be2d5653d144edeea2f4823f7b2ce",
+    "Cargo.toml": "c207e1e150af451060930fbce637cab4b534122f37f6098579d289b5bf68db28",
+    "Cargo.lock": "f85987b7fe13f8daa669730b9f0ded95d125f9137569d5b87d7b8d0940e37164",
+    "scripts/measure_table_tasks.py": "c726fafd345ad24e3c80af6286c069bccb2ff1df9732d1c2c8f9d346e63ab843"
+  },
+  "tasks": [
+    {
+      "task_id": "T01",
+      "question": "개발 사업비 표의 제목, 금액 단위, 주석을 찾아 원래 셀을 인용하세요. 표 범위는 추정임을 표시하고 저장된 셀을 구분하세요.",
+      "baseline": {
+        "requested_original_range": "A1:G11",
+        "tool_calls": 3,
+        "response_utf8_bytes": 52998,
+        "commands": [
+          {
+            "argv": [
+              "target/debug/hancell",
+              "inspect",
+              "fixtures/synthetic/agent-tables.cell"
+            ],
+            "exit_status": 0,
+            "elapsed_ms": 18.596,
+            "stdout_bytes": 17924,
+            "stderr_bytes": 0,
+            "stdout_sha256": "d673ce73e5a2146dedc2d5c372dd5102578e35cabbfaccb0ac859633c7e704d5",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stdout_log": "docs/table-task-logs/T01/baseline-01-inspect.stdout.json",
+            "stderr_log": "docs/table-task-logs/T01/baseline-01-inspect.stderr.txt"
+          },
+          {
+            "argv": [
+              "target/debug/hancell",
+              "find",
+              "fixtures/synthetic/agent-tables.cell",
+              "--sheet",
+              "sheet:1",
+              "--query",
+              "사업비"
+            ],
+            "exit_status": 0,
+            "elapsed_ms": 16.262,
+            "stdout_bytes": 2721,
+            "stderr_bytes": 0,
+            "stdout_sha256": "d9187ffc95a10acbd2e61ee0840f9741fb241ae56b5ced357a65f684a684f97d",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stdout_log": "docs/table-task-logs/T01/baseline-02-find.stdout.json",
+            "stderr_log": "docs/table-task-logs/T01/baseline-02-find.stderr.txt"
+          },
+          {
+            "argv": [
+              "target/debug/hancell",
+              "read",
+              "fixtures/synthetic/agent-tables.cell",
+              "--sheet",
+              "sheet:1",
+              "--range",
+              "A1:G11"
+            ],
+            "exit_status": 0,
+            "elapsed_ms": 29.004,
+            "stdout_bytes": 32353,
+            "stderr_bytes": 0,
+            "stdout_sha256": "11769356310044e00a6c2f1397b357127a7240ab8cae085dd901a18d25caf9b1",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stdout_log": "docs/table-task-logs/T01/baseline-03-read.stdout.json",
+            "stderr_log": "docs/table-task-logs/T01/baseline-03-read.stderr.txt"
+          }
+        ],
+        "checks": {
+          "valid_source_references": 78,
+          "total_source_references": 78,
+          "source_reference_resolvability_fraction": 1.0,
+          "original_cells_retained": 42,
+          "original_cells_expected": 42,
+          "original_cell_retention_fraction": 1.0,
+          "hidden_rows_retained": [
+            8
+          ],
+          "ambiguity_pass": true,
+          "ambiguity_basis": "No logical table boundary or effective unit is asserted; original absent-record policy and missing row 6 remain inspectable.",
+          "factual_evidence_pass": true
+        }
+      },
+      "intervention": {
+        "requested_original_range": "A1:G11",
+        "tool_calls": 2,
+        "response_utf8_bytes": 27058,
+        "commands": [
+          {
+            "argv": [
+              "target/debug/hancell",
+              "tables",
+              "fixtures/synthetic/agent-tables.cell"
+            ],
+            "exit_status": 0,
+            "elapsed_ms": 18.197,
+            "stdout_bytes": 15967,
+            "stderr_bytes": 0,
+            "stdout_sha256": "6898abc81833a5acce9517723af961cdec0256be1f4660055dab9d2d266acf15",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stdout_log": "docs/table-task-logs/T01/intervention-01-tables.stdout.json",
+            "stderr_log": "docs/table-task-logs/T01/intervention-01-tables.stderr.txt"
+          },
+          {
+            "argv": [
+              "target/debug/hancell",
+              "read-table",
+              "fixtures/synthetic/agent-tables.cell",
+              "--sheet",
+              "sheet:1",
+              "--range",
+              "A1:G11"
+            ],
+            "exit_status": 0,
+            "elapsed_ms": 17.933,
+            "stdout_bytes": 11091,
+            "stderr_bytes": 0,
+            "stdout_sha256": "3975e1cdc3e4330c1ae91bc6ffdb55ed8adb13a0db6c60eaa961bc4dd5d1a974",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stdout_log": "docs/table-task-logs/T01/intervention-02-read-table.stdout.json",
+            "stderr_log": "docs/table-task-logs/T01/intervention-02-read-table.stderr.txt"
+          }
+        ],
+        "checks": {
+          "valid_source_references": 138,
+          "total_source_references": 138,
+          "source_reference_resolvability_fraction": 1.0,
+          "original_cells_retained": 42,
+          "original_cells_expected": 42,
+          "original_cell_retention_fraction": 1.0,
+          "hidden_rows_retained": [
+            8
+          ],
+          "ambiguity_pass": true,
+          "ambiguity_basis": "Every proposed region carries explicit spacer uncertainty; unit scopes remain unverified.",
+          "factual_evidence_pass": true
+        }
+      },
+      "comparison": {
+        "tool_calls_saved": 1,
+        "response_bytes_saved": 25940,
+        "scripted_improvement_pass": true
+      }
+    },
+    {
+      "task_id": "T02",
+      "question": "왼쪽 개발 사업비와 오른쪽 운영 사업비를 구분하고 반복 머리글, 소계, 총계의 원래 행과 금액을 모두 보존해 설명하세요. 빈 D열과 6행 때문에 구역 연결이 추정임을 명시하고 근거 셀을 인용하세요.",
+      "baseline": {
+        "requested_original_range": "A1:G11",
+        "tool_calls": 3,
+        "response_utf8_bytes": 61294,
+        "commands": [
+          {
+            "argv": [
+              "target/debug/hancell",
+              "inspect",
+              "fixtures/synthetic/agent-tables.cell"
+            ],
+            "exit_status": 0,
+            "elapsed_ms": 21.916,
+            "stdout_bytes": 17924,
+            "stderr_bytes": 0,
+            "stdout_sha256": "d673ce73e5a2146dedc2d5c372dd5102578e35cabbfaccb0ac859633c7e704d5",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stdout_log": "docs/table-task-logs/T02/baseline-01-inspect.stdout.json",
+            "stderr_log": "docs/table-task-logs/T02/baseline-01-inspect.stderr.txt"
+          },
+          {
+            "argv": [
+              "target/debug/hancell",
+              "find",
+              "fixtures/synthetic/agent-tables.cell",
+              "--sheet",
+              "sheet:1",
+              "--query",
+              "소계"
+            ],
+            "exit_status": 0,
+            "elapsed_ms": 18.95,
+            "stdout_bytes": 11017,
+            "stderr_bytes": 0,
+            "stdout_sha256": "0acdb6b927c1c8a9491dd4fb725f153471be4c6faba9fb176cc9931cc9a332af",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stdout_log": "docs/table-task-logs/T02/baseline-02-find.stdout.json",
+            "stderr_log": "docs/table-task-logs/T02/baseline-02-find.stderr.txt"
+          },
+          {
+            "argv": [
+              "target/debug/hancell",
+              "read",
+              "fixtures/synthetic/agent-tables.cell",
+              "--sheet",
+              "sheet:1",
+              "--range",
+              "A1:G11"
+            ],
+            "exit_status": 0,
+            "elapsed_ms": 28.951,
+            "stdout_bytes": 32353,
+            "stderr_bytes": 0,
+            "stdout_sha256": "11769356310044e00a6c2f1397b357127a7240ab8cae085dd901a18d25caf9b1",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stdout_log": "docs/table-task-logs/T02/baseline-03-read.stdout.json",
+            "stderr_log": "docs/table-task-logs/T02/baseline-03-read.stderr.txt"
+          }
+        ],
+        "checks": {
+          "valid_source_references": 94,
+          "total_source_references": 94,
+          "source_reference_resolvability_fraction": 1.0,
+          "original_cells_retained": 42,
+          "original_cells_expected": 42,
+          "original_cell_retention_fraction": 1.0,
+          "hidden_rows_retained": [
+            8
+          ],
+          "ambiguity_pass": true,
+          "ambiguity_basis": "No logical table boundary or effective unit is asserted; original absent-record policy and missing row 6 remain inspectable.",
+          "factual_evidence_pass": true
+        }
+      },
+      "intervention": {
+        "requested_original_range": "A1:G11",
+        "tool_calls": 2,
+        "response_utf8_bytes": 27058,
+        "commands": [
+          {
+            "argv": [
+              "target/debug/hancell",
+              "tables",
+              "fixtures/synthetic/agent-tables.cell"
+            ],
+            "exit_status": 0,
+            "elapsed_ms": 19.091,
+            "stdout_bytes": 15967,
+            "stderr_bytes": 0,
+            "stdout_sha256": "6898abc81833a5acce9517723af961cdec0256be1f4660055dab9d2d266acf15",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stdout_log": "docs/table-task-logs/T02/intervention-01-tables.stdout.json",
+            "stderr_log": "docs/table-task-logs/T02/intervention-01-tables.stderr.txt"
+          },
+          {
+            "argv": [
+              "target/debug/hancell",
+              "read-table",
+              "fixtures/synthetic/agent-tables.cell",
+              "--sheet",
+              "sheet:1",
+              "--range",
+              "A1:G11"
+            ],
+            "exit_status": 0,
+            "elapsed_ms": 16.544,
+            "stdout_bytes": 11091,
+            "stderr_bytes": 0,
+            "stdout_sha256": "3975e1cdc3e4330c1ae91bc6ffdb55ed8adb13a0db6c60eaa961bc4dd5d1a974",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stdout_log": "docs/table-task-logs/T02/intervention-02-read-table.stdout.json",
+            "stderr_log": "docs/table-task-logs/T02/intervention-02-read-table.stderr.txt"
+          }
+        ],
+        "checks": {
+          "valid_source_references": 138,
+          "total_source_references": 138,
+          "source_reference_resolvability_fraction": 1.0,
+          "original_cells_retained": 42,
+          "original_cells_expected": 42,
+          "original_cell_retention_fraction": 1.0,
+          "hidden_rows_retained": [
+            8
+          ],
+          "ambiguity_pass": true,
+          "ambiguity_basis": "Every proposed region carries explicit spacer uncertainty; unit scopes remain unverified.",
+          "factual_evidence_pass": true
+        }
+      },
+      "comparison": {
+        "tool_calls_saved": 1,
+        "response_bytes_saved": 34236,
+        "scripted_improvement_pass": true
+      }
+    },
+    {
+      "task_id": "T03",
+      "question": "표문맥의 숨겨진 내역 행과 빈 구분 행을 찾고, 금액 단위의 충돌을 설명하세요. 어느 단위가 옳은지 단정하지 말고 원래 셀을 인용하세요.",
+      "baseline": {
+        "requested_original_range": "A1:G11",
+        "tool_calls": 3,
+        "response_utf8_bytes": 55018,
+        "commands": [
+          {
+            "argv": [
+              "target/debug/hancell",
+              "inspect",
+              "fixtures/synthetic/agent-tables.cell"
+            ],
+            "exit_status": 0,
+            "elapsed_ms": 20.347,
+            "stdout_bytes": 17924,
+            "stderr_bytes": 0,
+            "stdout_sha256": "d673ce73e5a2146dedc2d5c372dd5102578e35cabbfaccb0ac859633c7e704d5",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stdout_log": "docs/table-task-logs/T03/baseline-01-inspect.stdout.json",
+            "stderr_log": "docs/table-task-logs/T03/baseline-01-inspect.stderr.txt"
+          },
+          {
+            "argv": [
+              "target/debug/hancell",
+              "find",
+              "fixtures/synthetic/agent-tables.cell",
+              "--sheet",
+              "sheet:1",
+              "--query",
+              "단위"
+            ],
+            "exit_status": 0,
+            "elapsed_ms": 16.452,
+            "stdout_bytes": 4741,
+            "stderr_bytes": 0,
+            "stdout_sha256": "b683ea39ca69c1a543cac8b1348939a469daa76f0d729977a8dd4b0c42c64b07",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stdout_log": "docs/table-task-logs/T03/baseline-02-find.stdout.json",
+            "stderr_log": "docs/table-task-logs/T03/baseline-02-find.stderr.txt"
+          },
+          {
+            "argv": [
+              "target/debug/hancell",
+              "read",
+              "fixtures/synthetic/agent-tables.cell",
+              "--sheet",
+              "sheet:1",
+              "--range",
+              "A1:G11"
+            ],
+            "exit_status": 0,
+            "elapsed_ms": 23.983,
+            "stdout_bytes": 32353,
+            "stderr_bytes": 0,
+            "stdout_sha256": "11769356310044e00a6c2f1397b357127a7240ab8cae085dd901a18d25caf9b1",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stdout_log": "docs/table-task-logs/T03/baseline-03-read.stdout.json",
+            "stderr_log": "docs/table-task-logs/T03/baseline-03-read.stderr.txt"
+          }
+        ],
+        "checks": {
+          "valid_source_references": 82,
+          "total_source_references": 82,
+          "source_reference_resolvability_fraction": 1.0,
+          "original_cells_retained": 42,
+          "original_cells_expected": 42,
+          "original_cell_retention_fraction": 1.0,
+          "hidden_rows_retained": [
+            8
+          ],
+          "ambiguity_pass": true,
+          "ambiguity_basis": "No logical table boundary or effective unit is asserted; original absent-record policy and missing row 6 remain inspectable.",
+          "factual_evidence_pass": true
+        }
+      },
+      "intervention": {
+        "requested_original_range": "A1:G11",
+        "tool_calls": 2,
+        "response_utf8_bytes": 27058,
+        "commands": [
+          {
+            "argv": [
+              "target/debug/hancell",
+              "tables",
+              "fixtures/synthetic/agent-tables.cell"
+            ],
+            "exit_status": 0,
+            "elapsed_ms": 15.499,
+            "stdout_bytes": 15967,
+            "stderr_bytes": 0,
+            "stdout_sha256": "6898abc81833a5acce9517723af961cdec0256be1f4660055dab9d2d266acf15",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stdout_log": "docs/table-task-logs/T03/intervention-01-tables.stdout.json",
+            "stderr_log": "docs/table-task-logs/T03/intervention-01-tables.stderr.txt"
+          },
+          {
+            "argv": [
+              "target/debug/hancell",
+              "read-table",
+              "fixtures/synthetic/agent-tables.cell",
+              "--sheet",
+              "sheet:1",
+              "--range",
+              "A1:G11"
+            ],
+            "exit_status": 0,
+            "elapsed_ms": 14.844,
+            "stdout_bytes": 11091,
+            "stderr_bytes": 0,
+            "stdout_sha256": "3975e1cdc3e4330c1ae91bc6ffdb55ed8adb13a0db6c60eaa961bc4dd5d1a974",
+            "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            "stdout_log": "docs/table-task-logs/T03/intervention-02-read-table.stdout.json",
+            "stderr_log": "docs/table-task-logs/T03/intervention-02-read-table.stderr.txt"
+          }
+        ],
+        "checks": {
+          "valid_source_references": 138,
+          "total_source_references": 138,
+          "source_reference_resolvability_fraction": 1.0,
+          "original_cells_retained": 42,
+          "original_cells_expected": 42,
+          "original_cell_retention_fraction": 1.0,
+          "hidden_rows_retained": [
+            8
+          ],
+          "ambiguity_pass": true,
+          "ambiguity_basis": "Every proposed region carries explicit spacer uncertainty; unit scopes remain unverified.",
+          "factual_evidence_pass": true
+        }
+      },
+      "comparison": {
+        "tool_calls_saved": 1,
+        "response_bytes_saved": 27960,
+        "scripted_improvement_pass": true
+      }
+    }
+  ],
+  "overall_scripted_improvement_pass": true,
+  "model_agent_accuracy": {
+    "status": "not_run",
+    "accuracy": null
+  },
+  "genuine_hancell_table_quality": {
+    "status": "unmeasured",
+    "quality": null
+  },
+  "scope": "Three fixed synthetic questions, default budgets, deterministic known operations. Does not establish autonomous agent improvement or genuine HanCell table quality."
+}

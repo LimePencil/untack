@@ -1,0 +1,768 @@
+{
+  "date": "2026-10-16",
+  "scope": "Secondary/form headers, populated preview ranges, optional cells-only reads, explicit export presentation and success summaries.",
+  "binary_sha256": "67670db0404c5318784865943c5b8f44db41af8bcdf5eb7d23a4b4bab77b13a0",
+  "installed_path": "$HOME/.local/bin/hancell",
+  "installed_binary_sha256": "67670db0404c5318784865943c5b8f44db41af8bcdf5eb7d23a4b4bab77b13a0",
+  "baseline_binary_sha256": "b6ba725e71317cb7be3e53d9e55bf1b060366ec27c12cdbcec64ee9ba59a1af8",
+  "tests": {
+    "workspace_passed": 214,
+    "private_passed": 2,
+    "format_check": "passed",
+    "diff_check": "passed",
+    "synthetic_reproduction": "passed"
+  },
+  "table_discovery": {
+    "before": {
+      "method": "Seven original-XML-labeled regions from three genuine workbooks; scripted discovery, no agent or native rendering oracle. Candidate cell recall measures inclusion, not exact table boundaries. Header precision is scored only inside exhaustive labeled regions; supporting-data citations are excluded from header predictions.",
+      "binary_sha256": "b6ba725e71317cb7be3e53d9e55bf1b060366ec27c12cdbcec64ee9ba59a1af8",
+      "labels_sha256": "8f5ca192ea75d3d4d2f0994fd9141799ac4c25439bb10a158752c843d3b37008",
+      "results": [
+        {
+          "id": "heritage-list",
+          "fixture_sha256": "01f95dd4c12bd0eb8c892b99b84178661cf8c561ff827014c5ad3038896fb7ac",
+          "reference_range": "C11:I23",
+          "candidate_ranges": [
+            "C11:I23"
+          ],
+          "reference_cells": 79,
+          "cells_in_candidates": 79,
+          "candidate_cell_recall": 1.0,
+          "reference_headers": 7,
+          "headers_found": 7,
+          "missing_headers": [],
+          "predicted_headers_in_scope": 7,
+          "false_headers_in_scope": [],
+          "header_precision_in_scope": 1.0,
+          "preview_ranges": [
+            null
+          ],
+          "all_stored_cells_within_inspection_context": true,
+          "validated_source_occurrences": 17
+        },
+        {
+          "id": "contract-entry",
+          "fixture_sha256": "14e61d5db091195d7c17ec94db0f4bd8347014461d33842a2d72ff69480f3d74",
+          "reference_range": "B6:O9",
+          "candidate_ranges": [
+            "L2:O3",
+            "B6:O506"
+          ],
+          "reference_cells": 43,
+          "cells_in_candidates": 43,
+          "candidate_cell_recall": 1.0,
+          "reference_headers": 15,
+          "headers_found": 13,
+          "missing_headers": [
+            "G7",
+            "H7"
+          ],
+          "predicted_headers_in_scope": 13,
+          "false_headers_in_scope": [],
+          "header_precision_in_scope": 1.0,
+          "preview_ranges": [
+            null,
+            null
+          ],
+          "all_stored_cells_within_inspection_context": true,
+          "validated_source_occurrences": 60
+        },
+        {
+          "id": "student-details",
+          "fixture_sha256": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+          "reference_range": "B3:G6",
+          "candidate_ranges": [
+            "B1:G6",
+            "B8:H10",
+            "B12:H18",
+            "B20:E22",
+            "B24:E26"
+          ],
+          "reference_cells": 22,
+          "cells_in_candidates": 22,
+          "candidate_cell_recall": 1.0,
+          "reference_headers": 12,
+          "headers_found": 6,
+          "missing_headers": [
+            "B5",
+            "C5",
+            "D5",
+            "E5",
+            "F5",
+            "G5"
+          ],
+          "predicted_headers_in_scope": 6,
+          "false_headers_in_scope": [],
+          "header_precision_in_scope": 1.0,
+          "preview_ranges": [
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "all_stored_cells_within_inspection_context": true,
+          "validated_source_occurrences": 74
+        },
+        {
+          "id": "home-learning",
+          "fixture_sha256": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+          "reference_range": "B9:H10",
+          "candidate_ranges": [
+            "B1:G6",
+            "B8:H10",
+            "B12:H18",
+            "B20:E22",
+            "B24:E26"
+          ],
+          "reference_cells": 14,
+          "cells_in_candidates": 14,
+          "candidate_cell_recall": 1.0,
+          "reference_headers": 7,
+          "headers_found": 7,
+          "missing_headers": [],
+          "predicted_headers_in_scope": 7,
+          "false_headers_in_scope": [],
+          "header_precision_in_scope": 1.0,
+          "preview_ranges": [
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "all_stored_cells_within_inspection_context": true,
+          "validated_source_occurrences": 74
+        },
+        {
+          "id": "field-trip",
+          "fixture_sha256": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+          "reference_range": "B13:H18",
+          "candidate_ranges": [
+            "B1:G6",
+            "B8:H10",
+            "B12:H18",
+            "B20:E22",
+            "B24:E26"
+          ],
+          "reference_cells": 33,
+          "cells_in_candidates": 33,
+          "candidate_cell_recall": 1.0,
+          "reference_headers": 17,
+          "headers_found": 7,
+          "missing_headers": [
+            "B15",
+            "B17",
+            "C15",
+            "C17",
+            "D15",
+            "E15",
+            "E17",
+            "F15",
+            "G15",
+            "H15"
+          ],
+          "predicted_headers_in_scope": 7,
+          "false_headers_in_scope": [],
+          "header_precision_in_scope": 1.0,
+          "preview_ranges": [
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "all_stored_cells_within_inspection_context": true,
+          "validated_source_occurrences": 74
+        },
+        {
+          "id": "guardian",
+          "fixture_sha256": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+          "reference_range": "B21:E22",
+          "candidate_ranges": [
+            "B1:G6",
+            "B8:H10",
+            "B12:H18",
+            "B20:E22",
+            "B24:E26"
+          ],
+          "reference_cells": 8,
+          "cells_in_candidates": 8,
+          "candidate_cell_recall": 1.0,
+          "reference_headers": 4,
+          "headers_found": 4,
+          "missing_headers": [],
+          "predicted_headers_in_scope": 4,
+          "false_headers_in_scope": [],
+          "header_precision_in_scope": 1.0,
+          "preview_ranges": [
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "all_stored_cells_within_inspection_context": true,
+          "validated_source_occurrences": 74
+        },
+        {
+          "id": "attendance",
+          "fixture_sha256": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+          "reference_range": "B25:E26",
+          "candidate_ranges": [
+            "B1:G6",
+            "B8:H10",
+            "B12:H18",
+            "B20:E22",
+            "B24:E26"
+          ],
+          "reference_cells": 8,
+          "cells_in_candidates": 8,
+          "candidate_cell_recall": 1.0,
+          "reference_headers": 4,
+          "headers_found": 4,
+          "missing_headers": [],
+          "predicted_headers_in_scope": 4,
+          "false_headers_in_scope": [],
+          "header_precision_in_scope": 1.0,
+          "preview_ranges": [
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "all_stored_cells_within_inspection_context": true,
+          "validated_source_occurrences": 74
+        }
+      ],
+      "reference_cells": 207,
+      "cells_in_candidates": 207,
+      "reference_headers": 66,
+      "headers_found": 48,
+      "predicted_headers_in_scope": 48,
+      "false_headers_in_scope": 0
+    },
+    "after": {
+      "method": "Seven original-XML-labeled regions from three genuine workbooks; scripted discovery, no agent or native rendering oracle. Candidate cell recall measures inclusion, not exact table boundaries. Header precision is scored only inside exhaustive labeled regions; supporting-data citations are excluded from header predictions.",
+      "binary_sha256": "67670db0404c5318784865943c5b8f44db41af8bcdf5eb7d23a4b4bab77b13a0",
+      "labels_sha256": "8f5ca192ea75d3d4d2f0994fd9141799ac4c25439bb10a158752c843d3b37008",
+      "results": [
+        {
+          "id": "heritage-list",
+          "fixture_sha256": "01f95dd4c12bd0eb8c892b99b84178661cf8c561ff827014c5ad3038896fb7ac",
+          "reference_range": "C11:I23",
+          "candidate_ranges": [
+            "C11:I23"
+          ],
+          "reference_cells": 79,
+          "cells_in_candidates": 79,
+          "candidate_cell_recall": 1.0,
+          "reference_headers": 7,
+          "headers_found": 7,
+          "missing_headers": [],
+          "predicted_headers_in_scope": 7,
+          "false_headers_in_scope": [],
+          "header_precision_in_scope": 1.0,
+          "preview_ranges": [
+            {
+              "file_hash": "01f95dd4c12bd0eb8c892b99b84178661cf8c561ff827014c5ad3038896fb7ac",
+              "sheet_id": "sheet:1",
+              "range": "C11:I23"
+            }
+          ],
+          "all_stored_cells_within_inspection_context": true,
+          "validated_source_occurrences": 18
+        },
+        {
+          "id": "contract-entry",
+          "fixture_sha256": "14e61d5db091195d7c17ec94db0f4bd8347014461d33842a2d72ff69480f3d74",
+          "reference_range": "B6:O9",
+          "candidate_ranges": [
+            "L2:O3",
+            "B6:O506"
+          ],
+          "reference_cells": 43,
+          "cells_in_candidates": 43,
+          "candidate_cell_recall": 1.0,
+          "reference_headers": 15,
+          "headers_found": 15,
+          "missing_headers": [],
+          "predicted_headers_in_scope": 15,
+          "false_headers_in_scope": [],
+          "header_precision_in_scope": 1.0,
+          "preview_ranges": [
+            {
+              "file_hash": "14e61d5db091195d7c17ec94db0f4bd8347014461d33842a2d72ff69480f3d74",
+              "sheet_id": "sheet:1",
+              "range": "L2:O3"
+            },
+            {
+              "file_hash": "14e61d5db091195d7c17ec94db0f4bd8347014461d33842a2d72ff69480f3d74",
+              "sheet_id": "sheet:1",
+              "range": "B6:O9"
+            }
+          ],
+          "all_stored_cells_within_inspection_context": true,
+          "validated_source_occurrences": 66
+        },
+        {
+          "id": "student-details",
+          "fixture_sha256": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+          "reference_range": "B3:G6",
+          "candidate_ranges": [
+            "B1:G6",
+            "B8:H10",
+            "B12:H18",
+            "B20:E22",
+            "B24:E26"
+          ],
+          "reference_cells": 22,
+          "cells_in_candidates": 22,
+          "candidate_cell_recall": 1.0,
+          "reference_headers": 12,
+          "headers_found": 12,
+          "missing_headers": [],
+          "predicted_headers_in_scope": 12,
+          "false_headers_in_scope": [],
+          "header_precision_in_scope": 1.0,
+          "preview_ranges": [
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B1:J6"
+            },
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B8:H10"
+            },
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B12:H18"
+            },
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B20:E22"
+            },
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B24:E26"
+            }
+          ],
+          "all_stored_cells_within_inspection_context": true,
+          "validated_source_occurrences": 113
+        },
+        {
+          "id": "home-learning",
+          "fixture_sha256": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+          "reference_range": "B9:H10",
+          "candidate_ranges": [
+            "B1:G6",
+            "B8:H10",
+            "B12:H18",
+            "B20:E22",
+            "B24:E26"
+          ],
+          "reference_cells": 14,
+          "cells_in_candidates": 14,
+          "candidate_cell_recall": 1.0,
+          "reference_headers": 7,
+          "headers_found": 7,
+          "missing_headers": [],
+          "predicted_headers_in_scope": 7,
+          "false_headers_in_scope": [],
+          "header_precision_in_scope": 1.0,
+          "preview_ranges": [
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B1:J6"
+            },
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B8:H10"
+            },
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B12:H18"
+            },
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B20:E22"
+            },
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B24:E26"
+            }
+          ],
+          "all_stored_cells_within_inspection_context": true,
+          "validated_source_occurrences": 113
+        },
+        {
+          "id": "field-trip",
+          "fixture_sha256": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+          "reference_range": "B13:H18",
+          "candidate_ranges": [
+            "B1:G6",
+            "B8:H10",
+            "B12:H18",
+            "B20:E22",
+            "B24:E26"
+          ],
+          "reference_cells": 33,
+          "cells_in_candidates": 33,
+          "candidate_cell_recall": 1.0,
+          "reference_headers": 17,
+          "headers_found": 17,
+          "missing_headers": [],
+          "predicted_headers_in_scope": 17,
+          "false_headers_in_scope": [],
+          "header_precision_in_scope": 1.0,
+          "preview_ranges": [
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B1:J6"
+            },
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B8:H10"
+            },
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B12:H18"
+            },
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B20:E22"
+            },
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B24:E26"
+            }
+          ],
+          "all_stored_cells_within_inspection_context": true,
+          "validated_source_occurrences": 113
+        },
+        {
+          "id": "guardian",
+          "fixture_sha256": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+          "reference_range": "B21:E22",
+          "candidate_ranges": [
+            "B1:G6",
+            "B8:H10",
+            "B12:H18",
+            "B20:E22",
+            "B24:E26"
+          ],
+          "reference_cells": 8,
+          "cells_in_candidates": 8,
+          "candidate_cell_recall": 1.0,
+          "reference_headers": 4,
+          "headers_found": 4,
+          "missing_headers": [],
+          "predicted_headers_in_scope": 4,
+          "false_headers_in_scope": [],
+          "header_precision_in_scope": 1.0,
+          "preview_ranges": [
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B1:J6"
+            },
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B8:H10"
+            },
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B12:H18"
+            },
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B20:E22"
+            },
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B24:E26"
+            }
+          ],
+          "all_stored_cells_within_inspection_context": true,
+          "validated_source_occurrences": 113
+        },
+        {
+          "id": "attendance",
+          "fixture_sha256": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+          "reference_range": "B25:E26",
+          "candidate_ranges": [
+            "B1:G6",
+            "B8:H10",
+            "B12:H18",
+            "B20:E22",
+            "B24:E26"
+          ],
+          "reference_cells": 8,
+          "cells_in_candidates": 8,
+          "candidate_cell_recall": 1.0,
+          "reference_headers": 4,
+          "headers_found": 4,
+          "missing_headers": [],
+          "predicted_headers_in_scope": 4,
+          "false_headers_in_scope": [],
+          "header_precision_in_scope": 1.0,
+          "preview_ranges": [
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B1:J6"
+            },
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B8:H10"
+            },
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B12:H18"
+            },
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B20:E22"
+            },
+            {
+              "file_hash": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+              "sheet_id": "sheet:3",
+              "range": "B24:E26"
+            }
+          ],
+          "all_stored_cells_within_inspection_context": true,
+          "validated_source_occurrences": 113
+        }
+      ],
+      "reference_cells": 207,
+      "cells_in_candidates": 207,
+      "reference_headers": 66,
+      "headers_found": 66,
+      "predicted_headers_in_scope": 66,
+      "false_headers_in_scope": 0
+    }
+  },
+  "usability": {
+    "method": "Check compact reads, populated previews and export receipts on genuine inputs.\n\nOriginal ZIP/XML supplies the formula/merge oracle. This is a scripted check,\nnot an agent-answer evaluation or a native rendering comparison.\n",
+    "binary_sha256": "67670db0404c5318784865943c5b8f44db41af8bcdf5eb7d23a4b4bab77b13a0",
+    "baseline_sha256": "b6ba725e71317cb7be3e53d9e55bf1b060366ec27c12cdbcec64ee9ba59a1af8",
+    "checks": [
+      {
+        "fixture": "heritage-date",
+        "source_sha256": "01f95dd4c12bd0eb8c892b99b84178661cf8c561ff827014c5ad3038896fb7ac",
+        "range": "C2:I9",
+        "ordinary_read_identical_to_baseline": true,
+        "cells_verified": 22,
+        "full_read_bytes": 27180,
+        "cells_only_bytes": 12581,
+        "presentation": {
+          "date_display": "normalized_calendar_where_supported",
+          "normalized_date_cells": 2,
+          "rendered_merges": 4,
+          "covered_stored_cells": 10,
+          "original_formula_records": 3,
+          "formulas_evaluated": false
+        },
+        "export_sha256": "3067389e4c5dfc26ce310be67edd6e9d90834be17ad6ce6bd40579e31c477db2",
+        "preview_check": null
+      },
+      {
+        "fixture": "government-contract",
+        "source_sha256": "14e61d5db091195d7c17ec94db0f4bd8347014461d33842a2d72ff69480f3d74",
+        "range": "B6:O9",
+        "ordinary_read_identical_to_baseline": true,
+        "cells_verified": 56,
+        "full_read_bytes": 79644,
+        "cells_only_bytes": 30133,
+        "presentation": {
+          "date_display": "normalized_calendar_where_supported",
+          "normalized_date_cells": 6,
+          "rendered_merges": 13,
+          "covered_stored_cells": 13,
+          "original_formula_records": 0,
+          "formulas_evaluated": false
+        },
+        "export_sha256": "aefdfc40c48702963e9e35a700dedaca2708aec3958e62533e6258e848fb1a9b",
+        "preview_check": {
+          "source": {
+            "file_hash": "14e61d5db091195d7c17ec94db0f4bd8347014461d33842a2d72ff69480f3d74",
+            "sheet_id": "sheet:1",
+            "range": "B6:O506"
+          },
+          "preview_range": {
+            "file_hash": "14e61d5db091195d7c17ec94db0f4bd8347014461d33842a2d72ff69480f3d74",
+            "sheet_id": "sheet:1",
+            "range": "B6:O9"
+          },
+          "preview_omitted_stored_cells": 6958,
+          "preview_omitted_formulas": 497
+        }
+      },
+      {
+        "fixture": "government-field-trip",
+        "source_sha256": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+        "range": "A1:K29",
+        "ordinary_read_identical_to_baseline": true,
+        "cells_verified": 271,
+        "full_read_bytes": 176593,
+        "cells_only_bytes": 139036,
+        "presentation": {
+          "date_display": "normalized_calendar_where_supported",
+          "normalized_date_cells": 16,
+          "rendered_merges": 5,
+          "covered_stored_cells": 14,
+          "original_formula_records": 9,
+          "formulas_evaluated": false
+        },
+        "export_sha256": "38a7ee2caf713038e93edf25df7eb364ffccab2ef1b49f61e21c15aa00bc080a",
+        "preview_check": null
+      }
+    ]
+  },
+  "release": {
+    "binary_profile": "release",
+    "independent_xml_oracle": {
+      "method": "direct_original_package_xml",
+      "verified_fixture_count": 21,
+      "checked_facts": 526,
+      "verified_fixtures": [
+        "agent-report",
+        "agent-tables",
+        "cell-semantics",
+        "date1904",
+        "duplicate-part",
+        "hancell-styles",
+        "limit-entries",
+        "limit-text",
+        "malformed-xml",
+        "missing-worksheet",
+        "sparse-bounds",
+        "unsafe-relationship",
+        "unsupported-features",
+        "non-ooxml",
+        "sadari",
+        "random-name-picker",
+        "2048",
+        "heritage-date",
+        "government-contract",
+        "government-field-trip",
+        "olympic-errors"
+      ],
+      "unavailable_genuine_inputs_not_run": []
+    },
+    "installation": {
+      "status": "passed",
+      "fresh_target": true,
+      "offline_registry_cache": true,
+      "target_bytes_before_cleanup": 120605167,
+      "temporary_target_removed": true,
+      "installed_binary_sha256": "a6e5e6b9a600b1621ac1414d4656937a1ee9e5f0a983964c193a0c415ddae736",
+      "retained_installed_binary": "$HOME/hancell_parse/data/table-usability-followup/final-release/installed-hancell"
+    },
+    "checked_facts": {
+      "oracle": 1,
+      "provenance": 2,
+      "parser": 791,
+      "transport": 242,
+      "parity": 38,
+      "interpretation": 14,
+      "stress": 140,
+      "citations": 3498,
+      "workflow": 73,
+      "table": 153,
+      "corpus": 696,
+      "installation": 7
+    },
+    "failures": [],
+    "corpus": {
+      "status": "completed",
+      "expected_files": 174,
+      "files": 174,
+      "outcomes": {
+        "partial": 174
+      },
+      "total_elapsed_ms": 22076.603,
+      "max_peak_rss_kib": 572036,
+      "median_elapsed_ms": 11.459,
+      "failed_files": []
+    }
+  },
+  "release_fixture_count": 21,
+  "scripted_workflow_count": 16,
+  "stress_scenario_count": 13,
+  "source_files": {
+    "Cargo.lock": "f85987b7fe13f8daa669730b9f0ded95d125f9137569d5b87d7b8d0940e37164",
+    "Cargo.toml": "c207e1e150af451060930fbce637cab4b534122f37f6098579d289b5bf68db28",
+    "crates/hancell-cli/Cargo.toml": "c5c4698b8437cc7917901fc7a5e5ab1051c453b497225a864aff8c38050127b0",
+    "crates/hancell-cli/src/main.rs": "53d6c1fa8b81a831bf27ab9fb02d2148136545a533e257fc72159459b2623bdf",
+    "crates/hancell-cli/src/output.rs": "ceb49363109d1e3cc462fbde31d809b4329603b00d9fa64d38fbfb1031a54816",
+    "crates/hancell-cli/src/sheets.rs": "26e474f1f076c3f1e81ca0c06d9b70c1f2fd862fa6696ac993432fe8354397dc",
+    "crates/hancell-core/Cargo.toml": "18d251278295abe6ab46e0f661fa28645e72f6e9680672d5252607b94b81273c",
+    "crates/hancell-core/src/address.rs": "c792ed75a4b7cefee02a83eea30351aba0ed46a9089b4ad89dfcf590195074d3",
+    "crates/hancell-core/src/date_display.rs": "5ca26064fb4c0db18cca86573acd39d64a9488b654181a2b988000ab9d34e69d",
+    "crates/hancell-core/src/extract.rs": "e2742d5861aeac0213ad579b474d32ad32c6ca28ea59525c9d62292c7236efbe",
+    "crates/hancell-core/src/formula_metadata.rs": "ae684bc98807d96a461d0ba44db1a66db9a567e2a089c1e8f531385eb70b1f5e",
+    "crates/hancell-core/src/lib.rs": "ef3c451a4e9cc2aab4cb3880ab553313e9a59739cdf12b08aa9ec54e2dc61851",
+    "crates/hancell-core/src/limits.rs": "7896e2817b2188d7338e85f21afe8894e4a79aa2b4d809a02d5375632f60ccaf",
+    "crates/hancell-core/src/model.rs": "f205202dde0da190caf47457b43fe959a6eca0e4d7ed08a19c5d753b7f58c452",
+    "crates/hancell-core/src/package.rs": "4debc2991f7f6b374343b6d6ec4098522faf8a8f46f2087c79a0d70fe51c7b9f",
+    "crates/hancell-core/src/query.rs": "b3999a64d10cbae8d74e54b41cf7d0ac2a14734f46d7144e6feaaa8dd0edc726",
+    "crates/hancell-core/src/tables.rs": "65bff29530e29b7047ba5fee0b6ab548b5b0b437418ba49c6046ec1dd17ccb25",
+    "crates/hancell-core/src/xml.rs": "c7c9bd335348e004221f1a3edfeac6c7168be2d5653d144edeea2f4823f7b2ce",
+    "crates/hancell-core/src/xstring.rs": "b274206f093ef700e886d9576e4510ecffcf91189bfcfecf38127fc1c6a7bd2b",
+    "rust-toolchain.toml": "03a010f7a8d097613e5d366deb1fb0873d9a1749ef26231343b456507062ba67"
+  },
+  "evaluation_sources": {
+    "scripts/verify_table_usability.py": "60c9548450303a920c79a02a33565c25fb4fcc08e46174651eb8ca888f92742f",
+    "scripts/measure_genuine_tables.py": "c538b66183c0c998bdc4f0af105d0a9004a5e99ee0d613c07ba06ce02827fd1f",
+    "fixtures/genuine_table_tasks_v2.json": "8f5ca192ea75d3d4d2f0994fd9141799ac4c25439bb10a158752c843d3b37008"
+  },
+  "artifact_sha256": {
+    "data/table-usability-followup/tests-final.log": "af93225f4b22726aefb868eb41d3d60f12fb90148aade5579f9a9b0c13ca1a9b",
+    "data/table-usability-followup/private-tests.log": "9d45430d655b654ec4fcf1215cc15f01c80af7db2e11f6b3d0a2f72227096e06",
+    "data/table-usability-followup/final-release/results.json": "1ea45095e5215d91f2ddd12d63f5654c99e5123a0fe56d245433e62c68cc1f29",
+    "data/table-usability-followup/usability-accepted/commands.json": "7254fb79cdf3d3c675d933dc2027c70b2c7e506caddc8e8070875a13ec5e0dfa",
+    "data/table-usability-followup/installed-smoke.json": "d94c4c83fa6ca7400af9ee5f8e2d636d4e03b7057174ad8646ad514b3f59a275"
+  },
+  "user_files_unchanged": {
+    "heritage.md": "031d49890e5bd5a151ec83970af52192ec53c2e70eda6cb7db6ff57b4b28211b",
+    "workbook.json": "68ec295fd8ff05022dbfbf135e12ef459f4121e8c7707e3f0453165b92d1f85f",
+    "report.html": "43972ba41318b9b56d17948e4135500e127f35cef31da8d14f0ba660e9226e74"
+  },
+  "model_agent_evaluation": {
+    "new_trial_run": false,
+    "earlier_full_answer_passes": 4,
+    "earlier_trials": 5,
+    "note": "Historical answers and scores remain unchanged. Scripted presentation checks do not establish improved agent accuracy."
+  },
+  "limitations": [
+    "Header precision is measured only within seven exhaustive regions from three genuine workbooks; no general accuracy or native boundary claim.",
+    "All-text data rows can resemble form headers. Suggestions remain tentative.",
+    "Preview ranges can contain gaps/context and exclude empty or missing cached formulas; full evidence ranges and omitted-record counts remain available.",
+    "Cells-only reads omit workbook/sheet metadata items; ordinary read or inspect is needed for merge and row/column context.",
+    "All 174 corpus files remain partial for unsupported workbook features."
+  ]
+}

@@ -1,0 +1,763 @@
+{
+  "independent_xml_oracle": {
+    "method": "direct_original_package_xml",
+    "verified_fixture_count": 21,
+    "checked_facts": 526,
+    "verified_fixtures": [
+      "agent-report",
+      "agent-tables",
+      "cell-semantics",
+      "date1904",
+      "duplicate-part",
+      "hancell-styles",
+      "limit-entries",
+      "limit-text",
+      "malformed-xml",
+      "missing-worksheet",
+      "sparse-bounds",
+      "unsafe-relationship",
+      "unsupported-features",
+      "non-ooxml",
+      "sadari",
+      "random-name-picker",
+      "2048",
+      "heritage-date",
+      "government-contract",
+      "government-field-trip",
+      "olympic-errors"
+    ],
+    "unavailable_genuine_inputs_not_run": []
+  },
+  "installation": {
+    "status": "passed",
+    "fresh_target": true,
+    "offline_registry_cache": true,
+    "target_bytes_before_cleanup": 117842443,
+    "temporary_target_removed": true,
+    "installed_binary_sha256": "d42d897eba30cb71b197da0875b983dba4715997c3e07b46608367c94ae51f86",
+    "retained_installed_binary": "$HOME/hancell_parse/data/release-validation-final/installed-hancell"
+  },
+  "protocol_version": "1",
+  "provenance": {
+    "source_files": {
+      "Cargo.lock": "f85987b7fe13f8daa669730b9f0ded95d125f9137569d5b87d7b8d0940e37164",
+      "Cargo.toml": "c207e1e150af451060930fbce637cab4b534122f37f6098579d289b5bf68db28",
+      "crates/hancell-cli/Cargo.toml": "c5c4698b8437cc7917901fc7a5e5ab1051c453b497225a864aff8c38050127b0",
+      "crates/hancell-cli/src/main.rs": "49a56220b13b1f9882a1f9144664e40bfdf5dbbf01ba622e9dba9ce6bcfdeed6",
+      "crates/hancell-core/Cargo.toml": "18d251278295abe6ab46e0f661fa28645e72f6e9680672d5252607b94b81273c",
+      "crates/hancell-core/src/address.rs": "c792ed75a4b7cefee02a83eea30351aba0ed46a9089b4ad89dfcf590195074d3",
+      "crates/hancell-core/src/extract.rs": "6778b3c2e612da303398e208ec9d9ef9a6a8778615b801e0f1fc5292aab61c25",
+      "crates/hancell-core/src/lib.rs": "a638245bce6686b7b44b5ff56901aeb443e70ec82fc61462e7a5e0493a1a4944",
+      "crates/hancell-core/src/limits.rs": "7896e2817b2188d7338e85f21afe8894e4a79aa2b4d809a02d5375632f60ccaf",
+      "crates/hancell-core/src/model.rs": "bc03c9c66cbfb43003910c6c570fb93b374108e0888c0b2258d47c65b9f6f5c7",
+      "crates/hancell-core/src/package.rs": "4debc2991f7f6b374343b6d6ec4098522faf8a8f46f2087c79a0d70fe51c7b9f",
+      "crates/hancell-core/src/query.rs": "357bc4b79bafbe33503b1cd50bf3a2cfe3fdd4b70528e7ba061c5f028c6cc16d",
+      "crates/hancell-core/src/tables.rs": "b5e0296758f22e18a216d5e781cc7e0d304bfef76bbe5b97e342d36cff880bd1",
+      "crates/hancell-core/src/xml.rs": "c7c9bd335348e004221f1a3edfeac6c7168be2d5653d144edeea2f4823f7b2ce",
+      "rust-toolchain.toml": "03a010f7a8d097613e5d366deb1fb0873d9a1749ef26231343b456507062ba67"
+    },
+    "binary_sha256": "812fbc05a21fd7580af24446fc2c3ad396d42830d8f0a6b10d306102f7ca1ef2",
+    "validator_sha256": "b8b667faf5380b4465957ebae96c5db68ae1f0fa9fa39247c12f8715ec9656cf",
+    "rlibs": {
+      "serde_json": {
+        "path": "$HOME/hancell_parse/target/release/deps/libserde_json-cae81eb6d44ab860.rlib",
+        "sha256": "36d0d7d6ee207547ad84aed1254d010f723a4c9ca20be64a5626d2d4662e2554"
+      },
+      "hancell_core": {
+        "path": "$HOME/hancell_parse/target/release/libhancell_core.rlib",
+        "sha256": "477f0bca8c1265b30a886b280930ab4d988cc26578e1eb37c20b6597e72c7413"
+      }
+    },
+    "probe_sha256": "294fba9458ccf341b74fc16f7d247f924b24663584227fef9610c078dc81f9d6",
+    "probe_source_sha256": "d412a65bb2b82c7f91e68c29bf2088be990e15c4e7ee5e52c4ee41414cd0c3d0"
+  },
+  "binary_sha256": "812fbc05a21fd7580af24446fc2c3ad396d42830d8f0a6b10d306102f7ca1ef2",
+  "binary_profile": "release",
+  "method": "authored facts and direct original XML checked independently; production library and real CLI compared",
+  "checked_facts": {
+    "oracle": 1,
+    "provenance": 2,
+    "parser": 791,
+    "transport": 242,
+    "parity": 38,
+    "interpretation": 14,
+    "stress": 140,
+    "citations": 4140,
+    "workflow": 73,
+    "table": 153,
+    "corpus": 696,
+    "installation": 7
+  },
+  "failures": [],
+  "fixtures": [
+    {
+      "id": "agent-report",
+      "kind": "synthetic_ooxml",
+      "passed": true,
+      "extraction_status": "complete_for_supported_scope",
+      "cells": 28,
+      "checked_facts": 145
+    },
+    {
+      "id": "agent-tables",
+      "kind": "synthetic_ooxml",
+      "passed": true,
+      "extraction_status": "complete_for_supported_scope",
+      "cells": 42,
+      "checked_facts": 108
+    },
+    {
+      "id": "cell-semantics",
+      "kind": "synthetic_ooxml",
+      "passed": true,
+      "extraction_status": "partial",
+      "cells": 30,
+      "checked_facts": 221
+    },
+    {
+      "id": "date1904",
+      "kind": "synthetic_ooxml",
+      "passed": true,
+      "extraction_status": "complete_for_supported_scope",
+      "cells": 4,
+      "checked_facts": 41
+    },
+    {
+      "id": "duplicate-part",
+      "kind": "synthetic_ooxml",
+      "expected_outcome": "failed",
+      "exit_code": 1,
+      "passed": true
+    },
+    {
+      "id": "hancell-styles",
+      "kind": "synthetic_ooxml",
+      "passed": true,
+      "extraction_status": "partial",
+      "cells": 3,
+      "checked_facts": 37
+    },
+    {
+      "id": "limit-entries",
+      "kind": "synthetic_ooxml",
+      "passed": true,
+      "extraction_status": "partial",
+      "cells": 1,
+      "checked_facts": 6
+    },
+    {
+      "id": "limit-text",
+      "kind": "synthetic_ooxml",
+      "passed": true,
+      "extraction_status": "complete_for_supported_scope",
+      "cells": 1,
+      "checked_facts": 13
+    },
+    {
+      "id": "malformed-xml",
+      "kind": "synthetic_ooxml",
+      "expected_outcome": "failed",
+      "exit_code": 1,
+      "passed": true
+    },
+    {
+      "id": "missing-worksheet",
+      "kind": "synthetic_ooxml",
+      "expected_outcome": "failed",
+      "exit_code": 1,
+      "passed": true
+    },
+    {
+      "id": "sparse-bounds",
+      "kind": "synthetic_ooxml",
+      "passed": true,
+      "extraction_status": "complete_for_supported_scope",
+      "cells": 3,
+      "checked_facts": 26
+    },
+    {
+      "id": "unsafe-relationship",
+      "kind": "synthetic_ooxml",
+      "expected_outcome": "failed",
+      "exit_code": 1,
+      "passed": true
+    },
+    {
+      "id": "unsupported-features",
+      "kind": "synthetic_ooxml",
+      "passed": true,
+      "extraction_status": "partial",
+      "cells": 1,
+      "checked_facts": 20
+    },
+    {
+      "id": "non-ooxml",
+      "kind": "synthetic_non_workbook",
+      "expected_outcome": "unsupported",
+      "exit_code": 1,
+      "passed": true
+    },
+    {
+      "id": "sadari",
+      "kind": "genuine_hancell",
+      "passed": true,
+      "extraction_status": "partial",
+      "cells": 518,
+      "checked_facts": 30
+    },
+    {
+      "id": "random-name-picker",
+      "kind": "genuine_hancell",
+      "passed": true,
+      "extraction_status": "partial",
+      "cells": 86,
+      "checked_facts": 41
+    },
+    {
+      "id": "2048",
+      "kind": "genuine_hancell",
+      "passed": true,
+      "extraction_status": "partial",
+      "cells": 813,
+      "checked_facts": 7
+    },
+    {
+      "id": "heritage-date",
+      "kind": "genuine_hancell",
+      "passed": true,
+      "extraction_status": "partial",
+      "cells": 113,
+      "checked_facts": 42
+    },
+    {
+      "id": "government-contract",
+      "kind": "genuine_hancell",
+      "passed": true,
+      "extraction_status": "partial",
+      "cells": 414731,
+      "checked_facts": 66
+    },
+    {
+      "id": "government-field-trip",
+      "kind": "genuine_hancell",
+      "passed": true,
+      "extraction_status": "partial",
+      "cells": 4602,
+      "checked_facts": 21
+    },
+    {
+      "id": "olympic-errors",
+      "kind": "genuine_hancell",
+      "passed": true,
+      "extraction_status": "partial",
+      "cells": 1476,
+      "checked_facts": 17
+    }
+  ],
+  "scripted_agent_tasks": [
+    {
+      "id": "S01",
+      "fixture": "agent-report",
+      "kind": "synthetic",
+      "status": "passed",
+      "checked_facts": 85
+    },
+    {
+      "id": "S02",
+      "fixture": "agent-report",
+      "kind": "synthetic",
+      "status": "passed",
+      "checked_facts": 78
+    },
+    {
+      "id": "S03",
+      "fixture": "agent-report",
+      "kind": "synthetic",
+      "status": "passed",
+      "checked_facts": 83
+    },
+    {
+      "id": "S04",
+      "fixture": "agent-report",
+      "kind": "synthetic",
+      "status": "passed",
+      "checked_facts": 76
+    },
+    {
+      "id": "S05",
+      "fixture": "agent-report",
+      "kind": "synthetic",
+      "status": "passed",
+      "checked_facts": 132
+    },
+    {
+      "id": "S06",
+      "fixture": "cell-semantics",
+      "kind": "synthetic",
+      "status": "passed",
+      "checked_facts": 91
+    },
+    {
+      "id": "S07",
+      "fixture": "cell-semantics",
+      "kind": "synthetic",
+      "status": "passed",
+      "checked_facts": 97
+    },
+    {
+      "id": "S08",
+      "fixture": "agent-report",
+      "kind": "synthetic",
+      "status": "passed",
+      "checked_facts": 84
+    },
+    {
+      "id": "G01",
+      "fixture": "random-name-picker",
+      "kind": "genuine",
+      "status": "passed",
+      "checked_facts": 101
+    },
+    {
+      "id": "G02",
+      "fixture": "heritage-date",
+      "kind": "genuine",
+      "status": "passed",
+      "checked_facts": 79
+    },
+    {
+      "id": "G03",
+      "fixture": "heritage-date",
+      "kind": "genuine",
+      "status": "passed",
+      "checked_facts": 90
+    },
+    {
+      "id": "G04",
+      "fixture": "government-contract",
+      "kind": "genuine",
+      "status": "passed",
+      "checked_facts": 1250
+    },
+    {
+      "id": "G05",
+      "fixture": "government-field-trip",
+      "kind": "genuine",
+      "status": "passed",
+      "checked_facts": 194
+    },
+    {
+      "id": "T01",
+      "fixture": "agent-tables",
+      "kind": "synthetic",
+      "status": "passed",
+      "checked_facts": 610
+    },
+    {
+      "id": "T02",
+      "fixture": "agent-tables",
+      "kind": "synthetic",
+      "status": "passed",
+      "checked_facts": 623
+    },
+    {
+      "id": "T03",
+      "fixture": "agent-tables",
+      "kind": "synthetic",
+      "status": "passed",
+      "checked_facts": 615
+    }
+  ],
+  "model_agent_evaluation": {
+    "status": "not_run_by_this_script",
+    "accuracy": null
+  },
+  "stress": [
+    {
+      "scenario": "limit_input",
+      "passed": true
+    },
+    {
+      "scenario": "limit_entries",
+      "passed": true
+    },
+    {
+      "scenario": "limit_text",
+      "passed": true
+    },
+    {
+      "scenario": "limit_cells",
+      "passed": true
+    },
+    {
+      "scenario": "limit_shared_strings",
+      "passed": true
+    },
+    {
+      "scenario": "limit_elapsed",
+      "passed": true
+    },
+    {
+      "scenario": "limit_xml_nodes",
+      "passed": true
+    },
+    {
+      "scenario": "limit_expanded",
+      "passed": true
+    },
+    {
+      "scenario": "pagination",
+      "passed": true
+    },
+    {
+      "scenario": "changed_request",
+      "passed": true
+    },
+    {
+      "scenario": "changed_input",
+      "passed": true
+    },
+    {
+      "scenario": "unicode_recovery",
+      "passed": true
+    },
+    {
+      "scenario": "output_budget",
+      "passed": true
+    }
+  ],
+  "table_comparison": [
+    {
+      "task": "T01",
+      "baseline_tool_calls": 3,
+      "baseline_response_bytes": 51843,
+      "intervention_tool_calls": 2,
+      "intervention_response_bytes": 27058,
+      "original_cell_retention": "all_verified",
+      "source_reference_resolvability": "all_verified",
+      "model_agent_quality": "not_measured"
+    },
+    {
+      "task": "T02",
+      "baseline_tool_calls": 3,
+      "baseline_response_bytes": 60170,
+      "intervention_tool_calls": 2,
+      "intervention_response_bytes": 27058,
+      "original_cell_retention": "all_verified",
+      "source_reference_resolvability": "all_verified",
+      "model_agent_quality": "not_measured"
+    },
+    {
+      "task": "T03",
+      "baseline_tool_calls": 3,
+      "baseline_response_bytes": 60170,
+      "intervention_tool_calls": 2,
+      "intervention_response_bytes": 27058,
+      "original_cell_retention": "all_verified",
+      "source_reference_resolvability": "all_verified",
+      "model_agent_quality": "not_measured"
+    }
+  ],
+  "corpus": {
+    "status": "completed",
+    "expected_files": 174,
+    "files": 174,
+    "outcomes": {
+      "partial": 174
+    },
+    "total_elapsed_ms": 23059.408,
+    "max_peak_rss_kib": 1305080,
+    "median_elapsed_ms": 10.7135,
+    "failed_files": [],
+    "total_stored_cells": 4252735,
+    "largest_file": {
+      "sha256": "8ced3ab77562cb1c41ef6e0f0186fb81067536ded7ab9b83d07c4633e50519a4",
+      "file_bytes": 5932536,
+      "elapsed_ms": 9664.586,
+      "peak_rss_kib": 1305080,
+      "exit_code": 0,
+      "outcome": "partial",
+      "cells": 2121306,
+      "coverage": {
+        "extracted": 10,
+        "not_present": 11,
+        "present_but_unsupported": 7
+      },
+      "diagnostic_codes": {
+        "declared_count_mismatch": 1,
+        "unsupported_macros": 1,
+        "unsupported_drawings": 1,
+        "unsupported_extensions": 1,
+        "unsupported_conditional_formatting": 1,
+        "unsupported_data_validation": 1,
+        "unsupported_rich_text_formatting": 1,
+        "unsupported_style_inheritance": 1
+      }
+    }
+  },
+  "raw_results_path": "data/release-validation-final",
+  "workspace_gate": {
+    "command": "cargo test --workspace --locked",
+    "passed_tests": 105,
+    "private_tests_ignored_in_general_run": 2,
+    "private_tests_independently_passed": 2,
+    "cargo_fmt_check": "passed",
+    "reported_by": "coordinating_process_after_production_freeze"
+  },
+  "production_dependencies": {
+    "command": "cargo tree -p hancell-cli --edges normal --locked",
+    "calamine_present": false,
+    "retained_evidence": "data/release-validation-final/production-dependencies.txt"
+  },
+  "representative_default_measurements": [
+    {
+      "id": "sadari",
+      "sha256": "983cd9b1479bbf31577a3ef1132657a63c129b8441662b9cb5d96c26b86d102c",
+      "elapsed_ms": 20.826,
+      "peak_rss_kib": 27192,
+      "method": "actual release library; selected evidence/metadata serialized; process startup and10ms polling included"
+    },
+    {
+      "id": "random-name-picker",
+      "sha256": "542caa9a46b94a34f78f9cbf2522b43dfa12dc0e1b9a25188af5f39eadd27da0",
+      "elapsed_ms": 10.756,
+      "peak_rss_kib": 29416,
+      "method": "actual release library; selected evidence/metadata serialized; process startup and10ms polling included"
+    },
+    {
+      "id": "2048",
+      "sha256": "d1f772447c259665bbc45f8ed0ee1e82f0e60de7661deeaed7ab8a16fa73e34d",
+      "elapsed_ms": 31.09,
+      "peak_rss_kib": 29416,
+      "method": "actual release library; selected evidence/metadata serialized; process startup and10ms polling included"
+    },
+    {
+      "id": "heritage-date",
+      "sha256": "01f95dd4c12bd0eb8c892b99b84178661cf8c561ff827014c5ad3038896fb7ac",
+      "elapsed_ms": 10.693,
+      "peak_rss_kib": 31468,
+      "method": "actual release library; selected evidence/metadata serialized; process startup and10ms polling included"
+    },
+    {
+      "id": "government-contract",
+      "sha256": "14e61d5db091195d7c17ec94db0f4bd8347014461d33842a2d72ff69480f3d74",
+      "elapsed_ms": 1795.719,
+      "peak_rss_kib": 302120,
+      "method": "actual release library; selected evidence/metadata serialized; process startup and10ms polling included"
+    },
+    {
+      "id": "government-field-trip",
+      "sha256": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+      "elapsed_ms": 132.92,
+      "peak_rss_kib": 38160,
+      "method": "actual release library; selected evidence/metadata serialized; process startup and10ms polling included"
+    },
+    {
+      "id": "olympic-errors",
+      "sha256": "cdc9f478dcf4876f29a02db6d800c97718ad3f7fc5e4c3cdb38a820287265a56",
+      "elapsed_ms": 51.7,
+      "peak_rss_kib": 55548,
+      "method": "actual release library; selected evidence/metadata serialized; process startup and10ms polling included"
+    }
+  ],
+  "installed_artifact": {
+    "status": "passed",
+    "path": "$HOME/hancell_parse/data/release-validation-installed-final/bin/hancell",
+    "sha256": "812fbc05a21fd7580af24446fc2c3ad396d42830d8f0a6b10d306102f7ca1ef2",
+    "version": "hancell 0.1.0",
+    "reuses_validated_release_target": true,
+    "fresh_target_install_validated_separately": "data/release-validation-install/results.json",
+    "read_and_citation_verified": true
+  },
+  "fresh_installed_parity": {
+    "status": "passed",
+    "fresh_installed_binary_sha256": "d42d897eba30cb71b197da0875b983dba4715997c3e07b46608367c94ae51f86",
+    "frozen_installed_binary_sha256": "812fbc05a21fd7580af24446fc2c3ad396d42830d8f0a6b10d306102f7ca1ef2",
+    "checks": [
+      {
+        "fixture": "agent-report",
+        "command": "extract",
+        "exit_code": 0,
+        "stdout_bytes": 60661,
+        "identical_output": true
+      },
+      {
+        "fixture": "agent-tables",
+        "command": "extract",
+        "exit_code": 0,
+        "stdout_bytes": 22853,
+        "identical_output": true
+      },
+      {
+        "fixture": "cell-semantics",
+        "command": "extract",
+        "exit_code": 2,
+        "stdout_bytes": 21526,
+        "identical_output": true
+      },
+      {
+        "fixture": "date1904",
+        "command": "extract",
+        "exit_code": 0,
+        "stdout_bytes": 7933,
+        "identical_output": true
+      },
+      {
+        "fixture": "duplicate-part",
+        "command": "extract",
+        "exit_code": 1,
+        "stdout_bytes": 0,
+        "identical_output": true
+      },
+      {
+        "fixture": "hancell-styles",
+        "command": "extract",
+        "exit_code": 2,
+        "stdout_bytes": 7804,
+        "identical_output": true
+      },
+      {
+        "fixture": "limit-entries",
+        "command": "extract",
+        "exit_code": 2,
+        "stdout_bytes": 9377,
+        "identical_output": true
+      },
+      {
+        "fixture": "limit-text",
+        "command": "extract",
+        "exit_code": 0,
+        "stdout_bytes": 55762,
+        "identical_output": true
+      },
+      {
+        "fixture": "malformed-xml",
+        "command": "extract",
+        "exit_code": 1,
+        "stdout_bytes": 0,
+        "identical_output": true
+      },
+      {
+        "fixture": "missing-worksheet",
+        "command": "extract",
+        "exit_code": 1,
+        "stdout_bytes": 0,
+        "identical_output": true
+      },
+      {
+        "fixture": "sparse-bounds",
+        "command": "extract",
+        "exit_code": 0,
+        "stdout_bytes": 8396,
+        "identical_output": true
+      },
+      {
+        "fixture": "unsafe-relationship",
+        "command": "extract",
+        "exit_code": 1,
+        "stdout_bytes": 0,
+        "identical_output": true
+      },
+      {
+        "fixture": "unsupported-features",
+        "command": "extract",
+        "exit_code": 2,
+        "stdout_bytes": 8852,
+        "identical_output": true
+      },
+      {
+        "fixture": "non-ooxml",
+        "command": "extract",
+        "exit_code": 1,
+        "stdout_bytes": 0,
+        "identical_output": true
+      },
+      {
+        "fixture": "sadari",
+        "command": "extract",
+        "exit_code": 2,
+        "stdout_bytes": 205130,
+        "identical_output": true
+      },
+      {
+        "fixture": "random-name-picker",
+        "command": "extract",
+        "exit_code": 2,
+        "stdout_bytes": 44059,
+        "identical_output": true
+      },
+      {
+        "fixture": "2048",
+        "command": "extract",
+        "exit_code": 2,
+        "stdout_bytes": 319403,
+        "identical_output": true
+      },
+      {
+        "fixture": "heritage-date",
+        "command": "extract",
+        "exit_code": 2,
+        "stdout_bytes": 65303,
+        "identical_output": true
+      },
+      {
+        "fixture": "government-contract",
+        "command": "extract",
+        "exit_code": 1,
+        "stdout_bytes": 0,
+        "identical_output": true
+      },
+      {
+        "fixture": "government-field-trip",
+        "command": "extract",
+        "exit_code": 2,
+        "stdout_bytes": 1875127,
+        "identical_output": true
+      },
+      {
+        "fixture": "olympic-errors",
+        "command": "extract",
+        "exit_code": 2,
+        "stdout_bytes": 641501,
+        "identical_output": true
+      },
+      {
+        "command": "inspect",
+        "exit_code": 0,
+        "identical_output": true
+      },
+      {
+        "command": "find",
+        "exit_code": 0,
+        "identical_output": true
+      },
+      {
+        "command": "read",
+        "exit_code": 2,
+        "identical_output": true
+      },
+      {
+        "command": "tables",
+        "exit_code": 0,
+        "identical_output": true
+      },
+      {
+        "command": "read-table",
+        "exit_code": 0,
+        "identical_output": true
+      },
+      {
+        "command": "read_large_shared_formula",
+        "fixture": "government-contract",
+        "options": [
+          "--page-size",
+          "1000"
+        ],
+        "exit_code": 2,
+        "stdout_bytes": 90973,
+        "identical_output": true
+      }
+    ]
+  },
+  "additional_verification_is_separate_from_script_run": true
+}

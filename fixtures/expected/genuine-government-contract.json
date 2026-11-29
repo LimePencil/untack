@@ -1,0 +1,21 @@
+{
+  "fixture": "government-contract", "kind": "genuine_hancell", "oracle": "manually_checked_original_package_xml", "sha256": "14e61d5db091195d7c17ec94db0f4bd8347014461d33842a2d72ff69480f3d74",
+  "package": {"parts_present": ["xl/vbaProject.bin", "xl/comments1.xml"]},
+  "workbook": {"date1904_attribute": "0", "date_system": "1900"},
+  "sheets": [
+    {"name": "입력하기", "sheet_id": "1", "visibility": "visible", "part": "xl/worksheets/sheet1.xml", "cells": {
+      "B10": {"attributes": {"t": "str"}, "formula": {"text": "IF(C10<>\"\",$N$3+ROW()-10,\"\")", "attributes": {}}, "v": {"state": "present_empty", "text": ""}}
+    }},
+    {"name": "강사", "sheet_id": "5", "visibility": "hidden", "part": "xl/worksheets/sheet5.xml", "cells": {
+      "AA2": {"attributes": {"t": "e"}, "formula": {"text": "#REF!", "attributes": {"t": "shared", "ref": "AA2:AB3", "si": "0"}}, "v": {"state": "present", "text": "#REF!"}},
+      "AB2": {"attributes": {"t": "e"}, "formula": {"text": "", "attributes": {"t": "shared", "si": "0"}}, "v": {"state": "present", "text": "#REF!"}},
+      "AF2": {"attributes": {"t": "e"}, "v": {"state": "present", "text": "#N/A"}},
+      "E360": {"attributes": {"t": "e"}, "v": {"state": "present", "text": "#VALUE!"}}
+    }},
+    {"name": "기간제", "sheet_id": "6", "visibility": "hidden", "part": "xl/worksheets/sheet6.xml", "cells": {
+      "D344": {"attributes": {"t": "e"}, "v": {"state": "present", "text": "#NAME?"}}
+    }}
+  ],
+  "styles": {"part": "xl/styles.xml", "declared_cell_styles_count": "5", "actual_cell_styles_count": 1, "unnamed_cell_styles_count": 0},
+  "formula_cache_freshness": "unknown"
+}

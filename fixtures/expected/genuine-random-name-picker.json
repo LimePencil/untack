@@ -1,0 +1,12 @@
+{
+  "fixture": "random-name-picker", "kind": "genuine_hancell", "oracle": "manually_checked_original_package_xml", "sha256": "542caa9a46b94a34f78f9cbf2522b43dfa12dc0e1b9a25188af5f39eadd27da0",
+  "package": {"parts_present": ["xl/vbaProject.bin"]},
+  "workbook": {"date1904_attribute": "0", "date_system": "1900"},
+  "sheets": [{"name": "Sheet1", "sheet_id": "1", "visibility": "visible", "part": "xl/worksheets/sheet1.xml", "cells": {
+    "B2": {"text": "총 인원"}, "C2": {"text": "열외"}, "D2": {"text": "배식조 뽑힌 인원"},
+    "B3": {"formula": {"text": "COUNTA(B6:B99999)", "attributes": {}}, "v": {"state": "present", "text": "8"}},
+    "C3": {"formula": {"text": "COUNTA(C6:C999999)", "attributes": {}}, "v": {"state": "present", "text": "2"}},
+    "D3": {"formula": {"text": "COUNTA(D6:D999999)", "attributes": {}}, "v": {"state": "present", "text": "6"}}
+  }}], "formula_cache_freshness": "unknown",
+  "historical_comparison": {"sheetjs": "0.20.3 read values", "openpyxl": "3.1.5 read values", "is_independent_oracle": false}
+}

@@ -1,0 +1,63 @@
+{
+  "schema": "hancell.snapshot-memory.v1",
+  "input_sha256": "8ced3ab77562cb1c41ef6e0f0186fb81067536ded7ab9b83d07c4633e50519a4",
+  "baseline_binary_sha256": "39d25fcd2abbedec6706210c1eb52e8b3d95550b4f7991780566c7dad91dca04",
+  "binary_sha256": "d45b3446c5ae20e266a0b09670802f5a52c5121f4ac297dba97e5c8a6f7c02c9",
+  "method": "Three sequential fresh processes per binary; sheets command; peak RSS from wait4; one host; warm filesystem. No timing guarantee.",
+  "median_peak_rss_kib": {
+    "before": 1115656,
+    "after": 675176
+  },
+  "reduction_percent": 39.48,
+  "before": [
+    {
+      "peak_rss_kib": 1115652,
+      "elapsed_ms": 5064.765
+    },
+    {
+      "peak_rss_kib": 1115680,
+      "elapsed_ms": 5001.482
+    },
+    {
+      "peak_rss_kib": 1115656,
+      "elapsed_ms": 5007.686
+    }
+  ],
+  "after": [
+    {
+      "peak_rss_kib": 675232,
+      "elapsed_ms": 4859.791
+    },
+    {
+      "peak_rss_kib": 675056,
+      "elapsed_ms": 4872.487
+    },
+    {
+      "peak_rss_kib": 675176,
+      "elapsed_ms": 4914.665
+    }
+  ],
+  "inventory_equal": true,
+  "full_model_comparison": {
+    "schema": "hancell.full-model-comparison.v1",
+    "binary_sha256": {
+      "baseline": "39d25fcd2abbedec6706210c1eb52e8b3d95550b4f7991780566c7dad91dca04",
+      "current": "d45b3446c5ae20e266a0b09670802f5a52c5121f4ac297dba97e5c8a6f7c02c9"
+    },
+    "manifest_sha256": "708c122005f98a46ac1bf777c8eaeaf5b7c14134173f5dcc039ee52cea30ea48",
+    "harness_sha256": "70d27fbaf96307fcaa1519161eed8fe95b8081110f6995c3b811d3db3812f6e2",
+    "limits": {
+      "max_output_bytes": 8589934592
+    },
+    "counts": {
+      "equal": 1266,
+      "changed": 0,
+      "failure": 0,
+      "locked": 2,
+      "rejected": 46
+    },
+    "records_sha256": "8999b98d314569dfe791d0b07dea99408e2ee88219db3ff133f5637b5445ea75",
+    "scope": "Exact complete extract response bytes, exit status, and original source hash. Equal partial models do not establish complete format support."
+  },
+  "rejected_experiment": "Sharing FileHash allocations did not reduce peak RSS; that change was removed."
+}

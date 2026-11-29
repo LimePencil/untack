@@ -1,0 +1,8 @@
+{
+  "fixture": "government-field-trip", "kind": "genuine_hancell", "oracle": "manually_checked_original_package_xml", "sha256": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+  "workbook": {"date1904_attribute": "0", "date_system": "1900"},
+  "sheets": [{"name": "기초자료", "sheet_id": "3", "visibility": "visible", "part": "xl/worksheets/sheet3.xml", "cells": {
+    "F2": {"attributes": {"t": "e"}, "formula": {"text": "INDEX(INDEX(D_문서등록대장,0,12),MATCH(1,(INDEX(D_문서등록대장,0,1)=V_학년도)*(INDEX(D_문서등록대장,0,2)=V_회의회차),0))", "attributes": {"t": "array", "ref": "F2:F2"}}, "v": {"state": "present", "text": "#NAME?"}}
+  }}],
+  "formula_cache_freshness": "unknown", "redistribution_restriction_recorded": true
+}

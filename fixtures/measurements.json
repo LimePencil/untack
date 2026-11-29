@@ -1,0 +1,206 @@
+{
+  "measurement_version": "1",
+  "snapshot_date": "2026-10-15",
+  "method": "Python standard-library ZIP metadata and streaming original XML; no spreadsheet backend",
+  "string_count_method": "Unique shared strings plus inline/cache strings and formula text; not replicated per shared-string reference",
+  "corpus_manifest_sha256": "92a562c7a6eaa8169c03e60b49fb9b95c3488acb3a4fc12234dd330081036719",
+  "corpus_file_count": 174,
+  "corpus_compressed_bytes": 40030595,
+  "corpus_maxima": {
+    "compressed_bytes": {
+      "value": 5932536,
+      "sha256": "8ced3ab77562cb1c41ef6e0f0186fb81067536ded7ab9b83d07c4633e50519a4"
+    },
+    "explicit_cell_count": {
+      "value": 2121306,
+      "sha256": "8ced3ab77562cb1c41ef6e0f0186fb81067536ded7ab9b83d07c4633e50519a4"
+    },
+    "formula_count": {
+      "value": 1307,
+      "sha256": "14e61d5db091195d7c17ec94db0f4bd8347014461d33842a2d72ff69480f3d74"
+    },
+    "shared_string_count": {
+      "value": 50943,
+      "sha256": "15eeb07b93fb8d641284de91293957975e8623e1fcc5f70fa879cc11c42f1c48"
+    },
+    "shared_strings_xml_bytes": {
+      "value": 2578353,
+      "sha256": "15eeb07b93fb8d641284de91293957975e8623e1fcc5f70fa879cc11c42f1c48"
+    },
+    "shared_strings_decoded_utf8_bytes": {
+      "value": 1354841,
+      "sha256": "15eeb07b93fb8d641284de91293957975e8623e1fcc5f70fa879cc11c42f1c48"
+    },
+    "worksheet_inline_and_cache_string_utf8_bytes": {
+      "value": 11948,
+      "sha256": "8ced3ab77562cb1c41ef6e0f0186fb81067536ded7ab9b83d07c4633e50519a4"
+    },
+    "formula_utf8_bytes": {
+      "value": 55444,
+      "sha256": "14e61d5db091195d7c17ec94db0f4bd8347014461d33842a2d72ff69480f3d74"
+    },
+    "largest_single_string_utf8_bytes": {
+      "value": 2480,
+      "sha256": "334f74f82f817fd828b5394fb01426d888d1dddac64facf971b853eb0b4fccde"
+    },
+    "zip_entries": {
+      "value": 45,
+      "sha256": "8ced3ab77562cb1c41ef6e0f0186fb81067536ded7ab9b83d07c4633e50519a4"
+    },
+    "expanded_bytes": {
+      "value": 49151936,
+      "sha256": "8ced3ab77562cb1c41ef6e0f0186fb81067536ded7ab9b83d07c4633e50519a4"
+    },
+    "largest_part_bytes": {
+      "value": 11618358,
+      "sha256": "15eeb07b93fb8d641284de91293957975e8623e1fcc5f70fa879cc11c42f1c48"
+    },
+    "largest_xml_part_bytes": {
+      "value": 11618358,
+      "sha256": "15eeb07b93fb8d641284de91293957975e8623e1fcc5f70fa879cc11c42f1c48"
+    },
+    "sheet_count": {
+      "value": 29,
+      "sha256": "8ced3ab77562cb1c41ef6e0f0186fb81067536ded7ab9b83d07c4633e50519a4"
+    },
+    "decoded_string_and_formula_utf8_bytes": {
+      "value": 1354841,
+      "sha256": "15eeb07b93fb8d641284de91293957975e8623e1fcc5f70fa879cc11c42f1c48"
+    }
+  },
+  "representatives": [
+    {
+      "id": "sadari",
+      "sha256": "983cd9b1479bbf31577a3ef1132657a63c129b8441662b9cb5d96c26b86d102c",
+      "compressed_bytes": 16529,
+      "explicit_cell_count": 518,
+      "formula_count": 0,
+      "shared_string_count": 11,
+      "shared_strings_xml_bytes": 1104,
+      "shared_strings_decoded_utf8_bytes": 524,
+      "worksheet_inline_and_cache_string_utf8_bytes": 0,
+      "formula_utf8_bytes": 0,
+      "largest_single_string_utf8_bytes": 401,
+      "zip_entries": 13,
+      "expanded_bytes": 79924,
+      "largest_part_bytes": 33795,
+      "largest_xml_part_bytes": 33795,
+      "sheet_count": 1,
+      "decoded_string_and_formula_utf8_bytes": 524
+    },
+    {
+      "id": "random-name-picker",
+      "sha256": "542caa9a46b94a34f78f9cbf2522b43dfa12dc0e1b9a25188af5f39eadd27da0",
+      "compressed_bytes": 12316,
+      "explicit_cell_count": 86,
+      "formula_count": 3,
+      "shared_string_count": 14,
+      "shared_strings_xml_bytes": 876,
+      "shared_strings_decoded_utf8_bytes": 229,
+      "worksheet_inline_and_cache_string_utf8_bytes": 0,
+      "formula_utf8_bytes": 53,
+      "largest_single_string_utf8_bytes": 92,
+      "zip_entries": 13,
+      "expanded_bytes": 41813,
+      "largest_part_bytes": 18544,
+      "largest_xml_part_bytes": 18544,
+      "sheet_count": 1,
+      "decoded_string_and_formula_utf8_bytes": 282
+    },
+    {
+      "id": "2048",
+      "sha256": "d1f772447c259665bbc45f8ed0ee1e82f0e60de7661deeaed7ab8a16fa73e34d",
+      "compressed_bytes": 19180,
+      "explicit_cell_count": 813,
+      "formula_count": 0,
+      "shared_string_count": 17,
+      "shared_strings_xml_bytes": 782,
+      "shared_strings_decoded_utf8_bytes": 63,
+      "worksheet_inline_and_cache_string_utf8_bytes": 0,
+      "formula_utf8_bytes": 0,
+      "largest_single_string_utf8_bytes": 11,
+      "zip_entries": 17,
+      "expanded_bytes": 96992,
+      "largest_part_bytes": 28741,
+      "largest_xml_part_bytes": 28741,
+      "sheet_count": 5,
+      "decoded_string_and_formula_utf8_bytes": 63
+    },
+    {
+      "id": "heritage-date",
+      "sha256": "01f95dd4c12bd0eb8c892b99b84178661cf8c561ff827014c5ad3038896fb7ac",
+      "compressed_bytes": 11315,
+      "explicit_cell_count": 113,
+      "formula_count": 15,
+      "shared_string_count": 29,
+      "shared_strings_xml_bytes": 2078,
+      "shared_strings_decoded_utf8_bytes": 542,
+      "worksheet_inline_and_cache_string_utf8_bytes": 0,
+      "formula_utf8_bytes": 208,
+      "largest_single_string_utf8_bytes": 69,
+      "zip_entries": 12,
+      "expanded_bytes": 49235,
+      "largest_part_bytes": 26090,
+      "largest_xml_part_bytes": 26090,
+      "sheet_count": 3,
+      "decoded_string_and_formula_utf8_bytes": 750
+    },
+    {
+      "id": "government-contract",
+      "sha256": "14e61d5db091195d7c17ec94db0f4bd8347014461d33842a2d72ff69480f3d74",
+      "compressed_bytes": 1450425,
+      "explicit_cell_count": 414731,
+      "formula_count": 1307,
+      "shared_string_count": 5888,
+      "shared_strings_xml_bytes": 438670,
+      "shared_strings_decoded_utf8_bytes": 285118,
+      "worksheet_inline_and_cache_string_utf8_bytes": 3111,
+      "formula_utf8_bytes": 55444,
+      "largest_single_string_utf8_bytes": 834,
+      "zip_entries": 25,
+      "expanded_bytes": 11744203,
+      "largest_part_bytes": 6994585,
+      "largest_xml_part_bytes": 6994585,
+      "sheet_count": 6,
+      "decoded_string_and_formula_utf8_bytes": 343673
+    },
+    {
+      "id": "government-field-trip",
+      "sha256": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+      "compressed_bytes": 75309,
+      "explicit_cell_count": 4602,
+      "formula_count": 92,
+      "shared_string_count": 198,
+      "shared_strings_xml_bytes": 14395,
+      "shared_strings_decoded_utf8_bytes": 7807,
+      "worksheet_inline_and_cache_string_utf8_bytes": 1612,
+      "formula_utf8_bytes": 3293,
+      "largest_single_string_utf8_bytes": 963,
+      "zip_entries": 25,
+      "expanded_bytes": 716765,
+      "largest_part_bytes": 500286,
+      "largest_xml_part_bytes": 500286,
+      "sheet_count": 9,
+      "decoded_string_and_formula_utf8_bytes": 12712
+    },
+    {
+      "id": "olympic-errors",
+      "sha256": "cdc9f478dcf4876f29a02db6d800c97718ad3f7fc5e4c3cdb38a820287265a56",
+      "compressed_bytes": 28008,
+      "explicit_cell_count": 1476,
+      "formula_count": 99,
+      "shared_string_count": 172,
+      "shared_strings_xml_bytes": 6732,
+      "shared_strings_decoded_utf8_bytes": 2243,
+      "worksheet_inline_and_cache_string_utf8_bytes": 0,
+      "formula_utf8_bytes": 3093,
+      "largest_single_string_utf8_bytes": 113,
+      "zip_entries": 16,
+      "expanded_bytes": 186809,
+      "largest_part_bytes": 82982,
+      "largest_xml_part_bytes": 82982,
+      "sheet_count": 3,
+      "decoded_string_and_formula_utf8_bytes": 5336
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "fixture": "sadari", "kind": "genuine_hancell", "oracle": "manually_checked_original_package_xml", "sha256": "983cd9b1479bbf31577a3ef1132657a63c129b8441662b9cb5d96c26b86d102c",
+  "package": {"parts_present": ["xl/vbaProject.bin"]},
+  "workbook": {"date1904_attribute": "0", "date_system": "1900"},
+  "sheets": [{"name": "Sheet1", "sheet_id": "1", "visibility": "visible", "part": "xl/worksheets/sheet1.xml", "cells": {
+    "B2": {"attributes": {"t": "s"}, "text": "사다리타기"}, "B5": {"text": "사다리 개수"}, "B6": {"text": "사다리 크기"},
+    "D5": {"v": {"state": "present", "text": "10"}}, "D6": {"v": {"state": "present", "text": "20"}},
+    "E3": {"v": {"state": "present", "text": "0.10000000000000001"}}
+  }}],
+  "historical_comparison": {"sheetjs": "0.20.3 read values", "openpyxl": "3.1.5 read values", "is_independent_oracle": false}
+}

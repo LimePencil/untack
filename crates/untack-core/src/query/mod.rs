@@ -1,0 +1,27 @@
+//! Bounded, deterministic access to extracted evidence. No formulas are evaluated.
+//!
+//! Cells are enumerated sparsely. A response budget is checked against the exact
+//! UTF-8 JSON encoding, including its trailing newline. Text windows use Unicode
+//! scalar offsets rather than byte offsets; source references are never clipped.
+
+mod types;
+pub use types::*;
+mod cursor;
+use cursor::*;
+mod projection;
+use projection::*;
+mod pagination;
+pub use pagination::bounded_json;
+use pagination::*;
+mod selection;
+use selection::*;
+pub(crate) use selection::{OrderedCells, VisibilityIndex, ordered_sheets};
+pub use selection::{SheetSelector, resolve_sheet, select_images};
+mod metadata;
+use metadata::*;
+mod operations;
+pub use operations::{
+    find, find_by_sheet_id, find_with_annotations, inspect, read, read_by_sheet_id,
+};
+#[cfg(test)]
+mod tests;

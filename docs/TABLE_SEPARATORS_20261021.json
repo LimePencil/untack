@@ -1,0 +1,190 @@
+{
+  "schema": "hancell.table-separators.v1",
+  "date": "2026-10-21",
+  "baseline_commit": "c3ad1ec92f4dc4c450b966f363ccb486907da8fd",
+  "issue": "Private issue #54",
+  "syntax_reference": "https://github.github.com/gfm/#tables-extension-",
+  "validation_environment": {
+    "tiktoken": "0.12.0",
+    "cmarkgfm": "2025.10.22",
+    "markdown-it-py": "4.0.0",
+    "html5lib": "1.1",
+    "python": "3.14.4 (main, Aug 20 2026, 10:41:58) [GCC 15.2.0]"
+  },
+  "change": "One hyphen per generated Markdown delimiter cell; all columns and other output bytes retained.",
+  "exports": {
+    "method": "Compare actual original exports, exact allowed changes, rendered HTML and tokenizer counts.",
+    "files": 576,
+    "changed": 528,
+    "unchanged": 48,
+    "bytes": {
+      "before": 8406312,
+      "after": 8390986
+    },
+    "separator_rows": 1256,
+    "separator_cells": 7663,
+    "tokens": {
+      "cl100k_base": {
+        "before": 4332621,
+        "after": 4327470
+      },
+      "o200k_base": {
+        "before": 3451743,
+        "after": 3446476
+      }
+    },
+    "per_file_token_increases": 0,
+    "renderers": [
+      "gfm",
+      "markdown_it"
+    ],
+    "identical_rendered_html": 576,
+    "negative_controls_detected": 1056,
+    "binary_sha256": {
+      "before": "bda7962e22e40350b6ddd85797cf88499728b10ae39207c98de5c8ac824178d0",
+      "after": "8c152b8c5076428af35a657e49d330a8ff2cc9ab9273f507862cf8829c5d0254"
+    },
+    "results_sha256": "61c70f54e6a45d71a1b53e7fe098bfe37b5645936651f0538c90785d593f007a",
+    "script_sha256": "dbbdee33fca256d2dc504d45a2b74338867dd7cb354cbac69932746e7f474870"
+  },
+  "authored_widths": {
+    "method": "Verify generated separators against independently authored cell grids and exact byte limits.",
+    "widths": [
+      2,
+      3,
+      4,
+      10,
+      100,
+      1000,
+      16384
+    ],
+    "tables": 21,
+    "renderers": {
+      "gfm": {
+        "tables": 21,
+        "source_grids_equal": true
+      },
+      "markdown_it": {
+        "tables": 21,
+        "source_grids_equal": true
+      }
+    },
+    "exact_output_budget": 594572,
+    "one_byte_short_rejected": true,
+    "source_fixture_sha256": "e4062ac626edc71da04fa3680ccbbabc81e1594bf334b86918cd779e5a969221",
+    "output_sha256": "32a8a47eea538016d7c9262894bc8f01eb7fd5102e5cd7c97d052a2f7b758b66",
+    "binary_sha256": "8c152b8c5076428af35a657e49d330a8ff2cc9ab9273f507862cf8829c5d0254",
+    "script_sha256": "ea31429229d7076d54c7a01cb30ba1eb77c4c62838da2b9fc8210fb3e3a68b42"
+  },
+  "full_models": {
+    "schema": "hancell.full-model-comparison.v1",
+    "binary_sha256": {
+      "baseline": "bda7962e22e40350b6ddd85797cf88499728b10ae39207c98de5c8ac824178d0",
+      "current": "8c152b8c5076428af35a657e49d330a8ff2cc9ab9273f507862cf8829c5d0254"
+    },
+    "manifest_sha256": "eed0fb8d6db382a8bf9a8151ef13b0d2b4a91b2fa0e5b7cb351d7f6562dd34b2",
+    "harness_sha256": "70d27fbaf96307fcaa1519161eed8fe95b8081110f6995c3b811d3db3812f6e2",
+    "limits": {
+      "max_output_bytes": 8589934592
+    },
+    "counts": {
+      "equal": 1381,
+      "changed": 0,
+      "failure": 0,
+      "locked": 2,
+      "rejected": 46
+    },
+    "records_sha256": "71604c0851e63bca4f1fbcad12fe59027ae36e90d4184cca1b91bc3ff2406d29",
+    "scope": "Exact complete extract response bytes, exit status, and original source hash. Equal partial models do not establish complete format support."
+  },
+  "performance": {
+    "method": "Alternating process-level timings on wide authored tables and the largest original Markdown export.",
+    "metric": "Complete extraction or export, including process startup, output to /dev/null; GNU time peak RSS.",
+    "binary_sha256": {
+      "before": "bda7962e22e40350b6ddd85797cf88499728b10ae39207c98de5c8ac824178d0",
+      "after": "8c152b8c5076428af35a657e49d330a8ff2cc9ab9273f507862cf8829c5d0254"
+    },
+    "workloads": {
+      "wide_tables": {
+        "source_sha256": "e4062ac626edc71da04fa3680ccbbabc81e1594bf334b86918cd779e5a969221",
+        "command": "export",
+        "input_bytes": 8435914,
+        "limits_override": {
+          "max_xml_retained_bytes": 536870912,
+          "max_output_bytes": 16777216
+        },
+        "warmup_pairs": 3,
+        "alternating_pairs": 20,
+        "medians": {
+          "before": {
+            "milliseconds": 653.0052125017392,
+            "max_rss_kib": 456682.0
+          },
+          "after": {
+            "milliseconds": 649.6864729997469,
+            "max_rss_kib": 456072.0
+          }
+        }
+      },
+      "largest_export": {
+        "source_sha256": "15eeb07b93fb8d641284de91293957975e8623e1fcc5f70fa879cc11c42f1c48",
+        "command": "export",
+        "input_bytes": 1594090,
+        "limits_override": null,
+        "warmup_pairs": 3,
+        "alternating_pairs": 12,
+        "medians": {
+          "before": {
+            "milliseconds": 1261.2584960006643,
+            "max_rss_kib": 139092.0
+          },
+          "after": {
+            "milliseconds": 1265.9514549959567,
+            "max_rss_kib": 138654.0
+          }
+        }
+      }
+    },
+    "script_sha256": "077acfef40e03f34e577616e6b1e72611933d3ca00e382cfaa486c0f8902f59e"
+  },
+  "public_checks": {
+    "passed": true,
+    "rust_passed": 780,
+    "rust_ignored": 17,
+    "python_passed": 24
+  },
+  "cleanup": {
+    "cargo_clean": "Removed 1187 files, 857.8MiB total",
+    "release_sha256": "8c152b8c5076428af35a657e49d330a8ff2cc9ab9273f507862cf8829c5d0254",
+    "retained": "Original workbooks, release/baseline executables, original and authored exports, validation scripts and logs."
+  },
+  "source_sha256": {
+    "crates/hancell-core/src/export.rs": "2daf0bb6de194a85cf526761889a99ced3fc94dc10a85c2448cff69f80abf891",
+    "crates/hancell-core/tests/content_export.rs": "01936f5bb433883cb59b9405e92b19e14ddc8857dd83d5fd46c9c46d6ec01747"
+  },
+  "retained_local_artifacts": {
+    "$HOME/hancell_parse/data/table-separators-20261021/environment.json": "6cfd44ab80ac08f18700291db707b2bbcb45503871f8978c276688c920a982ac",
+    "$HOME/hancell_parse/data/table-separators-20261021/verify_exports.py": "dbbdee33fca256d2dc504d45a2b74338867dd7cb354cbac69932746e7f474870",
+    "$HOME/hancell_parse/data/table-separators-20261021/export-results.jsonl": "61c70f54e6a45d71a1b53e7fe098bfe37b5645936651f0538c90785d593f007a",
+    "$HOME/hancell_parse/data/table-separators-20261021/export-verification.json": "d4c18da2c2075adb79e12eb35b674b8f43237a5659ec8e56cf0e452576d84cd4",
+    "$HOME/hancell_parse/data/table-separators-20261021/verify_widths.py": "ea31429229d7076d54c7a01cb30ba1eb77c4c62838da2b9fc8210fb3e3a68b42",
+    "$HOME/hancell_parse/data/table-separators-20261021/width-verification.json": "903d0d48c94f5c627ae0bde71ea3680b5066a2fcd231425675688309b3b0e128",
+    "$HOME/hancell_parse/data/table-separators-20261021/widths.xml": "e4062ac626edc71da04fa3680ccbbabc81e1594bf334b86918cd779e5a969221",
+    "$HOME/hancell_parse/data/table-separators-20261021/widths.md": "32a8a47eea538016d7c9262894bc8f01eb7fd5102e5cd7c97d052a2f7b758b66",
+    "$HOME/hancell_parse/data/table-separators-20261021/full-models/summary.json": "5333eb90295c72c4837a3699e6738330ee8c507bf20624b2fd6fbb976b0281c7",
+    "$HOME/hancell_parse/data/table-separators-20261021/full-models/records.jsonl": "71604c0851e63bca4f1fbcad12fe59027ae36e90d4184cca1b91bc3ff2406d29",
+    "$HOME/hancell_parse/data/table-separators-20261021/benchmark.py": "077acfef40e03f34e577616e6b1e72611933d3ca00e382cfaa486c0f8902f59e",
+    "$HOME/hancell_parse/data/table-separators-20261021/performance.json": "1bcf402dcac116f778181f6dfd83c62bc0c002053465eef23606fa20dcb179da",
+    "$HOME/hancell_parse/data/table-separators-20261021/public-checks.log": "6e0f966f1d334643bc1cf9b128dc821f5560da273c62cb4fa738403e8469df8f",
+    "$HOME/hancell_parse/data/table-separators-20261021/affected-tests.log": "792aabf6f51fe0aa0f808f93812201ed9c224482e9c3bacc9aa8fbac7c6a6e2f",
+    "$HOME/hancell_parse/data/table-separators-20261021/build.log": "666a0a2138484ba23af810e40629573ff2fe0655af061a449260d409fc6fe253",
+    "$HOME/hancell_parse/data/table-separators-20261021/cleanup.json": "6d7be8621e7ae8de414e50082ffcc6655dc4c5d8a0944f94000cffd487b66e78"
+  },
+  "boundaries": [
+    "Content-only GFM Markdown export; evidence range renderers and canonical models are unchanged.",
+    "Both tested renderers preserve complete HTML bytes. No compatibility claim for arbitrary Markdown dialects.",
+    "Token counts use tiktoken cl100k_base and o200k_base, not measured agent-task accuracy.",
+    "Generated formatting alone changes; original hyphens, pipes, source whitespace, headers, body values and HTML merge geometry are preserved.",
+    "Process-level performance includes startup, reading and serialization; no general speed claim."
+  ]
+}

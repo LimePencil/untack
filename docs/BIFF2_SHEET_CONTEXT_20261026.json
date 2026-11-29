@@ -1,0 +1,84 @@
+{
+  "date": "2026-10-26",
+  "issue": 60,
+  "baseline_commit": "98f656f4678c6cf729ed3759e67aac86f6215491",
+  "source_document_sha256": "62c33bb37a30538ad479abd34ac5ab881774bc3db6331776368c2a46ad8da22f",
+  "originals": [
+    {
+      "id": "formula_import_biff2.xls",
+      "path": "data/issue-closure-20261026/formula_import_biff2.xls",
+      "sha256": "942fd07037255ece6d3db5773f1b0dcfe3b3a6e90ae82b0b0b6e71b843b0e4e0",
+      "validity": "ordinary_valid",
+      "source_url": "https://www.openoffice.org/sc/testdocs/formula_import_biff2.xls",
+      "pinned_source_url": "https://svn.apache.org/repos/asf/!svn/bc/1939259/openoffice/ooo-site/trunk/content/sc/testdocs/formula_import_biff2.xls",
+      "svn_revision": 1939259,
+      "verified_unchanged_against_pinned_svn": true,
+      "bytes": 92165,
+      "source_page": "https://www.openoffice.org/sc/testdocs/",
+      "retrieved_at": "2026-10-26"
+    },
+    {
+      "id": "external/externallink_import_biff2.xls",
+      "path": "data/issue-closure-20261026/externallink_import_biff2.xls",
+      "sha256": "aea3f8e80468daeb7198bbd63af575b719b0827c4a9198098b764c76de6b597b",
+      "validity": "ordinary_valid",
+      "source_url": "https://www.openoffice.org/sc/testdocs/external/externallink_import_biff2.xls",
+      "pinned_source_url": "https://svn.apache.org/repos/asf/!svn/bc/1939259/openoffice/ooo-site/trunk/content/sc/testdocs/external/externallink_import_biff2.xls",
+      "svn_revision": 1939259,
+      "verified_unchanged_against_pinned_svn": true,
+      "bytes": 19132,
+      "source_page": "https://www.openoffice.org/sc/testdocs/",
+      "retrieved_at": "2026-10-26"
+    },
+    {
+      "id": "external/externallink_import_biff3.xls",
+      "path": "data/issue-closure-20261026/externallink_import_biff3.xls",
+      "sha256": "ebec70226f8035063046269b74d7dd396c889c119fe3452d910519b8dca560b0",
+      "validity": "ordinary_valid",
+      "source_url": "https://www.openoffice.org/sc/testdocs/external/externallink_import_biff3.xls",
+      "pinned_source_url": "https://svn.apache.org/repos/asf/!svn/bc/1939259/openoffice/ooo-site/trunk/content/sc/testdocs/external/externallink_import_biff3.xls",
+      "svn_revision": 1939259,
+      "verified_unchanged_against_pinned_svn": true,
+      "bytes": 25030,
+      "source_page": "https://www.openoffice.org/sc/testdocs/",
+      "retrieved_at": "2026-10-26"
+    }
+  ],
+  "scope": "BIFF2 contexts; BIFF3/4 remain unresolved. Originals remain private.",
+  "private_checks": {
+    "complete_models": {
+      "equal": 305,
+      "changed": 2,
+      "failure": 0,
+      "locked": 0,
+      "rejected": 0
+    },
+    "source_verified_cells": 35,
+    "source_verified_defined_names": 4,
+    "source_verified_dde_diagnostic_projections": 6,
+    "identical_exports": 307,
+    "source_hashes_unchanged": true,
+    "acquisition_manifest_verified_inputs": 20
+  },
+  "binary_sha256": {
+    "baseline": "aa4b58726908efe6918e28f851193cc4f225bd10ce444f0bd4eb38ba60d53a5e",
+    "current": "7637a23b67bcf3509919475530c9aa16d58a5508397f4300ca7423aaeef22a94"
+  },
+  "private_evidence_sha256": {
+    "data/issue-closure-20261026/biff2-acquisition.json": "5143abbd7fad83d86211f850cf31fae6d266ed9f46c54eee389153a035fd5ec3",
+    "data/issue-closure-20261026/biff2-comparison-manifest.json": "0c64f34fe1a11bd35203699cbb11b5c4a20f878fa1f500d3c845e30add364195",
+    "data/issue-closure-20261026/biff2-verified-models/summary.json": "35ce6f47c4d7705d822d16fd730e3b1635da9076f10c467d900473512b67b1cb",
+    "data/issue-closure-20261026/biff2-verified-models/records.jsonl": "102064467f377ebc6b69fa6210312d75b580fa0d6f0223eae99b65f5af5839fe",
+    "data/issue-closure-20261026/check_biff2_sources.py": "dbb521c7dad40ef5daf8ae4cf8c26669e9b029b67cc42356a900705f49fd1654",
+    "data/issue-closure-20261026/biff2-source-checks.json": "06dfa760f2ae30b532064ee059202d2eb1653f96c2d7f9ad291ac3260099fabf",
+    "data/issue-closure-20261026/biff2-exports.json": "9c592c8d5c1be07880b2e5760ed942f91b7dfba86b272a4cc9c4e251c329916b",
+    "data/issue-closure-20261026/biff2-final-public-check.log": "9245c2341172f693ce8c68195e0c36880854059c6b7e7e4d2975d41d90517337"
+  },
+  "public_checks": {
+    "runner": "python3 scripts/check_project.py",
+    "rust_passed": 849,
+    "rust_ignored": 17,
+    "python_passed": 26,
+    "format_fixtures_and_documentation": "passed"
+  }
+}

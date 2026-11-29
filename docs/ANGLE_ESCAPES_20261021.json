@@ -1,0 +1,165 @@
+{
+  "schema": "hancell.angle-escapes.v1",
+  "date": "2026-10-21",
+  "issue": "Private issue #61",
+  "baseline_commit": "5cb26b048f8e427362acb3624e39327162aad2cc",
+  "primary_source": "https://spec.commonmark.org/0.31.2/#backslash-escapes",
+  "exports": {
+    "method": "Verify exact original-export transformations, rendered HTML and tokenizer counts.",
+    "files": 576,
+    "changed": 37,
+    "unchanged": 539,
+    "bytes": {
+      "before": 8390986,
+      "after": 8390752
+    },
+    "tokens": {
+      "cl100k_base": {
+        "before": 4327470,
+        "after": 4327350
+      },
+      "o200k_base": {
+        "before": 3446476,
+        "after": 3446350
+      }
+    },
+    "per_file_token_increases": 0,
+    "renderers": [
+      "gfm",
+      "markdown_it"
+    ],
+    "identical_rendered_html": 576,
+    "negative_controls_detected": 74,
+    "binary_sha256": {
+      "before": "86726282e3ae8319ecc79d7d4e5d25d1786a42ed6ba2546724a1b2480de7cb42",
+      "after": "7894f5b0b08064971ddf96af0be2ebd41f8b574684e1db1c520b6887518466e5"
+    },
+    "results_sha256": "86cd19b53921d0a4b7a0ac58755266f5af0fc46eedfe0afc2f896572aa9ff584",
+    "script_sha256": "cd40cbf45a1ea643d8d968533ee964878f36551b15ab4c5b4c27ccd11cc57536",
+    "transform_sha256": "058184bb73914fd75f33a5e7e1e8b48fcdfeb0cf995a7787f4e3ef3b6c57d83e"
+  },
+  "authored": {
+    "method": "Verify authored literal angle text in headings, paragraphs, Markdown cells and merged HTML cells.",
+    "cases": 39,
+    "contexts_per_case": 4,
+    "renderers": [
+      "gfm",
+      "markdown_it"
+    ],
+    "source_text_preserved": true,
+    "table_edge_whitespace": "CommonMark tables trim leading/trailing space and tab; exact raw export transformation also checked.",
+    "negative_controls_detected": 78,
+    "rendered_html_identical": true,
+    "exact_and_one_less_budgets": 78,
+    "script_sha256": "bdd8155bd58bc3cd592e938ee42c1be2a0e0e4afc74a70d3af803ac9ac7d1fe7",
+    "binary_sha256": "7894f5b0b08064971ddf96af0be2ebd41f8b574684e1db1c520b6887518466e5"
+  },
+  "stress": {
+    "source_sha256": "dca0f562c3a0e1638300cb51e21c200594a2b4111e7b170fc9832999bf101e54",
+    "original_angle_characters": 60000,
+    "exact_transformation": true,
+    "both_rendered_outputs_equal": true,
+    "bytes_before": 420013,
+    "bytes_after": 300013
+  },
+  "full_models": {
+    "schema": "hancell.full-model-comparison.v1",
+    "binary_sha256": {
+      "baseline": "86726282e3ae8319ecc79d7d4e5d25d1786a42ed6ba2546724a1b2480de7cb42",
+      "current": "7894f5b0b08064971ddf96af0be2ebd41f8b574684e1db1c520b6887518466e5"
+    },
+    "manifest_sha256": "eed0fb8d6db382a8bf9a8151ef13b0d2b4a91b2fa0e5b7cb351d7f6562dd34b2",
+    "harness_sha256": "70d27fbaf96307fcaa1519161eed8fe95b8081110f6995c3b811d3db3812f6e2",
+    "limits": {
+      "max_output_bytes": 8589934592
+    },
+    "counts": {
+      "equal": 1381,
+      "changed": 0,
+      "failure": 0,
+      "locked": 2,
+      "rejected": 46
+    },
+    "records_sha256": "eb55b637bc218eba04eae965e363970b040311754f7dd96eba1890533d0d9135",
+    "scope": "Exact complete extract response bytes, exit status, and original source hash. Equal partial models do not establish complete format support."
+  },
+  "public_checks": {
+    "passed": true,
+    "command": "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=$HOME/.local/bin/hancell-zig-cc python3 scripts/check_project.py",
+    "rust_passed": 788,
+    "rust_ignored": 17,
+    "python_passed": 24,
+    "log_sha256": "09fd3fa4443f54ed8f358d599dc4b0b6e96cc7e57f52996ac26965a729afe672"
+  },
+  "performance": {
+    "method": "Alternating process-level timings on angle-heavy authored text and largest original Markdown export.",
+    "metric": "Complete extraction or export, including process startup, output to /dev/null; GNU time peak RSS.",
+    "binary_sha256": {
+      "before": "86726282e3ae8319ecc79d7d4e5d25d1786a42ed6ba2546724a1b2480de7cb42",
+      "after": "7894f5b0b08064971ddf96af0be2ebd41f8b574684e1db1c520b6887518466e5"
+    },
+    "script_sha256": "5c8e27711859fed767f497d9bfbc2ab4b9c42ad55f927dfe47b6e9500e172d17",
+    "workloads": {
+      "angles_stress": {
+        "source_sha256": "dca0f562c3a0e1638300cb51e21c200594a2b4111e7b170fc9832999bf101e54",
+        "command": "export",
+        "input_bytes": 420260,
+        "warmup_pairs": 10,
+        "alternating_pairs": 100,
+        "medians": {
+          "before": {
+            "milliseconds": 13.07960000121966,
+            "max_rss_kib": 8572.0
+          },
+          "after": {
+            "milliseconds": 13.458999499562196,
+            "max_rss_kib": 7696.0
+          }
+        }
+      },
+      "largest_export": {
+        "source_sha256": "15eeb07b93fb8d641284de91293957975e8623e1fcc5f70fa879cc11c42f1c48",
+        "command": "export",
+        "input_bytes": 1594090,
+        "warmup_pairs": 3,
+        "alternating_pairs": 12,
+        "medians": {
+          "before": {
+            "milliseconds": 1237.8721100030816,
+            "max_rss_kib": 138812.0
+          },
+          "after": {
+            "milliseconds": 1242.347849496582,
+            "max_rss_kib": 138642.0
+          }
+        }
+      }
+    }
+  },
+  "cleanup": {
+    "command": "cargo clean --profile dev",
+    "removed": "1187 files, 858.7 MiB",
+    "release_and_baseline_retained": true
+  },
+  "source_sha256": {
+    "crates/hancell-core/src/export.rs": "73a93b4fe7db57c1ac1d6eb70f3d38d8f6b56765fd9117a5d1f8e2d8d935b8b3",
+    "crates/hancell-core/tests/content_export.rs": "b4656b67b071f13e5769b5edf3dd03c416072312268e6c6165b09a86e6793a60"
+  },
+  "private_artifacts": {
+    "$HOME/hancell_parse/data/angle-escapes-20261021/verify_exports.py": "cd40cbf45a1ea643d8d968533ee964878f36551b15ab4c5b4c27ccd11cc57536",
+    "$HOME/hancell_parse/data/angle-escapes-20261021/experiment.py": "058184bb73914fd75f33a5e7e1e8b48fcdfeb0cf995a7787f4e3ef3b6c57d83e",
+    "$HOME/hancell_parse/data/angle-escapes-20261021/export-verification.json": "3c6f8c8cf5116f2b21f6b2d4e636a80f224fdb500f1399eabf0904406e2a6790",
+    "$HOME/hancell_parse/data/angle-escapes-20261021/verify_authored.py": "bdd8155bd58bc3cd592e938ee42c1be2a0e0e4afc74a70d3af803ac9ac7d1fe7",
+    "$HOME/hancell_parse/data/angle-escapes-20261021/authored-verification.json": "108e76b4494cc38deb759adf9366bf71c0c263e9959a5fc416d3dc46bb68ed9e",
+    "$HOME/hancell_parse/data/angle-escapes-20261021/stress-verification.json": "12b6ed5b8a0588bc3c46e18864e008b3a6940dbd7b91f16babf8eea8f0f8264f",
+    "$HOME/hancell_parse/data/angle-escapes-20261021/benchmark.py": "5c8e27711859fed767f497d9bfbc2ab4b9c42ad55f927dfe47b6e9500e172d17",
+    "$HOME/hancell_parse/data/angle-escapes-20261021/performance.json": "64ffbd04624e12e2da7797194ce062e082fb389d3430136360780ae752733471",
+    "$HOME/hancell_parse/data/angle-escapes-20261021/full-models/summary.json": "226c953e735d3548d5680ac27c81bf3dab76793fb2212db14e9b0a7776444c19",
+    "$HOME/hancell_parse/data/angle-escapes-20261021/cleanup.log": "209a997b5d68b27bd8551a4651df1cb86138d45dcfaa571b50689944bb3741c7"
+  },
+  "limitations": [
+    "CommonMark/GFM content-export contract; arbitrary Markdown dialect compatibility is not established.",
+    "Measured token savings are modest and do not measure agent answer accuracy.",
+    "Existing table parsing trims edge spaces/tabs; the exact raw export transformation and context-specific parsed text are independently checked."
+  ]
+}

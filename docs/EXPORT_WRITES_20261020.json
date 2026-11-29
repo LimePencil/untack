@@ -1,0 +1,309 @@
+{
+  "schema": "hancell.export-literal-writes.v1",
+  "date": "2026-10-20",
+  "baseline_commit": "0ab9dfb0cc61473d5d5f44bee65773d257261a13",
+  "export_comparison": {
+    "binary_sha256": {
+      "before": "4cb0a14e1288c7f38be8ce991da490956600cd170890f9a9b42573efb743ebec",
+      "after": "ebbbb6c8bf94b15e68544e3ed44c66ae9f0b33a9361d5b1a0f526d71538c6949"
+    },
+    "originals": 461,
+    "families": {
+      "modern": 174,
+      "native": 285,
+      "additional": 2
+    },
+    "total_output_bytes": 9820646,
+    "all_exports_byte_identical": true,
+    "manifest_sha256": "1b4234dbb52de2815a78d634c72d53b692cdf75e718c3db8a9c19d3a1015a13d",
+    "results_sha256": "5e9b1e7423ea418cdf0d2d3f63c8a1babf0a9d0f8e8271b14d0d947bb549fe6d",
+    "harness_sha256": "f4629e3517862639fddc4319241918f64b951986158c717e37092a71e30c3387"
+  },
+  "literal_checks": {
+    "unique_strings": 18400,
+    "contexts": 3,
+    "expected_content_items": 73605,
+    "negative_controls_detected": 3,
+    "binary_sha256": {
+      "before": "4cb0a14e1288c7f38be8ce991da490956600cd170890f9a9b42573efb743ebec",
+      "after": "ebbbb6c8bf94b15e68544e3ed44c66ae9f0b33a9361d5b1a0f526d71538c6949"
+    },
+    "fixture_sha256": "185b647b80c0a64bc5a86e60240e1fa37b8a7a5626773a7a66ce41a0cc32d6a9",
+    "script_sha256": "f4ad2dfc692140936599068975dfa53552d6d91f626ee63f0c05f8401633dea3",
+    "results": {
+      "before": {
+        "output_bytes": 1503815,
+        "output_sha256": "2676704c9f34cdd277e4899dd1c9412f584c85e88e16d959cb9742d394f76fbc",
+        "parsers": {
+          "gfm": {
+            "source_text_equal": true,
+            "unexpected_tags": 0,
+            "values": 73605
+          },
+          "commonmark_tables": {
+            "source_text_equal": true,
+            "unexpected_tags": 0,
+            "values": 73605
+          }
+        }
+      },
+      "after": {
+        "output_bytes": 1503815,
+        "output_sha256": "2676704c9f34cdd277e4899dd1c9412f584c85e88e16d959cb9742d394f76fbc",
+        "parsers": {
+          "gfm": {
+            "source_text_equal": true,
+            "unexpected_tags": 0,
+            "values": 73605
+          },
+          "commonmark_tables": {
+            "source_text_equal": true,
+            "unexpected_tags": 0,
+            "values": 73605
+          }
+        }
+      }
+    }
+  },
+  "limit_checks": {
+    "cases": 310,
+    "contexts": [
+      "prose",
+      "Markdown table",
+      "full-width merged row",
+      "HTML rowspan"
+    ],
+    "probes": 116503,
+    "all_results_and_limit_errors_byte_identical": true,
+    "result_sha256": "adfc345f277ca27a6c6f43dc8cb545d89e0c862982d9de66f6c47dcc49daecb4",
+    "binary_sha256": {
+      "before": "45d070dc5e80f3cfdfb7e7cad2c850a9d6040f9e227046bbc8a269e36e1920be",
+      "after": "2e93d0e5ed7a3f15e41279645686b466ba015f30706b32cca120af7b10d65d31"
+    },
+    "harness_sha256": "4f6cd8a1d572bb3609ff27d0f6683d2d6d15e1d1937498b03db5de8acca21f0c"
+  },
+  "renderer_performance": {
+    "method": "100 content exports per sample from an already constructed in-memory workbook; startup and parsing excluded; output allocation included",
+    "warmup_pairs": 3,
+    "alternating_pairs": 12,
+    "binary_sha256": {
+      "before": "8c0f4df74e896434439204b1d24bbf8c0d42375a77b1ba6b7e07d5229271404a",
+      "after": "0450c3ffcdd62125c02c36f15f515da102c9d7c090bd352d689249f310fe8667"
+    },
+    "cases": {
+      "ascii": {
+        "output_bytes": 500011,
+        "milliseconds_per_export": {
+          "before": [
+            1.9106356599999998,
+            1.9237046599999998,
+            1.9476095800000002,
+            2.0469145699999998,
+            2.1420825399999996,
+            1.9693765799999998,
+            1.91631258,
+            1.9302285799999999,
+            2.02309557,
+            1.9421985899999998,
+            1.8802726,
+            1.8913046
+          ],
+          "after": [
+            0.89313684,
+            0.88535983,
+            0.9432578,
+            0.88007781,
+            0.88544182,
+            0.9018228100000001,
+            0.87370181,
+            0.88414781,
+            0.9128828,
+            0.8912548100000001,
+            0.9424998,
+            0.9980167900000001
+          ]
+        },
+        "medians": {
+          "before": 1.936213585,
+          "after": 0.892195825
+        }
+      },
+      "unicode": {
+        "output_bytes": 940011,
+        "milliseconds_per_export": {
+          "before": [
+            2.88768438,
+            2.72245342,
+            2.6974724300000004,
+            2.71802842,
+            2.6637494299999998,
+            2.7426114200000002,
+            2.6889254200000003,
+            2.74516441,
+            2.66574743,
+            2.7245250100000002,
+            2.65965306,
+            2.62910606
+          ],
+          "after": [
+            1.3603227000000002,
+            1.35771471,
+            1.46303069,
+            1.3639837099999998,
+            1.3662497100000002,
+            1.3082407200000001,
+            1.30378872,
+            1.3013597199999998,
+            1.32773371,
+            1.33707503,
+            1.38041403,
+            1.32352503
+          ]
+        },
+        "medians": {
+          "before": 2.7077504250000004,
+          "after": 1.34739487
+        }
+      },
+      "mixed": {
+        "output_bytes": 1180011,
+        "milliseconds_per_export": {
+          "before": [
+            3.86825708,
+            3.69218209,
+            3.75001908,
+            3.71982009,
+            3.73128109,
+            3.83373709,
+            3.6871850900000003,
+            3.79933522,
+            3.70235322,
+            4.14388324,
+            3.6799962200000005,
+            3.61219621
+          ],
+          "after": [
+            2.8274550599999997,
+            2.92643507,
+            2.98108506,
+            2.9836490700000002,
+            2.8848440600000003,
+            2.91147706,
+            2.94342406,
+            2.98511417,
+            2.85663817,
+            3.03579618,
+            3.0426531800000003,
+            2.92283818
+          ]
+        },
+        "medians": {
+          "before": 3.72555059,
+          "after": 2.934929565
+        }
+      }
+    },
+    "harness_sha256": "8d39c26dc7d2e335c95e3f2826a120a75a413d597f66824754e07febba12f419",
+    "runner_sha256": "e6e6cd0fb9faebeaf9d0fdbc6d55d6c8112fa1f7f9ead99e4822290f74e43963"
+  },
+  "full_export_performance": {
+    "source_sha256": "15eeb07b93fb8d641284de91293957975e8623e1fcc5f70fa879cc11c42f1c48",
+    "binary_sha256": {
+      "before": "4cb0a14e1288c7f38be8ce991da490956600cd170890f9a9b42573efb743ebec",
+      "after": "ebbbb6c8bf94b15e68544e3ed44c66ae9f0b33a9361d5b1a0f526d71538c6949"
+    },
+    "warmup_pairs": 3,
+    "alternating_pairs": 12,
+    "metric": "full export to stdout discarded by /dev/null, including process startup; max RSS from GNU time",
+    "medians": {
+      "before": {
+        "milliseconds": 1234.7327919997042,
+        "max_rss_kib": 139014.0
+      },
+      "after": {
+        "milliseconds": 1246.570191498904,
+        "max_rss_kib": 138740.0
+      }
+    },
+    "script_sha256": "058b91b56309018031261c6c4ad49282509afbbc577cce562397efa22c87025f"
+  },
+  "public_checks": {
+    "rust_passed": 732,
+    "rust_ignored": 17,
+    "python_passed": 22,
+    "formatting": "passed",
+    "fixtures": "passed",
+    "documentation_links": "passed"
+  },
+  "source_file_sha256": {
+    "crates/hancell-core/src/export.rs": "25205dc440f81c2e9a7a4e1dbe2a865cd3c6584777458e74738eaa115f23e0a9",
+    "crates/hancell-core/tests/content_export.rs": "1b49f6f104c02f981c480f5f194ee2f4df426c33d2547bb29c081b09f702ba03"
+  },
+  "local_evidence": [
+    {
+      "path": "data/export-chunks-20261020/compare_exports.py",
+      "sha256": "f4629e3517862639fddc4319241918f64b951986158c717e37092a71e30c3387"
+    },
+    {
+      "path": "data/export-chunks-20261020/original-manifest.json",
+      "sha256": "1b4234dbb52de2815a78d634c72d53b692cdf75e718c3db8a9c19d3a1015a13d"
+    },
+    {
+      "path": "data/export-chunks-20261020/original-results.jsonl",
+      "sha256": "5e9b1e7423ea418cdf0d2d3f63c8a1babf0a9d0f8e8271b14d0d947bb549fe6d"
+    },
+    {
+      "path": "data/export-chunks-20261020/original-summary.json",
+      "sha256": "c5acab5d61218cdb282eb6a48ed739a3c988855ad9188cdc3422b00fee6899ab"
+    },
+    {
+      "path": "data/export-chunks-20261020/check_literals.py",
+      "sha256": "f4ad2dfc692140936599068975dfa53552d6d91f626ee63f0c05f8401633dea3"
+    },
+    {
+      "path": "data/export-chunks-20261020/literal-summary.json",
+      "sha256": "3018735137996c73df547e7cadb208cee9d489dfb71f0445f5b108ed73ea99db"
+    },
+    {
+      "path": "data/export-chunks-20261020/literals.xml",
+      "sha256": "185b647b80c0a64bc5a86e60240e1fa37b8a7a5626773a7a66ce41a0cc32d6a9"
+    },
+    {
+      "path": "data/export-chunks-20261020/limits_probe.rs",
+      "sha256": "4f6cd8a1d572bb3609ff27d0f6683d2d6d15e1d1937498b03db5de8acca21f0c"
+    },
+    {
+      "path": "data/export-chunks-20261020/limits-summary.json",
+      "sha256": "f860d4f1ee53f2d57feca2ce545d9fd68aa68f1832fc2b772532e06a28b272f0"
+    },
+    {
+      "path": "data/export-chunks-20261020/render_benchmark.rs",
+      "sha256": "8d39c26dc7d2e335c95e3f2826a120a75a413d597f66824754e07febba12f419"
+    },
+    {
+      "path": "data/export-chunks-20261020/benchmark_renderer.py",
+      "sha256": "e6e6cd0fb9faebeaf9d0fdbc6d55d6c8112fa1f7f9ead99e4822290f74e43963"
+    },
+    {
+      "path": "data/export-chunks-20261020/renderer-benchmark.json",
+      "sha256": "d7b27ad4f4fc6e0efc2da3b8a5650f3e8721d526e0d7c1ce16e885712e4d0d42"
+    },
+    {
+      "path": "data/export-chunks-20261020/benchmark.py",
+      "sha256": "058b91b56309018031261c6c4ad49282509afbbc577cce562397efa22c87025f"
+    },
+    {
+      "path": "data/export-chunks-20261020/benchmark.json",
+      "sha256": "b73e12baf7a1af3540fb2f43ced214d284f0ba45db082c842370051903e6a9d7"
+    },
+    {
+      "path": "data/export-chunks-20261020/affected-tests.log",
+      "sha256": "81f4de9b2704c7c96c18ddf844030d8c56b766447ea1a1ec9f41ee3f10dc17fc"
+    },
+    {
+      "path": "data/export-chunks-20261020/public-checks.log",
+      "sha256": "4a4ab554a3888c04e83dede7261444c47d947c2b5f38f0e0648ce8b1e8308478"
+    }
+  ],
+  "scope": "Batch unchanged text during content export; exact document bytes and limit diagnostics preserved. No token reduction or parser/format coverage change is claimed. Renderer microbenchmarks exclude parsing; the largest original full export shows no material speed change."
+}

@@ -1,0 +1,23 @@
+{
+  "fixture": "settlement",
+  "kind": "synthetic_ooxml",
+  "oracle": "author_known_inputs_and_package_xml",
+  "sheet_names_in_order": ["Summary", "Archive"],
+  "sheets": [
+    {
+      "name": "Summary", "sheet_id": "1", "visibility": "visible", "part": "xl/worksheets/sheet1.xml",
+      "cells": {
+        "A2": {"text": "Rate adjustment"},
+        "B2": {"attributes": {"t": "e"}, "formula": {"text": "SUM(AdjustmentRates)", "attributes": {"t": "array", "ref": "B2"}}, "v": {"state": "present", "text": "#NAME?"}}
+      }
+    },
+    {
+      "name": "Archive", "sheet_id": "2", "visibility": "hidden", "part": "xl/worksheets/sheet2.xml",
+      "cells": {
+        "A3": {"text": "Travel allowance"},
+        "B3": {"formula": {"text": "B4*2", "attributes": {"t": "shared", "si": "0", "ref": "B3:C3"}}, "v": {"state": "present", "text": "12"}},
+        "C3": {"formula": {"text": "", "attributes": {"t": "shared", "si": "0"}}, "v": {"state": "present", "text": "16"}}
+      }
+    }
+  ]
+}

@@ -1,0 +1,555 @@
+{
+  "schema": "hancell.spiro-chart-originals.v1",
+  "date": "2026-10-27",
+  "issue": 24,
+  "issue_closed": false,
+  "production_changes": false,
+  "proprietary_execution": false,
+  "public_gate": "passed",
+  "provenance": {
+    "announcement_url": "https://info-mac.org/viewtopic.php?t=14269",
+    "announcement_date": "1994-10-12",
+    "original_historical_archive_path": "/info-mac/grf/util/spiro-chart-16a-excel.hqx",
+    "image_item_url": "https://archive.org/details/InfoMac5Disk2.img",
+    "image_url": "https://archive.org/download/InfoMac5Disk2.img/Info%20Mac%205%20-%20Disk%202.img.Bin",
+    "image_bytes": 329645824,
+    "image_metadata_date": "1995-01-01",
+    "metadata_described_archive_snapshot": "November 1994",
+    "archive_member_parent": [
+      "Info Mac 5 - Disk 2",
+      "Graphics",
+      "Utilities",
+      "SpiroChart 1.6a \u0192"
+    ],
+    "range_requests": 21,
+    "range_bytes": 1804181,
+    "range_status": 206,
+    "range_etag": "\"586efa71-13a5ff00\"",
+    "range_sha256_and_lengths_verified": true,
+    "whole_image_digest_verified": false,
+    "whole_volume_checksum_verified": false,
+    "independent_offline_reconstruction": "pass",
+    "scope": "Recorded partial-range chain and exact local byte integrity; no independently verified whole-image digest or universal authenticity claim."
+  },
+  "files": [
+    {
+      "sha256": "bc042d155cfac1960e3eb5762ddab6370aa923dfeb80e610e915c3ebf9b3da30",
+      "bytes": 26989,
+      "source_url": "https://archive.org/download/InfoMac5Disk2.img/Info%20Mac%205%20-%20Disk%202.img.Bin",
+      "archive_member": [
+        "Info Mac 5 - Disk 2",
+        "Graphics",
+        "Utilities",
+        "SpiroChart 1.6a \u0192",
+        "LoopChart A"
+      ],
+      "hfs_cnid": 323,
+      "hfs_type": "XLC3",
+      "hfs_creator": "XCEL",
+      "name": "LoopChart A",
+      "dialect": "biff4",
+      "resource_fork_bytes": 0
+    },
+    {
+      "sha256": "9cd97df61aa8aafcc6b8f1e599e537320ad15f7c0009ab24df1d086aac67c78f",
+      "bytes": 26901,
+      "source_url": "https://archive.org/download/InfoMac5Disk2.img/Info%20Mac%205%20-%20Disk%202.img.Bin",
+      "archive_member": [
+        "Info Mac 5 - Disk 2",
+        "Graphics",
+        "Utilities",
+        "SpiroChart 1.6a \u0192",
+        "LoopChart B"
+      ],
+      "hfs_cnid": 324,
+      "hfs_type": "XLC3",
+      "hfs_creator": "XCEL",
+      "name": "LoopChart B",
+      "dialect": "biff4",
+      "resource_fork_bytes": 0
+    },
+    {
+      "sha256": "5b8395f28c6518c3c9afa042684c3646ada62d53ca83972099b5e810b7950245",
+      "bytes": 26851,
+      "source_url": "https://archive.org/download/InfoMac5Disk2.img/Info%20Mac%205%20-%20Disk%202.img.Bin",
+      "archive_member": [
+        "Info Mac 5 - Disk 2",
+        "Graphics",
+        "Utilities",
+        "SpiroChart 1.6a \u0192",
+        "LoopChart C"
+      ],
+      "hfs_cnid": 325,
+      "hfs_type": "XLC3",
+      "hfs_creator": "XCEL",
+      "name": "LoopChart C",
+      "dialect": "biff4",
+      "resource_fork_bytes": 0
+    },
+    {
+      "sha256": "27e765aaba2e452b091a8fd536381a2d4263c4d2ce6f818f46adb8ecba488028",
+      "bytes": 26853,
+      "source_url": "https://archive.org/download/InfoMac5Disk2.img/Info%20Mac%205%20-%20Disk%202.img.Bin",
+      "archive_member": [
+        "Info Mac 5 - Disk 2",
+        "Graphics",
+        "Utilities",
+        "SpiroChart 1.6a \u0192",
+        "LoopChart Cxy"
+      ],
+      "hfs_cnid": 326,
+      "hfs_type": "XLC3",
+      "hfs_creator": "XCEL",
+      "name": "LoopChart Cxy",
+      "dialect": "biff4",
+      "resource_fork_bytes": 0
+    },
+    {
+      "sha256": "9109d29d2dacbacac200839322690bc49a30c8c82fcdecae6871f295337239d2",
+      "bytes": 142443,
+      "source_url": "https://archive.org/download/InfoMac5Disk2.img/Info%20Mac%205%20-%20Disk%202.img.Bin",
+      "archive_member": [
+        "Info Mac 5 - Disk 2",
+        "Graphics",
+        "Utilities",
+        "SpiroChart 1.6a \u0192",
+        "LoopSheet A"
+      ],
+      "hfs_cnid": 327,
+      "hfs_type": "XLS4",
+      "hfs_creator": "XCEL",
+      "name": "LoopSheet A",
+      "dialect": "biff4",
+      "resource_fork_bytes": 0
+    },
+    {
+      "sha256": "c154ad0101b38de68745a2346dfd3ff3e6940f77606cd0f7f47080588becdc73",
+      "bytes": 322958,
+      "source_url": "https://archive.org/download/InfoMac5Disk2.img/Info%20Mac%205%20-%20Disk%202.img.Bin",
+      "archive_member": [
+        "Info Mac 5 - Disk 2",
+        "Graphics",
+        "Utilities",
+        "SpiroChart 1.6a \u0192",
+        "LoopSheet B"
+      ],
+      "hfs_cnid": 328,
+      "hfs_type": "XLS4",
+      "hfs_creator": "XCEL",
+      "name": "LoopSheet B",
+      "dialect": "biff4",
+      "resource_fork_bytes": 0
+    },
+    {
+      "sha256": "a0e3d511acc8a8635b27a9480bd57cd6c9bd386b8afdf60e72e21c2561af010e",
+      "bytes": 252068,
+      "source_url": "https://archive.org/download/InfoMac5Disk2.img/Info%20Mac%205%20-%20Disk%202.img.Bin",
+      "archive_member": [
+        "Info Mac 5 - Disk 2",
+        "Graphics",
+        "Utilities",
+        "SpiroChart 1.6a \u0192",
+        "LoopSheet C"
+      ],
+      "hfs_cnid": 329,
+      "hfs_type": "XLS4",
+      "hfs_creator": "XCEL",
+      "name": "LoopSheet C",
+      "dialect": "biff4",
+      "resource_fork_bytes": 0
+    },
+    {
+      "sha256": "01954c22794c6825bc905ad714a5118e2e3a933e8ec29b869299d7feb89cf6c1",
+      "bytes": 253022,
+      "source_url": "https://archive.org/download/InfoMac5Disk2.img/Info%20Mac%205%20-%20Disk%202.img.Bin",
+      "archive_member": [
+        "Info Mac 5 - Disk 2",
+        "Graphics",
+        "Utilities",
+        "SpiroChart 1.6a \u0192",
+        "LoopSheet Cxy"
+      ],
+      "hfs_cnid": 330,
+      "hfs_type": "XLS4",
+      "hfs_creator": "XCEL",
+      "name": "LoopSheet Cxy",
+      "dialect": "biff4",
+      "resource_fork_bytes": 0
+    }
+  ],
+  "source_counts": {
+    "scanned": 8,
+    "records": 26997,
+    "chart_scopes": 4,
+    "datalinks": 16,
+    "refst": 0,
+    "multi_area_datalinks": 0,
+    "substreams": 8,
+    "direct_datalinks": 8,
+    "named_datalinks": 8
+  },
+  "companion_evidence": {
+    "counts": {
+      "verified_exact_name_and_rectangle": 8
+    },
+    "same_file_exact_name_matches": 0,
+    "matches": [
+      {
+        "chart_sha256": "bc042d155cfac1960e3eb5762ddab6370aa923dfeb80e610e915c3ebf9b3da30",
+        "link_offset": 421,
+        "external_offset": 323,
+        "external_payload_hex": "0c014c6f6f7053686565742041",
+        "name_hex": "01414c3935303531424238",
+        "companion": "LoopSheet A",
+        "companion_sha256": "9109d29d2dacbacac200839322690bc49a30c8c82fcdecae6871f295337239d2",
+        "status": "verified_exact_name_and_rectangle",
+        "definition_offset": 1211,
+        "definition_token_hex": "2d1600e6020303",
+        "rectangle": [
+          22,
+          742,
+          3,
+          3
+        ]
+      },
+      {
+        "chart_sha256": "bc042d155cfac1960e3eb5762ddab6370aa923dfeb80e610e915c3ebf9b3da30",
+        "link_offset": 450,
+        "external_offset": 323,
+        "external_payload_hex": "0c014c6f6f7053686565742041",
+        "name_hex": "01414c3935303431424237",
+        "companion": "LoopSheet A",
+        "companion_sha256": "9109d29d2dacbacac200839322690bc49a30c8c82fcdecae6871f295337239d2",
+        "status": "verified_exact_name_and_rectangle",
+        "definition_offset": 1183,
+        "definition_token_hex": "2d1600e6020202",
+        "rectangle": [
+          22,
+          742,
+          2,
+          2
+        ]
+      },
+      {
+        "chart_sha256": "9cd97df61aa8aafcc6b8f1e599e537320ad15f7c0009ab24df1d086aac67c78f",
+        "link_offset": 295,
+        "external_offset": 197,
+        "external_payload_hex": "0c014c6f6f7053686565742042",
+        "name_hex": "01414c3935303946394441",
+        "companion": "LoopSheet B",
+        "companion_sha256": "c154ad0101b38de68745a2346dfd3ff3e6940f77606cd0f7f47080588becdc73",
+        "status": "verified_exact_name_and_rectangle",
+        "definition_offset": 1333,
+        "definition_token_hex": "2d1500e5020909",
+        "rectangle": [
+          21,
+          741,
+          9,
+          9
+        ]
+      },
+      {
+        "chart_sha256": "9cd97df61aa8aafcc6b8f1e599e537320ad15f7c0009ab24df1d086aac67c78f",
+        "link_offset": 324,
+        "external_offset": 197,
+        "external_payload_hex": "0c014c6f6f7053686565742042",
+        "name_hex": "01414c3935303846394439",
+        "companion": "LoopSheet B",
+        "companion_sha256": "c154ad0101b38de68745a2346dfd3ff3e6940f77606cd0f7f47080588becdc73",
+        "status": "verified_exact_name_and_rectangle",
+        "definition_offset": 1305,
+        "definition_token_hex": "2d1500e5020808",
+        "rectangle": [
+          21,
+          741,
+          8,
+          8
+        ]
+      },
+      {
+        "chart_sha256": "5b8395f28c6518c3c9afa042684c3646ada62d53ca83972099b5e810b7950245",
+        "link_offset": 295,
+        "external_offset": 197,
+        "external_payload_hex": "0c014c6f6f7053686565742043",
+        "name_hex": "01414c4237373438444138",
+        "companion": "LoopSheet C",
+        "companion_sha256": "a0e3d511acc8a8635b27a9480bd57cd6c9bd386b8afdf60e72e21c2561af010e",
+        "status": "verified_exact_name_and_rectangle",
+        "definition_offset": 1324,
+        "definition_token_hex": "2d1400e4020404",
+        "rectangle": [
+          20,
+          740,
+          4,
+          4
+        ]
+      },
+      {
+        "chart_sha256": "5b8395f28c6518c3c9afa042684c3646ada62d53ca83972099b5e810b7950245",
+        "link_offset": 324,
+        "external_offset": 197,
+        "external_payload_hex": "0c014c6f6f7053686565742043",
+        "name_hex": "01414c4237373338444136",
+        "companion": "LoopSheet C",
+        "companion_sha256": "a0e3d511acc8a8635b27a9480bd57cd6c9bd386b8afdf60e72e21c2561af010e",
+        "status": "verified_exact_name_and_rectangle",
+        "definition_offset": 1296,
+        "definition_token_hex": "2d1400e4020303",
+        "rectangle": [
+          20,
+          740,
+          3,
+          3
+        ]
+      },
+      {
+        "chart_sha256": "27e765aaba2e452b091a8fd536381a2d4263c4d2ce6f818f46adb8ecba488028",
+        "link_offset": 297,
+        "external_offset": 197,
+        "external_payload_hex": "0e014c6f6f70536865657420437879",
+        "name_hex": "01414c4237373438444138",
+        "companion": "LoopSheet Cxy",
+        "companion_sha256": "01954c22794c6825bc905ad714a5118e2e3a933e8ec29b869299d7feb89cf6c1",
+        "status": "verified_exact_name_and_rectangle",
+        "definition_offset": 1324,
+        "definition_token_hex": "2d1900e9020404",
+        "rectangle": [
+          25,
+          745,
+          4,
+          4
+        ]
+      },
+      {
+        "chart_sha256": "27e765aaba2e452b091a8fd536381a2d4263c4d2ce6f818f46adb8ecba488028",
+        "link_offset": 326,
+        "external_offset": 197,
+        "external_payload_hex": "0e014c6f6f70536865657420437879",
+        "name_hex": "01414c4237373338444136",
+        "companion": "LoopSheet Cxy",
+        "companion_sha256": "01954c22794c6825bc905ad714a5118e2e3a933e8ec29b869299d7feb89cf6c1",
+        "status": "verified_exact_name_and_rectangle",
+        "definition_offset": 1296,
+        "definition_token_hex": "2d1900e9020303",
+        "rectangle": [
+          25,
+          745,
+          3,
+          3
+        ]
+      }
+    ],
+    "automatic_cross_file_resolution": false,
+    "preceding_unresolved_links_reclassified": false
+  },
+  "model_validation": {
+    "binary_sha256": "2eae5ace1c42281da893b45333900d77e8c0bd5f09dee7272abcfaa0b84b0729",
+    "readable_sources": 8,
+    "extraction_statuses": {
+      "partial": 8
+    },
+    "counts": {
+      "physical_records": 26997,
+      "charts": 4,
+      "cells": 17440,
+      "complete_raw_chart_records": 6076,
+      "datalinks": 16,
+      "direct": 8,
+      "unresolved_named": 8
+    },
+    "complete_chart_sequence_check": true,
+    "chart_scope_source_offsets_ids_and_raw_bytes_checked": true,
+    "all_saved_datalink_fields_checked": true,
+    "configured_and_cli_output_limit_bytes": 268435456,
+    "report": "final-model-checks.json",
+    "checker": "check_models_final.py",
+    "initial_harness": {
+      "checker": "check_models_independent.py",
+      "cli_output_limit_bytes": 8388608,
+      "status": "historical_failed_output_budget",
+      "affected_source": "LoopSheet B",
+      "preserved": true,
+      "complete_model_validation": false
+    }
+  },
+  "worksheet_value_validation": {
+    "status": "passed",
+    "xlrd_version": "2.0.2",
+    "worksheets": 4,
+    "counts": {
+      "cells": 17440,
+      "stored_values": 138,
+      "formula_caches": 17302
+    },
+    "scope": "Saved values and formula caches only, compared with independent xlrd without evaluation. No expression correctness or complete format semantics claim.",
+    "files": [
+      {
+        "source_sha256": "9109d29d2dacbacac200839322690bc49a30c8c82fcdecae6871f295337239d2",
+        "model_sha256": "561275ab2014c455483f82995734f4033d7bf5d2de150fc82e1392bb6016cf93",
+        "counts": {
+          "cells": 2912,
+          "stored_values": 29,
+          "formula_caches": 2883
+        }
+      },
+      {
+        "source_sha256": "c154ad0101b38de68745a2346dfd3ff3e6940f77606cd0f7f47080588becdc73",
+        "model_sha256": "c839148ffeb29603821c5535aa34bd31ca894e4dc3bf917ec0b2eb80a3858e45",
+        "counts": {
+          "cells": 7250,
+          "stored_values": 41,
+          "formula_caches": 7209
+        }
+      },
+      {
+        "source_sha256": "a0e3d511acc8a8635b27a9480bd57cd6c9bd386b8afdf60e72e21c2561af010e",
+        "model_sha256": "87a0ff0b6f4538d64ddfbfb08eda75526a89069eae6b4c429f32bb4fe732f22b",
+        "counts": {
+          "cells": 3634,
+          "stored_values": 30,
+          "formula_caches": 3604
+        }
+      },
+      {
+        "source_sha256": "01954c22794c6825bc905ad714a5118e2e3a933e8ec29b869299d7feb89cf6c1",
+        "model_sha256": "bfe904e8e707cd3a23de5953130b0cd2529b1b2639abf7ed16fe36f81a8de01f",
+        "counts": {
+          "cells": 3644,
+          "stored_values": 38,
+          "formula_caches": 3606
+        }
+      }
+    ],
+    "formula_evaluation": false,
+    "cache_freshness_verified": false
+  },
+  "combined_inventory": {
+    "combined_manifest_sha256": "5afb7e191d7a168e014638a902ef9ad90138cceec7e00f560984f845e03f2136",
+    "combined_inventory_sha256": "8441b18ce14621d79765c818a91f4fd5102671e4ab24805ebfb8d0449350fc48",
+    "prior_inventory_sha256": "66a92f9c2a5ddca1b6e11381e0fd9c825b57b05e09ef4d605447a9bcd1427be9",
+    "new_inventory_sha256": "5dedd3e96a76fb4a6af46ff3c90315a70e05112fbfb024925fac21c42d5bf7d2",
+    "checker_sha256": "da0c632f5b55138f946e4b89a1dc34f6b257bb2d42e327684ac8e6048323e992",
+    "total_inputs": 1093,
+    "all_source_hashes_verified": true,
+    "statuses": {
+      "locked": 2,
+      "scanned": 1091
+    },
+    "scanned_dialects": {
+      "cell8": 469,
+      "biff4": 243,
+      "biff2": 31,
+      "biff3": 194,
+      "biff8": 154
+    },
+    "unique_source_counts": {
+      "font_absent_layout": 3115,
+      "font_non_direct_color_word": 10,
+      "font_present_layout": 2675,
+      "native_physical_formulas": 6711,
+      "native_repetition_records": 283,
+      "native_table_column": 7,
+      "native_table_definition": 1,
+      "native_table_finalizer": 1,
+      "native_table_reference": 1,
+      "native_table_style": 1,
+      "records": 602774,
+      "substreams": 2560,
+      "vendor_font_records": 5790
+    },
+    "sample_truncations": 0,
+    "prior_and_new_results_unchanged": true,
+    "scope": "Bounded physical inventory; locked files are not semantic absence evidence."
+  },
+  "cumulative_named_link_evidence": {
+    "named_links_without_same_file_definitions": 293,
+    "explicitly_verified_companion_links": 123,
+    "unresolved_links": 170,
+    "single_file_extraction_behavior_changed": false
+  },
+  "independent_review": {
+    "status": "pass",
+    "frozen_author_files_preserved": 97,
+    "network_requests": 0,
+    "separate_bounded_ndif_adc_hfs_reconstruction": true,
+    "reconstructed_originals": 8,
+    "baseline_overlap": 0,
+    "catalog_files": 10088,
+    "exact_companion_matches": 8,
+    "whole_image_digest_verified": false,
+    "whole_volume_checksum_verified": false,
+    "scope": "Observed bounded image chunks and catalog; not a hardened arbitrary-image decoder certification."
+  },
+  "exclusions": [
+    "ReadMe, PICT examples, movie data, movie ReadMe and unrelated HyperCard match are excluded from the eight-spreadsheet manifest.",
+    "First-disc failed raw-HFS attempt and incomplete exploratory request log support no original-file conclusions; all eight originals come from the complete second-disc acquisition chain.",
+    "EXGRAPH.XLC remains a report-only lead without acquired original bytes and supplies no REFST absence evidence."
+  ],
+  "limitations": [
+    "No acquired REFST or multi-area DATALINK witness.",
+    "No full formula-expression correctness, chart rendering or complete-format semantics claim.",
+    "Saved formula caches were compared without evaluation and their freshness remains unknown.",
+    "Original corpora and generated reports remain ignored/private; public evidence is descriptive metadata and hashes only."
+  ],
+  "private_artifact_base": "data/issue-closure-20261027/older-refst-new-sources-followup",
+  "private_artifact_sha256": {
+    "manifest.json": "ab8b86eb68377c0b3a4b7fc51ede5cf991676b79f5feec55691ca9baedd793ae",
+    "inventory.jsonl": "5dedd3e96a76fb4a6af46ff3c90315a70e05112fbfb024925fac21c42d5bf7d2",
+    "range_catalog.py": "f648185509c5c85fce16442423f6b976a55442a0f3ac1d408126d07877270d6f",
+    "disk2-ranges.json": "ecb77dea7c96dc3fe54237ecafade97a3bc1755a26fbc823d87f702b6dd33a71",
+    "disk2-header.bin": "7fc22c2665932144e1cb17e77a26389c0f18513b2c5708c002c92b12789a7db0",
+    "disk2-resource.bin": "d03dc4115f8017c70391abc18a7e827eba0256362292b7e1bfc8f98d8433c933",
+    "disk2-bcem.bin": "8633f5223b6070bb40521fd3c816fc7db82041ce123486c56a691440c9d4acf9",
+    "disk2-catalog.json": "cbe132da05d3eb3e0cb315fa300aec543f91b468d64c08dd5408f1803a5eef22",
+    "disk2-selected.json": "a5f4e48d02430ec568f4dc511e9b9846472613a232ba47dc7dfc1c1a65d4aead",
+    "infomac5-disk2-metadata.response": "460d1648b326f5367fa6d071d9a9560e8aefb2011f1b4336988131c684391a9b",
+    "web-evidence.json": "ab28fdc6ec97f61d555a38fbaacac86ae4ae4b023f88331993f0596570ac1d51",
+    "source-checks.json": "e8e514d95f568e0593ce411c5d11dd1227040f1ea358713c3a498e19224439bd",
+    "check_sources.py": "0e71b227a4428e6a1ba54ba9d98d89736d5d0b191600d7bd4846d2a6dff29404",
+    "companion-checks.json": "65b02cd7f065cd95c9ac193bca53921d4f13b08a786b59bdd15d12216bf62229",
+    "check_companions.py": "eb2e597997af96108208a34e46e5fb142f59a70220ea86e168512de710ff439e",
+    "report-checks.json": "065023c676a765dc0b3a19d4b88cd8db77329781649aef3e65e05fcd2779c4f1",
+    "check_report.py": "7bbf01812dbaea3fafe65f2595e511746cd8f82600e3bf6b8878da593c3bfcd6",
+    "report-hashes.json": "df729389e0fc5d68bee7dfe272f0db8c1aa9b648faabc1032834bc15f8bb9f54",
+    "offline-reconstruction.txt": "7d62f1558185466e2417b82fe42ec7feb86ef91cc13640f8d5c20dc89518765e",
+    "independent-review/FINDINGS.md": "a3625ada19cd303341fb20edbee563cb0b4725935d52f7c801ffb95333c92c07",
+    "independent-review/checks.json": "520bf150c0d6b7841a913ec35346b58055e6348220c75e7276327db79241852d",
+    "independent-review/verify_acquisition.py": "7019068a85004f1a2931dfc8fccd277b87780addd09b26478aca36e19705bc09",
+    "check_models_independent.py": "9b99dfe6216d9ccd9ffa8300db4fadc302fa92e4bbdbca9b8b476743d652fe9c",
+    "check_models_final.py": "b9eccb0361d440e408cd765fcfd828baad7496164fecdcb4aec247ce725e95aa",
+    "model-limits.json": "dd854586716d1effede7fc0b280d790555dd5660a441fc6d714efd41a38eb76a",
+    "final-model-checks.json": "1ed7d2ea18fe7e9d77de048677260da6ec3ca613466354f2199c755873a31e39",
+    "check_worksheet_values.py": "2f5c04f434b5fca077be13e85a88903764eca590fbe5350d0203789457817d02",
+    "worksheet-value-checks.json": "4959c5838d448a82c8dbde3b9098ec2acf7130fb04fc983fef8873576fd894ed",
+    "check_combined.py": "da0c632f5b55138f946e4b89a1dc34f6b257bb2d42e327684ac8e6048323e992",
+    "combined-manifest.json": "5afb7e191d7a168e014638a902ef9ad90138cceec7e00f560984f845e03f2136",
+    "combined-inventory.jsonl": "8441b18ce14621d79765c818a91f4fd5102671e4ab24805ebfb8d0449350fc48",
+    "combined-checks.json": "b9bf2f712195837256b6464e443f38a25666014b7a2447e3303e3f9da327c894",
+    "disk2-spiro-337.data": "37b012ee2f4f0687b5ae5c67e276425bf0a4567b06b833dc8094e66ca3e66afb"
+  },
+  "baseline_manifest_sha256": "0593233f48ca55d257c288d714e1357ea4d479d582281d58989da04c7e0994c3",
+  "maintained_scanner_sha256": "cd8a76ce4e1cbec47173edb4717ec17617864e09f9084d050118066a303312af",
+  "current_production_comparison": {
+    "pr": 147,
+    "all_eight_complete_models_byte_identical": true,
+    "candidate_binary_sha256": "adcdc3fd9406a25226b7e2adf275fa9d45ea50f300f733c4c74b9ba43837b2c9",
+    "artifacts": [
+      {
+        "path": "data/issue-closure-20261027/native-dxf-properties-followup/validation/full-models/summary.json",
+        "sha256": "e0c9d8bc7903169c64212ec45bec8f2747dbb60045c8d0448117117de942f857"
+      },
+      {
+        "path": "data/issue-closure-20261027/native-dxf-properties-followup/validation/full-models/records.jsonl",
+        "sha256": "4266d7041dba30fbea8221147cf981e6be91668ffffb638fe5e2be45a610022d"
+      }
+    ]
+  },
+  "public_validation": {
+    "command": "python3 scripts/check_project.py",
+    "rust_passed": 929,
+    "rust_ignored": 17,
+    "python_passed": 47,
+    "log": "data/issue-closure-20261027/older-refst-new-sources-followup/public-checks.log",
+    "log_sha256": "579f3fe32db359c8b4470ef914179c5ec94c2f76f28176ee116f9832f2a6bf7c"
+  }
+}

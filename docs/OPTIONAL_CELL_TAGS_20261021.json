@@ -1,0 +1,191 @@
+{
+  "schema": "hancell.optional-html-cell-tags.v1",
+  "date": "2026-10-21",
+  "baseline_commit": "b6c0af9f62799bfeb85260f61d0a012d860b8375",
+  "issue": "Private issue #37",
+  "primary_sources": {
+    "checked": "2026-10-21",
+    "sources": [
+      {
+        "url": "https://html.spec.whatwg.org/multipage/syntax.html#optional-tags",
+        "displayed_last_updated": "2026-10-20",
+        "scope": "td end-tag omission before the next cell or at the end of a row; HTML syntax, not XML."
+      },
+      {
+        "url": "https://github.github.com/gfm/#html-blocks",
+        "scope": "HTML table blocks retained as raw HTML by Markdown rendering."
+      }
+    ]
+  },
+  "original_export_measurements": {
+    "method": "Compare optional td end tags using CommonMark/GFM plus strict HTML5 tree construction.",
+    "files": 576,
+    "changed_files": 177,
+    "removed_tags": 10576,
+    "bytes": {
+      "before": 9866566,
+      "after": 9813686
+    },
+    "tokens": {
+      "cl100k_base": {
+        "before": 4934726,
+        "after": 4908172
+      },
+      "o200k_base": {
+        "before": 4036314,
+        "after": 4009779
+      }
+    },
+    "all_changed_commonmark_and_gfm_html5_trees_identical": true,
+    "per_file_token_increases": 0,
+    "baseline_sha256": "59b01c47d4b57a3b2b8856d2535e8300a19064bb5a06a472890e05674540279f",
+    "harness_sha256": "9ba4ccc82cc640cabc9f735013786799995414fcd1ba036b0ef2a01084673ea2",
+    "results_sha256": "a637a3b1363c23231a79a1aab60dcb4eb4d37bce4c998e62b103250bdf51c2d5"
+  },
+  "actual_release_output": {
+    "method": "Compare the current executable's original exports with the tree-verified candidates.",
+    "files": 576,
+    "changed_files": 177,
+    "all_match_candidates": true,
+    "current_binary_sha256": "1b0764c55fb3120ab8c117a1b92a7e600ba29a5c8a8dc864e71a12b1674e9c44",
+    "baseline_binary_sha256": "59b01c47d4b57a3b2b8856d2535e8300a19064bb5a06a472890e05674540279f",
+    "candidate_results_sha256": "a637a3b1363c23231a79a1aab60dcb4eb4d37bce4c998e62b103250bdf51c2d5",
+    "release_results_sha256": "1bd8f2193358c82c45f637ca4fea0d43e4da964203112d92865319792188e104",
+    "script_sha256": "46a6f23adbebbdb7975a0cfb613e1734513c195b1abf18b9d8af8cb029dcd579"
+  },
+  "authored_layout_validation": {
+    "method": "Exercise real exports of authored sparse merges, empty cells and literal markup.",
+    "sheets": 180,
+    "merges": 621,
+    "source_nonblank_cells": 2697,
+    "both_parser_trees_identical": true,
+    "every_source_prefix_preserved_once": true,
+    "negative_controls_detected": 10,
+    "removed_tags": 2494,
+    "bytes": {
+      "before": 119003,
+      "after": 106533
+    },
+    "binary_sha256": {
+      "before": "59b01c47d4b57a3b2b8856d2535e8300a19064bb5a06a472890e05674540279f",
+      "after": "1b0764c55fb3120ab8c117a1b92a7e600ba29a5c8a8dc864e71a12b1674e9c44"
+    },
+    "source_sha256": "e875ac7fe5aca95b19815d4a4396bfb2951f876e9e7f4012b737ae7976eb0d5d",
+    "script_sha256": "6a24146bba2409dfee3b14817ca3e98d0ddec13fc0952d85a085de8c46b935db"
+  },
+  "corpus": {
+    "paths": 1429,
+    "unique_sha256": 1420
+  },
+  "full_models": {
+    "schema": "hancell.full-model-comparison.v1",
+    "binary_sha256": {
+      "baseline": "59b01c47d4b57a3b2b8856d2535e8300a19064bb5a06a472890e05674540279f",
+      "current": "1b0764c55fb3120ab8c117a1b92a7e600ba29a5c8a8dc864e71a12b1674e9c44"
+    },
+    "manifest_sha256": "eed0fb8d6db382a8bf9a8151ef13b0d2b4a91b2fa0e5b7cb351d7f6562dd34b2",
+    "harness_sha256": "70d27fbaf96307fcaa1519161eed8fe95b8081110f6995c3b811d3db3812f6e2",
+    "limits": {
+      "max_output_bytes": 8589934592
+    },
+    "counts": {
+      "equal": 1381,
+      "changed": 0,
+      "failure": 0,
+      "locked": 2,
+      "rejected": 46
+    },
+    "records_sha256": "a8a247d3d438b41fdce4824a66d5df84b8f5cda158a05d1ea8acc813b1fe0c40",
+    "scope": "Exact complete extract response bytes, exit status, and original source hash. Equal partial models do not establish complete format support."
+  },
+  "performance": {
+    "metric": "Wall time for complete export including process startup; output to /dev/null; GNU time peak RSS.",
+    "binary_sha256": {
+      "before": "59b01c47d4b57a3b2b8856d2535e8300a19064bb5a06a472890e05674540279f",
+      "after": "1b0764c55fb3120ab8c117a1b92a7e600ba29a5c8a8dc864e71a12b1674e9c44"
+    },
+    "workloads": {
+      "most_removed_tags": {
+        "source_sha256": "8a9ad97a04b90be75617670328c2a3843db79db3193f00c07a2173fce1f9a907",
+        "removed_tags": 1208,
+        "warmup_pairs": 4,
+        "alternating_pairs": 40,
+        "medians": {
+          "before": {
+            "milliseconds": 12.496738501795335,
+            "max_rss_kib": 9040.0
+          },
+          "after": {
+            "milliseconds": 12.979838000319432,
+            "max_rss_kib": 8786.0
+          }
+        }
+      },
+      "largest_export": {
+        "source_sha256": "15eeb07b93fb8d641284de91293957975e8623e1fcc5f70fa879cc11c42f1c48",
+        "removed_tags": 0,
+        "warmup_pairs": 3,
+        "alternating_pairs": 12,
+        "medians": {
+          "before": {
+            "milliseconds": 1257.3403629976383,
+            "max_rss_kib": 139140.0
+          },
+          "after": {
+            "milliseconds": 1239.5457714992517,
+            "max_rss_kib": 138778.0
+          }
+        }
+      }
+    },
+    "script_sha256": "e058ac08694966c9f1a54a3b2c103b7b65186506d524149cf5b74020bac3a23f"
+  },
+  "public_checks": {
+    "rust_passed": 746,
+    "rust_ignored": 17,
+    "python_passed": 24,
+    "formatting": true,
+    "fixtures": true,
+    "documentation_links": true
+  },
+  "research_dependencies": {
+    "python": "3.14.4",
+    "markdown-it-py": "4.0.0",
+    "cmarkgfm": "2025.10.22",
+    "html5lib": "1.1",
+    "tiktoken": "0.12.0"
+  },
+  "source_sha256": {
+    "crates/hancell-core/src/export.rs": "a026a3341ee0e25ac460afb863722d946f4dbcd5f2bd0494cb9fef90917ad836",
+    "crates/hancell-core/tests/content_export.rs": "18ea5a520715218c9fd2a6bc86658902434bf6083b32e067ad7fa86ca27ba9a7"
+  },
+  "retained_local_artifacts": {
+    "$HOME/hancell_parse/data/optional-cell-tags-20261021/candidate-summary.json": "1f01a08dbe69777dc219bbd16e7b74731e02c6d3ef3da8e587c418eca26e8d8e",
+    "$HOME/hancell_parse/data/optional-cell-tags-20261021/candidate-results.jsonl": "a637a3b1363c23231a79a1aab60dcb4eb4d37bce4c998e62b103250bdf51c2d5",
+    "$HOME/hancell_parse/data/optional-cell-tags-20261021/evaluate.py": "9ba4ccc82cc640cabc9f735013786799995414fcd1ba036b0ef2a01084673ea2",
+    "$HOME/hancell_parse/data/optional-cell-tags-20261021/release-results.jsonl": "1bd8f2193358c82c45f637ca4fea0d43e4da964203112d92865319792188e104",
+    "$HOME/hancell_parse/data/optional-cell-tags-20261021/release-verification.json": "21e0380c876643854c4abb8aef638e3861dc10d7c963ae558f04635d2f9c1bbc",
+    "$HOME/hancell_parse/data/optional-cell-tags-20261021/verify_exports.py": "46a6f23adbebbdb7975a0cfb613e1734513c195b1abf18b9d8af8cb029dcd579",
+    "$HOME/hancell_parse/data/optional-cell-tags-20261021/layout-verification.json": "c431cae997b47c2ea38e08739bf126a02a4a80aa09a5cf399862cdc897004c56",
+    "$HOME/hancell_parse/data/optional-cell-tags-20261021/check_layouts.py": "6a24146bba2409dfee3b14817ca3e98d0ddec13fc0952d85a085de8c46b935db",
+    "$HOME/hancell_parse/data/optional-cell-tags-20261021/layouts.xml": "e875ac7fe5aca95b19815d4a4396bfb2951f876e9e7f4012b737ae7976eb0d5d",
+    "$HOME/hancell_parse/data/optional-cell-tags-20261021/layouts-before.md": "cb126893cfd04923d77ace5569e38d5efcb5cd90485a8bd52f3936d547bbfe0d",
+    "$HOME/hancell_parse/data/optional-cell-tags-20261021/layouts-after.md": "20fd44d08fa224626cb1d92c1dc7de57d1c8a65cc51a543dcdffa7cb689173a1",
+    "$HOME/hancell_parse/data/optional-cell-tags-20261021/primary-sources.json": "5232c627a5b2ad5a9ca5dfbbec01f677b04b8a7ae7190db16cf6d9f260911788",
+    "$HOME/hancell_parse/data/optional-cell-tags-20261021/full-models/summary.json": "2f23d9d0568bb84c98c8796821f48d0a4d4577132d88b2dc7b9a931ca2650f8f",
+    "$HOME/hancell_parse/data/optional-cell-tags-20261021/full-models/records.jsonl": "a8a247d3d438b41fdce4824a66d5df84b8f5cda158a05d1ea8acc813b1fe0c40",
+    "$HOME/hancell_parse/data/optional-cell-tags-20261021/benchmark.py": "e058ac08694966c9f1a54a3b2c103b7b65186506d524149cf5b74020bac3a23f",
+    "$HOME/hancell_parse/data/optional-cell-tags-20261021/performance.json": "27b171e5995fb470f1423055b043f9c595d980628b561f9aba79bb636f0f6c65",
+    "$HOME/hancell_parse/data/optional-cell-tags-20261021/public-checks.log": "d74ba0c07a67f1404e1aecb5ac7114adfc8b910272d52cad698517646925c8f5",
+    "$HOME/hancell_parse/data/optional-cell-tags-20261021/affected-tests.log": "2eaf855e8f198b9830dfbd5fce0f802550a8c775deea9de539892d2e204916ae",
+    "$HOME/hancell_parse/data/optional-cell-tags-20261021/build.log": "ac10df93c5f875a48d2c0aca75515064bab08b88f4bd10b205700b036001637c"
+  },
+  "boundaries": [
+    "Markdown embedded tables use HTML syntax with optional td end tags; XML parsing is not supported.",
+    "Explicit tr/table boundaries preserve last-cell whitespace and block separation.",
+    "Standalone read-table HTML, canonical models and query cursor bindings are unchanged.",
+    "Two Markdown renderers feed the same strict HTML5 parser; tree equality is not native spreadsheet visual fidelity or an agent-task accuracy evaluation.",
+    "Runtime samples and two tokenizers do not establish universal performance gains.",
+    "Native formula/font/table semantics and older chart gaps remain unresolved."
+  ]
+}

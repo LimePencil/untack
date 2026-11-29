@@ -1,0 +1,756 @@
+{
+  "scope": "Publish calendar-conversion performance with exact evidence and output parity.",
+  "issue": 102,
+  "baseline_commit": "b749edc50f74cbde819e8783b239c801fb90d83a",
+  "implementation_commit": "267f51b97b46d1622ecb1af22f5f4f4b396a2c11",
+  "binary_sha256": {
+    "before": "584b1e5f49a848ca1c5e2fb3bdbddc9dfac1acd117156e762deb577357f78982",
+    "after": "5aef60baca5fb6abb61f8401695177455a0947bbc77ab34fa11be66866b411c2"
+  },
+  "exhaustive_calendar_oracle": {
+    "first": "0001-01-01",
+    "last": "9999-12-31",
+    "days": 3652059,
+    "method": "Sequential year/day enumeration using Gregorian leap-year lengths, independent of inverse cycle arithmetic."
+  },
+  "full_model_comparison": {
+    "schema": "hancell.full-model-comparison.v1",
+    "binary_sha256": {
+      "baseline": "584b1e5f49a848ca1c5e2fb3bdbddc9dfac1acd117156e762deb577357f78982",
+      "current": "5aef60baca5fb6abb61f8401695177455a0947bbc77ab34fa11be66866b411c2"
+    },
+    "manifest_sha256": "e078432c95c68a9fe5deb1163b943d689f8e476f3419b7d758cfe20e79b5a2be",
+    "harness_sha256": "70d27fbaf96307fcaa1519161eed8fe95b8081110f6995c3b811d3db3812f6e2",
+    "limits": {
+      "max_output_bytes": 8589934592
+    },
+    "counts": {
+      "equal": 1522,
+      "changed": 0,
+      "failure": 0,
+      "locked": 3,
+      "rejected": 47
+    },
+    "records_sha256": "6f5fb22f0c561718898fcaa68df1268f621d9753eebea958d18db407df84733e",
+    "scope": "Exact complete extract response bytes, exit status, and original source hash. Equal partial models do not establish complete format support."
+  },
+  "export_verification": {
+    "method": "Compare actual Markdown bytes against the last verified compact exports.",
+    "files": 717,
+    "byte_identical": 717,
+    "bytes": 9581071,
+    "markdown_token_delta": 0,
+    "current_binary_sha256": "5aef60baca5fb6abb61f8401695177455a0947bbc77ab34fa11be66866b411c2",
+    "baseline_binary_sha256": "584b1e5f49a848ca1c5e2fb3bdbddc9dfac1acd117156e762deb577357f78982",
+    "results_sha256": "3bac7e90de561c23760ee9d1e53977bde92371437f89427832d4ca4727f984e6",
+    "script_sha256": "e8c698b424f6e0177ca9e99692bb6804bafb7564aca1e9ed10f0da94f0c27be7"
+  },
+  "authored_verification": {
+    "method": "Check both spreadsheet epochs against Python datetime, exact budgets and evidence views.",
+    "binary_sha256": {
+      "before": "584b1e5f49a848ca1c5e2fb3bdbddc9dfac1acd117156e762deb577357f78982",
+      "after": "5aef60baca5fb6abb61f8401695177455a0947bbc77ab34fa11be66866b411c2"
+    },
+    "samples": [
+      {
+        "source_sha256": "8135e7ba717fa9d1530cdfe719b517fbb207e0622ac2dade47db86d04cf92297",
+        "epoch": 1900,
+        "rows": 2016,
+        "numeric_cells": 6048,
+        "bytes": 90977,
+        "output_sha256": "1534980d8a7ea0de35f67d3e90771386805fd2edb8c6bfcc811159d60f0235c6",
+        "canonical_model_sha256": "32995f911b6f342ca8b089e27c1951d8b7cd5759b0b305cd43769ed89403a27b"
+      },
+      {
+        "source_sha256": "3730866e7786b482b6805f7521b1299e142ad37974be3d34ce066743170598d4",
+        "epoch": 1904,
+        "rows": 2016,
+        "numeric_cells": 6048,
+        "bytes": 90978,
+        "output_sha256": "447eb9e146b220a274719264337023e10184af7fe3e9bc432459e1b6ed7df19f",
+        "canonical_model_sha256": "421a94387c52239e36124c20fd5fcf8cbd5ed73758666919f78407a0c71113dc"
+      }
+    ],
+    "independent_expected_rows": 4032,
+    "numeric_cells": 12096,
+    "negative_controls_detected": 8,
+    "exact_budget_checks": 8,
+    "identical_evidence_view_pairs": 8,
+    "script_sha256": "72ae101bc0dd1a267603c673b68b933197a8cfbfe0641a317697339e5056b50a",
+    "source_generator_sha256": "9a18c33f1dd069dafc8ea14c6411c57d9f4f879aadb85ed84da7352a5c979d18"
+  },
+  "authored_workloads": {
+    "method": "Check both benchmark workloads against their original numeric XML and Python datetime.",
+    "binary_sha256": {
+      "before": "584b1e5f49a848ca1c5e2fb3bdbddc9dfac1acd117156e762deb577357f78982",
+      "after": "5aef60baca5fb6abb61f8401695177455a0947bbc77ab34fa11be66866b411c2"
+    },
+    "workloads": [
+      {
+        "source_sha256": "a89443a20b6c4e0d1ad027d4d0966151e7ddbb417c7336cb3b4550b838c1697c",
+        "date_cells": 100000,
+        "bytes": 1200010,
+        "markdown_sha256": "eb979cbc31640f9dd38ad739680f245f4ac1cdf356fecc6d53a8fefeed82d703"
+      },
+      {
+        "source_sha256": "50ff6d3c789c27282ae8b4adcbd74edefb81e8028b742fcfa9d5799453a9d7a1",
+        "date_cells": 100000,
+        "bytes": 1200010,
+        "markdown_sha256": "65c01026b801a67784b16456cf8aa8ded86096b46c0aeb34df905e4482794690"
+      }
+    ],
+    "source_checked_date_cells": 200000,
+    "script_sha256": "b619a0dee7ed98a9a65f3ade13e03d488e7e0284876334b95ab7f4ae99293d73"
+  },
+  "encrypted_exports": {
+    "method": "Verify byte-identical Markdown and receipt accounting for seven encrypted originals.",
+    "binary_sha256": {
+      "before": "584b1e5f49a848ca1c5e2fb3bdbddc9dfac1acd117156e762deb577357f78982",
+      "after": "5aef60baca5fb6abb61f8401695177455a0947bbc77ab34fa11be66866b411c2"
+    },
+    "files": 7,
+    "byte_identical": 7,
+    "changed": 0,
+    "results": [
+      {
+        "source_sha256": "ec9a7eaf4969933fc8d71308e114e6504e40dcce4706fba1ea1a7be3131f325b",
+        "exit_code": 2,
+        "bytes_before": 25,
+        "bytes": 25,
+        "output_sha256": "e9060b0f1950d9a0d5366a5f32d25d1bd6c5d07e76f89d74e6fe78bf7b2c7f7b",
+        "changed": false
+      },
+      {
+        "source_sha256": "20bedf59942b86ead6f6fdf1dc4db5b474d8be9c09ee837f445a3131966ad90f",
+        "exit_code": 2,
+        "bytes_before": 113,
+        "bytes": 113,
+        "output_sha256": "6acfb808aa2bca233944d565e93ec9dc1dbba9c271710224b4546f23fd41ba83",
+        "changed": false
+      },
+      {
+        "source_sha256": "2f96ebb78c473cff7db826f4a3659368d3f874bf446af468b846f3f715360573",
+        "exit_code": 2,
+        "bytes_before": 3742,
+        "bytes": 3742,
+        "output_sha256": "8026af7a7b152fc2737ddbf449aaf9d07ee10ab8eb2222c3c7a19514676249e9",
+        "changed": false
+      },
+      {
+        "source_sha256": "3ad12a829132d9c157d213c623af9c534b1449c42e93ab39b17ca53c909ac412",
+        "exit_code": 2,
+        "bytes_before": 1084,
+        "bytes": 1084,
+        "output_sha256": "63ca90813a3ab3e5d2f9612ce003cfdcf22b9a3e03d9679c883686c2b99b21e8",
+        "changed": false
+      },
+      {
+        "source_sha256": "c61c8714ae9cb77251235606cbfc84e5d289c7ce6bef940da57dd2518f3c90fa",
+        "exit_code": 2,
+        "bytes_before": 20,
+        "bytes": 20,
+        "output_sha256": "83a663394e4cbe954ca7707fcc309a356b03fb0c90e572c36c4c93052e03eea3",
+        "changed": false
+      },
+      {
+        "source_sha256": "32613e96db73590cb63c9194e5b1190ba7eb4552f4638afecd584dfd5931988f",
+        "exit_code": 2,
+        "bytes_before": 43181,
+        "bytes": 43181,
+        "output_sha256": "5fa8517a58f9f3c790d6d2652dbd5b0730ed86ef1ff789d725b0e3c41cf0e5b4",
+        "changed": false
+      },
+      {
+        "source_sha256": "e58713895915de62efead6d99018245cc5490cddd2493c84508b4a67fb001581",
+        "exit_code": 0,
+        "bytes_before": 74,
+        "bytes": 74,
+        "output_sha256": "0acc7b09f1bc44c908aeffb3c6e83ed64410690955191214ad05f53c68cf0dd7",
+        "changed": false
+      }
+    ],
+    "script_sha256": "cbe5a42f07d46fafcb88862999a87bc349c5c1fea0257ede4c4b9591c068710e"
+  },
+  "performance": {
+    "method": "Alternating complete extraction/export timings, including process startup and output serialization.",
+    "binary_sha256": {
+      "before": "584b1e5f49a848ca1c5e2fb3bdbddc9dfac1acd117156e762deb577357f78982",
+      "after": "5aef60baca5fb6abb61f8401695177455a0947bbc77ab34fa11be66866b411c2"
+    },
+    "workloads": {
+      "authored_modern_dates": {
+        "source_sha256": "a89443a20b6c4e0d1ad027d4d0966151e7ddbb417c7336cb3b4550b838c1697c",
+        "command": "export",
+        "warmup_pairs": 3,
+        "alternating_pairs": 12,
+        "measurements": {
+          "before": [
+            {
+              "milliseconds": 964.928155997768,
+              "max_rss_kib": 117988
+            },
+            {
+              "milliseconds": 989.2054950032616,
+              "max_rss_kib": 117988
+            },
+            {
+              "milliseconds": 961.6220040043117,
+              "max_rss_kib": 118108
+            },
+            {
+              "milliseconds": 962.8646040073363,
+              "max_rss_kib": 117960
+            },
+            {
+              "milliseconds": 951.4971030002926,
+              "max_rss_kib": 118008
+            },
+            {
+              "milliseconds": 965.4708390007727,
+              "max_rss_kib": 118072
+            },
+            {
+              "milliseconds": 951.4825170044787,
+              "max_rss_kib": 118020
+            },
+            {
+              "milliseconds": 890.3413299995009,
+              "max_rss_kib": 118028
+            },
+            {
+              "milliseconds": 948.1731179985218,
+              "max_rss_kib": 117980
+            },
+            {
+              "milliseconds": 972.282967006322,
+              "max_rss_kib": 118048
+            },
+            {
+              "milliseconds": 973.1582569947932,
+              "max_rss_kib": 117964
+            },
+            {
+              "milliseconds": 968.8986580003984,
+              "max_rss_kib": 117664
+            }
+          ],
+          "after": [
+            {
+              "milliseconds": 680.7942659943365,
+              "max_rss_kib": 117528
+            },
+            {
+              "milliseconds": 652.6746659947094,
+              "max_rss_kib": 117096
+            },
+            {
+              "milliseconds": 682.9638749914011,
+              "max_rss_kib": 117564
+            },
+            {
+              "milliseconds": 729.208878998179,
+              "max_rss_kib": 117184
+            },
+            {
+              "milliseconds": 716.8567780026933,
+              "max_rss_kib": 117180
+            },
+            {
+              "milliseconds": 691.0627669858513,
+              "max_rss_kib": 117312
+            },
+            {
+              "milliseconds": 798.1182469957275,
+              "max_rss_kib": 117368
+            },
+            {
+              "milliseconds": 686.4981679973425,
+              "max_rss_kib": 117308
+            },
+            {
+              "milliseconds": 676.9931700109737,
+              "max_rss_kib": 117504
+            },
+            {
+              "milliseconds": 657.7362109965179,
+              "max_rss_kib": 117564
+            },
+            {
+              "milliseconds": 687.0538280054461,
+              "max_rss_kib": 117324
+            },
+            {
+              "milliseconds": 689.7550270077772,
+              "max_rss_kib": 117360
+            }
+          ]
+        },
+        "medians": {
+          "before": {
+            "milliseconds": 963.8963800025522,
+            "max_rss_kib": 117998.0
+          },
+          "after": {
+            "milliseconds": 686.7759980013943,
+            "max_rss_kib": 117342.0
+          }
+        }
+      },
+      "authored_late_dates": {
+        "source_sha256": "50ff6d3c789c27282ae8b4adcbd74edefb81e8028b742fcfa9d5799453a9d7a1",
+        "command": "export",
+        "warmup_pairs": 3,
+        "alternating_pairs": 12,
+        "measurements": {
+          "before": [
+            {
+              "milliseconds": 2051.7782070091926,
+              "max_rss_kib": 118020
+            },
+            {
+              "milliseconds": 1996.039527002722,
+              "max_rss_kib": 117948
+            },
+            {
+              "milliseconds": 2059.843095994438,
+              "max_rss_kib": 118116
+            },
+            {
+              "milliseconds": 2006.4307779975934,
+              "max_rss_kib": 117852
+            },
+            {
+              "milliseconds": 2060.181370994542,
+              "max_rss_kib": 117988
+            },
+            {
+              "milliseconds": 2022.5062910030829,
+              "max_rss_kib": 117992
+            },
+            {
+              "milliseconds": 2075.002699988545,
+              "max_rss_kib": 118000
+            },
+            {
+              "milliseconds": 2225.8345979935257,
+              "max_rss_kib": 117940
+            },
+            {
+              "milliseconds": 2001.259091994143,
+              "max_rss_kib": 117956
+            },
+            {
+              "milliseconds": 2000.0725930003682,
+              "max_rss_kib": 117932
+            },
+            {
+              "milliseconds": 2155.14845099824,
+              "max_rss_kib": 117888
+            },
+            {
+              "milliseconds": 2058.9661519916262,
+              "max_rss_kib": 117912
+            }
+          ],
+          "after": [
+            {
+              "milliseconds": 748.90776599932,
+              "max_rss_kib": 117344
+            },
+            {
+              "milliseconds": 703.9131369965617,
+              "max_rss_kib": 117300
+            },
+            {
+              "milliseconds": 670.8450259902747,
+              "max_rss_kib": 117504
+            },
+            {
+              "milliseconds": 684.9643539899262,
+              "max_rss_kib": 117312
+            },
+            {
+              "milliseconds": 723.8434850005433,
+              "max_rss_kib": 117492
+            },
+            {
+              "milliseconds": 699.8221349931555,
+              "max_rss_kib": 117152
+            },
+            {
+              "milliseconds": 696.9375350017799,
+              "max_rss_kib": 117504
+            },
+            {
+              "milliseconds": 713.7211969966302,
+              "max_rss_kib": 117492
+            },
+            {
+              "milliseconds": 686.3693969935412,
+              "max_rss_kib": 117440
+            },
+            {
+              "milliseconds": 692.8476969915209,
+              "max_rss_kib": 117248
+            },
+            {
+              "milliseconds": 676.9768969970755,
+              "max_rss_kib": 117380
+            },
+            {
+              "milliseconds": 704.3204830115428,
+              "max_rss_kib": 117376
+            }
+          ]
+        },
+        "medians": {
+          "before": {
+            "milliseconds": 2055.3721795004094,
+            "max_rss_kib": 117952.0
+          },
+          "after": {
+            "milliseconds": 698.3798349974677,
+            "max_rss_kib": 117378.0
+          }
+        }
+      },
+      "original_numeric_dates": {
+        "source_sha256": "ea7b35968d25e0dceaebe4de43960e0466084a3f934581d2996e1ad102fc1b91",
+        "command": "export",
+        "warmup_pairs": 4,
+        "alternating_pairs": 20,
+        "measurements": {
+          "before": [
+            {
+              "milliseconds": 415.19500700815115,
+              "max_rss_kib": 61740
+            },
+            {
+              "milliseconds": 391.8627070088405,
+              "max_rss_kib": 61316
+            },
+            {
+              "milliseconds": 410.55730600783136,
+              "max_rss_kib": 61316
+            },
+            {
+              "milliseconds": 400.136106996797,
+              "max_rss_kib": 61700
+            },
+            {
+              "milliseconds": 394.2385060072411,
+              "max_rss_kib": 61620
+            },
+            {
+              "milliseconds": 371.9074050022755,
+              "max_rss_kib": 61756
+            },
+            {
+              "milliseconds": 401.2539069954073,
+              "max_rss_kib": 61696
+            },
+            {
+              "milliseconds": 401.1024060018826,
+              "max_rss_kib": 61620
+            },
+            {
+              "milliseconds": 386.3627069949871,
+              "max_rss_kib": 61668
+            },
+            {
+              "milliseconds": 393.986106995726,
+              "max_rss_kib": 61668
+            },
+            {
+              "milliseconds": 381.5733109950088,
+              "max_rss_kib": 61740
+            },
+            {
+              "milliseconds": 384.19891099329107,
+              "max_rss_kib": 61728
+            },
+            {
+              "milliseconds": 376.56291101302486,
+              "max_rss_kib": 61564
+            },
+            {
+              "milliseconds": 400.34501200716477,
+              "max_rss_kib": 61692
+            },
+            {
+              "milliseconds": 405.6829119945178,
+              "max_rss_kib": 61824
+            },
+            {
+              "milliseconds": 386.664411998936,
+              "max_rss_kib": 61740
+            },
+            {
+              "milliseconds": 410.4005120025249,
+              "max_rss_kib": 61696
+            },
+            {
+              "milliseconds": 401.3978119910462,
+              "max_rss_kib": 61756
+            },
+            {
+              "milliseconds": 407.0782120106742,
+              "max_rss_kib": 61628
+            },
+            {
+              "milliseconds": 396.2654119968647,
+              "max_rss_kib": 61716
+            }
+          ],
+          "after": [
+            {
+              "milliseconds": 386.4326059992891,
+              "max_rss_kib": 61316
+            },
+            {
+              "milliseconds": 406.6825059999246,
+              "max_rss_kib": 61200
+            },
+            {
+              "milliseconds": 387.02550598827656,
+              "max_rss_kib": 60952
+            },
+            {
+              "milliseconds": 382.2693060064921,
+              "max_rss_kib": 61140
+            },
+            {
+              "milliseconds": 393.22920600534417,
+              "max_rss_kib": 61208
+            },
+            {
+              "milliseconds": 393.26660700317007,
+              "max_rss_kib": 61208
+            },
+            {
+              "milliseconds": 383.07390599220525,
+              "max_rss_kib": 61084
+            },
+            {
+              "milliseconds": 386.9201060006162,
+              "max_rss_kib": 61272
+            },
+            {
+              "milliseconds": 401.56110598763917,
+              "max_rss_kib": 61208
+            },
+            {
+              "milliseconds": 396.64410600380506,
+              "max_rss_kib": 61084
+            },
+            {
+              "milliseconds": 412.7097120071994,
+              "max_rss_kib": 61272
+            },
+            {
+              "milliseconds": 408.5846119996859,
+              "max_rss_kib": 61256
+            },
+            {
+              "milliseconds": 387.49031200131867,
+              "max_rss_kib": 61080
+            },
+            {
+              "milliseconds": 386.1940110073192,
+              "max_rss_kib": 61400
+            },
+            {
+              "milliseconds": 374.47971099754795,
+              "max_rss_kib": 61200
+            },
+            {
+              "milliseconds": 378.26751099782996,
+              "max_rss_kib": 61208
+            },
+            {
+              "milliseconds": 374.64781099697575,
+              "max_rss_kib": 61320
+            },
+            {
+              "milliseconds": 396.2623120023636,
+              "max_rss_kib": 61212
+            },
+            {
+              "milliseconds": 378.7711110053351,
+              "max_rss_kib": 61320
+            },
+            {
+              "milliseconds": 389.0689109975938,
+              "max_rss_kib": 61204
+            }
+          ]
+        },
+        "medians": {
+          "before": {
+            "milliseconds": 398.20075949683087,
+            "max_rss_kib": 61696.0
+          },
+          "after": {
+            "milliseconds": 387.2579089947976,
+            "max_rss_kib": 61208.0
+          }
+        }
+      },
+      "largest_markdown": {
+        "source_sha256": "15eeb07b93fb8d641284de91293957975e8623e1fcc5f70fa879cc11c42f1c48",
+        "command": "export",
+        "warmup_pairs": 3,
+        "alternating_pairs": 12,
+        "measurements": {
+          "before": [
+            {
+              "milliseconds": 1534.607658002642,
+              "max_rss_kib": 138892
+            },
+            {
+              "milliseconds": 1572.9730559978634,
+              "max_rss_kib": 139040
+            },
+            {
+              "milliseconds": 1501.4561139978468,
+              "max_rss_kib": 138552
+            },
+            {
+              "milliseconds": 1526.0875149979256,
+              "max_rss_kib": 139056
+            },
+            {
+              "milliseconds": 1479.5427599892719,
+              "max_rss_kib": 138716
+            },
+            {
+              "milliseconds": 1560.9829599998193,
+              "max_rss_kib": 139020
+            },
+            {
+              "milliseconds": 1544.9744619982084,
+              "max_rss_kib": 139040
+            },
+            {
+              "milliseconds": 1521.9146820018068,
+              "max_rss_kib": 139088
+            },
+            {
+              "milliseconds": 1643.4300700057065,
+              "max_rss_kib": 138852
+            },
+            {
+              "milliseconds": 1713.6856690049171,
+              "max_rss_kib": 139088
+            },
+            {
+              "milliseconds": 1446.1552850116277,
+              "max_rss_kib": 139032
+            },
+            {
+              "milliseconds": 1413.1353849952575,
+              "max_rss_kib": 139112
+            }
+          ],
+          "after": [
+            {
+              "milliseconds": 1619.6263509918936,
+              "max_rss_kib": 138436
+            },
+            {
+              "milliseconds": 1544.7200570051791,
+              "max_rss_kib": 138404
+            },
+            {
+              "milliseconds": 1574.5881570037454,
+              "max_rss_kib": 138548
+            },
+            {
+              "milliseconds": 1530.7722150027985,
+              "max_rss_kib": 138524
+            },
+            {
+              "milliseconds": 1525.7854149967898,
+              "max_rss_kib": 138468
+            },
+            {
+              "milliseconds": 1515.195065003354,
+              "max_rss_kib": 138468
+            },
+            {
+              "milliseconds": 1573.735558995395,
+              "max_rss_kib": 138536
+            },
+            {
+              "milliseconds": 1559.1054719989188,
+              "max_rss_kib": 138468
+            },
+            {
+              "milliseconds": 1516.1192730010953,
+              "max_rss_kib": 138468
+            },
+            {
+              "milliseconds": 1608.8416729908204,
+              "max_rss_kib": 138408
+            },
+            {
+              "milliseconds": 1618.5533829993801,
+              "max_rss_kib": 138444
+            },
+            {
+              "milliseconds": 1518.777183999191,
+              "max_rss_kib": 138468
+            }
+          ]
+        },
+        "medians": {
+          "before": {
+            "milliseconds": 1530.3475865002838,
+            "max_rss_kib": 139036.0
+          },
+          "after": {
+            "milliseconds": 1551.912764502049,
+            "max_rss_kib": 138468.0
+          }
+        }
+      }
+    },
+    "script_sha256": "a6e29dc4a536f87dfea4779a01bbff3917f243132a286f4f9d107a581ea32270"
+  },
+  "public_checks": {
+    "rust_passed": 828,
+    "rust_ignored": 17,
+    "python_passed": 26,
+    "result": "passed",
+    "command": "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=$HOME/.local/bin/hancell-zig-cc python3 scripts/check_project.py"
+  },
+  "cleanup": "Removed 1186 files, 843.0MiB total",
+  "artifact_sha256": {
+    "$HOME/hancell_parse/data/calendar-cycles-20261021/affected-tests.log": "0b24a6def75e1fabb5b441cdd967acfba56fe78ba10a23f721feed763e7b9f6e",
+    "$HOME/hancell_parse/data/calendar-cycles-20261021/public-checks.log": "ac36e5bc5a2324cadd18b47543d78199ec0c8595044e7e297d456209268e1466",
+    "$HOME/hancell_parse/data/calendar-cycles-20261021/make_sources.py": "9a18c33f1dd069dafc8ea14c6411c57d9f4f879aadb85ed84da7352a5c979d18",
+    "$HOME/hancell_parse/data/calendar-cycles-20261021/authored-sources.json": "9b86712303fde14034bd15b7973e1630eb755d642de62927de1ea5e796553468",
+    "$HOME/hancell_parse/data/calendar-cycles-20261021/verify_authored.py": "72ae101bc0dd1a267603c673b68b933197a8cfbfe0641a317697339e5056b50a",
+    "$HOME/hancell_parse/data/calendar-cycles-20261021/authored-verification.json": "1d884624a0043540053b1546921a9d00d79cb1c4ff9c577ea8a9985bc6c390f9",
+    "$HOME/hancell_parse/data/calendar-cycles-20261021/verify_exports.py": "e8c698b424f6e0177ca9e99692bb6804bafb7564aca1e9ed10f0da94f0c27be7",
+    "$HOME/hancell_parse/data/calendar-cycles-20261021/export-results.jsonl": "3bac7e90de561c23760ee9d1e53977bde92371437f89427832d4ca4727f984e6",
+    "$HOME/hancell_parse/data/calendar-cycles-20261021/export-verification.json": "afd642e65ec21e31c738f7b364602bc668bd461f1f48ae548f9a7cfb97cd1f62",
+    "$HOME/hancell_parse/data/calendar-cycles-20261021/verify_encrypted_exports.py": "cbe5a42f07d46fafcb88862999a87bc349c5c1fea0257ede4c4b9591c068710e",
+    "$HOME/hancell_parse/data/calendar-cycles-20261021/encrypted-export-verification.json": "c17b33c39b8f6763b36eb0bfcbaf142ee5b4a1882d9c180d315dd1e1917a8273",
+    "$HOME/hancell_parse/data/calendar-cycles-20261021/benchmark.py": "a6e29dc4a536f87dfea4779a01bbff3917f243132a286f4f9d107a581ea32270",
+    "$HOME/hancell_parse/data/calendar-cycles-20261021/performance.json": "9510343fddb0816c1d89c20371bfe7829a60ee6f94fb79c77ce883f5ccb2a8ae",
+    "$HOME/hancell_parse/data/calendar-cycles-20261021/verify_workloads.py": "b619a0dee7ed98a9a65f3ade13e03d488e7e0284876334b95ab7f4ae99293d73",
+    "$HOME/hancell_parse/data/calendar-cycles-20261021/workload-verification.json": "fd56678e6e6b8085ac3f2628e9ee579d2c95fdf07a295bfe38a3bb0959bb83ae",
+    "$HOME/hancell_parse/data/calendar-cycles-20261021/census_dates.py": "c5ba9b3538a0c56efa7beab471e4855cee897c290585b8d418fafa7d40c001ff",
+    "$HOME/hancell_parse/data/calendar-cycles-20261021/date-candidates.json": "90f365ce0b73cb3c0321aaeaf7cb39b83c8b3ae43c1ec60257661446c24bd3f6",
+    "$HOME/hancell_parse/data/calendar-cycles-20261021/date-census.json": "15270d955172ab96060b1255f8ef06a19ebba31d04e4def2220b592e2c96b215",
+    "$HOME/hancell_parse/data/calendar-cycles-20261021/cleanup.log": "65f9db4a8e3fb12a002d10b6df366f6cf365295a657d117470e319407e83b914"
+  },
+  "limitations": [
+    "Calendar rendering only: no new date-format recognition, recalculation, parser coverage, schema or cursor change.",
+    "Authored large-date timings are separate from original-file performance.",
+    "The largest export stores its date-looking labels as strings and is a control, not a date-heavy numeric workload.",
+    "All checked Markdown bytes are identical, so this change saves processing time rather than context tokens.",
+    "Original format coverage remains partial where reported; identical models do not establish universal support."
+  ]
+}

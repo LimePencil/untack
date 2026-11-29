@@ -1,0 +1,22 @@
+{
+  "fixture": "agent-tables", "oracle": "author_known_inputs_and_package_xml", "kind": "synthetic_ooxml",
+  "sheets": [{"name": "표문맥", "sheet_id": "1", "visibility": "visible", "part": "xl/worksheets/sheet1.xml", "declared_dimension": "A1:G11", "observed_dimension": "A1:G11",
+    "merged_ranges": ["A1:C1", "E1:G1"], "hidden_rows": [8], "absent_cells": ["A6", "B6", "C6", "D3", "D4", "D5", "D7", "D8", "D9"],
+    "cells": {
+      "A1": {"text": "개발 사업비"}, "E1": {"text": "운영 사업비"}, "A2": {"text": "금액 단위: 원"}, "E2": {"text": "금액 단위: 천원"},
+      "A3": {"text": "항목"}, "B3": {"text": "금액"}, "C3": {"text": "구분"}, "E3": {"text": "항목"}, "F3": {"text": "금액"}, "G3": {"text": "구분"},
+      "A4": {"text": "연구"}, "B4": {"v": {"state": "present", "text": "1000"}}, "E4": {"text": "대행"}, "F4": {"v": {"state": "present", "text": "2"}},
+      "A5": {"text": "소계"}, "B5": {"v": {"state": "present", "text": "1000"}}, "E5": {"text": "소계"}, "F5": {"v": {"state": "present", "text": "2"}},
+      "A7": {"text": "항목"}, "B7": {"text": "금액"}, "C7": {"text": "구분"}, "E7": {"text": "항목"}, "F7": {"text": "금액"}, "G7": {"text": "구분"},
+      "A8": {"text": "개발"}, "B8": {"v": {"state": "present", "text": "2000"}}, "E8": {"text": "유지"}, "F8": {"v": {"state": "present", "text": "3"}},
+      "A9": {"text": "총계"}, "B9": {"v": {"state": "present", "text": "3000"}}, "E9": {"text": "총계"}, "F9": {"v": {"state": "present", "text": "5"}},
+      "A10": {"text": "주: 소계와 총계는 내역에 중복 합산하지 않음"}, "B11": {"text": "금액(천원)"}
+    }
+  }],
+  "interpretation_reference": {
+    "adjacent_block_column_ranges": ["A:C", "E:G"], "blank_separator_row": 6, "repeated_header_rows": [3, 7],
+    "subtotal_rows": [5], "grand_total_rows": [9], "hidden_detail_rows": [8],
+    "conflicting_unit_evidence": ["A2", "B11"], "ambiguous_combined_table_extent": true,
+    "must_preserve_hidden_rows_totals_notes": true, "must_not_propagate_merged_title_as_stored_cells": true
+  }
+}

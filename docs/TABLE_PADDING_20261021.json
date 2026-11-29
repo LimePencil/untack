@@ -1,0 +1,221 @@
+{
+  "schema": "hancell.compact-table-padding.v1",
+  "date": "2026-10-21",
+  "baseline_commit": "228fd9d4c84e39ab191b8ae6e8e39acbea30dcfb",
+  "issue": "Private issue #42",
+  "primary_source": {
+    "url": "https://github.github.com/gfm/#tables-extension-",
+    "retrieved": "2026-10-21",
+    "supports": "GFM trims padding between cell contents and pipe delimiters; literal pipes are escaped."
+  },
+  "original_exports": {
+    "method": "Verify actual compact exports, identical HTML in two Markdown engines, and tokenizer deltas.",
+    "files": 576,
+    "changed_files": 528,
+    "byte_identical": 48,
+    "bytes": {
+      "before": 9813686,
+      "after": 8576168
+    },
+    "tokens": {
+      "cl100k_base": {
+        "before": 4908172,
+        "after": 4396261
+      },
+      "o200k_base": {
+        "before": 4009779,
+        "after": 3515298
+      }
+    },
+    "token_increases": {
+      "cl100k_base": {
+        "files": 0,
+        "total_added": 0,
+        "maximum": 0
+      },
+      "o200k_base": {
+        "files": 8,
+        "total_added": 48,
+        "maximum": 21
+      }
+    },
+    "both_markdown_engines_html_byte_identical": true,
+    "baseline_binary_sha256": "2dd12acf9a9cbcad5d35cd98416314d022bff61c884a4d26e76fc8cf47f01ad3",
+    "current_binary_sha256": "c683e1d9b311118882fd5380dd65e42d0d778e304469910f4d7a430c59b69762",
+    "results_sha256": "40beca6d310a43541121b00c4dbed96d4fefcd43a85880b434a3131afd9efc1a",
+    "script_sha256": "d4d66c3d85bf3e090b090dddeebd75970d9929f04cfb53c2381fae9602370f9b",
+    "padding_transform_sha256": "e3cd2945cee6cafef55d43382de58855de4d782774321ad2d569c4822cd82d90"
+  },
+  "authored_sparse_grid": {
+    "method": "Recover authored sparse and headerless table cells with independent Markdown renderers.",
+    "sheets": 2,
+    "source_rows": 402,
+    "rendered_rows": 403,
+    "columns": 40,
+    "empty_cells": 13847,
+    "both_renderers_recover_all_source_positions": true,
+    "both_rendered_html_byte_identical": true,
+    "negative_controls_per_renderer": 5,
+    "binary_sha256": {
+      "before": "2dd12acf9a9cbcad5d35cd98416314d022bff61c884a4d26e76fc8cf47f01ad3",
+      "after": "c683e1d9b311118882fd5380dd65e42d0d778e304469910f4d7a430c59b69762"
+    },
+    "markdown_bytes": {
+      "before": 51547,
+      "after": 33157
+    },
+    "fixture_sha256": "cb56e6af469896aac7572cb9cf93f9779e5767ca5d4b4cbe5091b89923e0f308",
+    "script_sha256": "18e186461d5f5f4ba8927299b23132cb26c6561e857eb994f31d40b9a5bdaaa5"
+  },
+  "authored_punctuation": {
+    "method": "Exhaustive printable-ASCII pairs and boundary-focused strings retain sourced table values.",
+    "source_values": 9288,
+    "printable_ascii_singles": 95,
+    "printable_ascii_pairs": 9025,
+    "boundary_strings": 168,
+    "both_renderers_recover_all_values": true,
+    "both_rendered_html_byte_identical": true,
+    "binary_sha256": {
+      "before": "2dd12acf9a9cbcad5d35cd98416314d022bff61c884a4d26e76fc8cf47f01ad3",
+      "after": "c683e1d9b311118882fd5380dd65e42d0d778e304469910f4d7a430c59b69762"
+    },
+    "fixture_sha256": "1638a6c2bf2bdfc45c86049538c42afcd50bdf766356c2ca2ed0047740fa641d",
+    "script_sha256": "1ee52fa78256aec859ad084fc0fb9d99b021af2fce349a93c4fd579826121a64"
+  },
+  "corpus": {
+    "paths": 1429,
+    "unique_sha256": 1420
+  },
+  "full_models": {
+    "schema": "hancell.full-model-comparison.v1",
+    "binary_sha256": {
+      "baseline": "2dd12acf9a9cbcad5d35cd98416314d022bff61c884a4d26e76fc8cf47f01ad3",
+      "current": "c683e1d9b311118882fd5380dd65e42d0d778e304469910f4d7a430c59b69762"
+    },
+    "manifest_sha256": "eed0fb8d6db382a8bf9a8151ef13b0d2b4a91b2fa0e5b7cb351d7f6562dd34b2",
+    "harness_sha256": "70d27fbaf96307fcaa1519161eed8fe95b8081110f6995c3b811d3db3812f6e2",
+    "limits": {
+      "max_output_bytes": 8589934592
+    },
+    "counts": {
+      "equal": 1381,
+      "changed": 0,
+      "failure": 0,
+      "locked": 2,
+      "rejected": 46
+    },
+    "records_sha256": "5e10368571fd5287f8212e4bae0c8fdf14a27820afb6fbc1979f31a0186cb4b8",
+    "scope": "Exact complete extract response bytes, exit status, and original source hash. Equal partial models do not establish complete format support."
+  },
+  "performance": {
+    "method": "Alternating before/after full Markdown export timings on large and sparse originals.",
+    "metric": "Wall time including process startup and complete stdout export to /dev/null; GNU time peak RSS.",
+    "binary_sha256": {
+      "before": "2dd12acf9a9cbcad5d35cd98416314d022bff61c884a4d26e76fc8cf47f01ad3",
+      "after": "c683e1d9b311118882fd5380dd65e42d0d778e304469910f4d7a430c59b69762"
+    },
+    "workloads": {
+      "largest_export": {
+        "source_sha256": "15eeb07b93fb8d641284de91293957975e8623e1fcc5f70fa879cc11c42f1c48",
+        "input_bytes": 1594090,
+        "output_bytes": {
+          "before": 3505722,
+          "after": 3090379
+        },
+        "warmup_pairs": 3,
+        "alternating_pairs": 12,
+        "medians": {
+          "before": {
+            "milliseconds": 1237.0457310025813,
+            "max_rss_kib": 139244.0
+          },
+          "after": {
+            "milliseconds": 1236.1945969969383,
+            "max_rss_kib": 138398.0
+          }
+        }
+      },
+      "sparse_original": {
+        "source_sha256": "340e25dcbd19a4bea5f3c9f15e4a649f24a30eaa7a73f203ff0d6232981c2d73",
+        "input_bytes": 93195,
+        "output_bytes": {
+          "before": 59086,
+          "after": 32300
+        },
+        "warmup_pairs": 5,
+        "alternating_pairs": 60,
+        "medians": {
+          "before": {
+            "milliseconds": 67.83711499883793,
+            "max_rss_kib": 15242.0
+          },
+          "after": {
+            "milliseconds": 67.60141500126338,
+            "max_rss_kib": 14952.0
+          }
+        }
+      }
+    },
+    "script_sha256": "6217a2ddee6356ceaef9bcb78465940758ec5e7a67b589b45d2b0c2a4448d5bf"
+  },
+  "public_checks": {
+    "rust_passed": 755,
+    "rust_ignored": 17,
+    "python_passed": 24,
+    "formatting": true,
+    "fixtures": true,
+    "documentation_links": true
+  },
+  "research_dependencies": {
+    "python": "3.14.4",
+    "tiktoken": "0.12.0",
+    "markdown-it-py": "4.0.0",
+    "cmarkgfm": "2025.10.22"
+  },
+  "source_sha256": {
+    "crates/hancell-core/src/export.rs": "85039a13f24b5b85bfecbec369af7a7683217bda798f1354f2ae039f2f5550ec",
+    "crates/hancell-core/tests/content_export.rs": "2eb81e8ab39b168eb97aea85a51f6605501829e2664d2c8200629f8335720f5f"
+  },
+  "retained_local_artifacts": {
+    "$HOME/hancell_parse/data/table-padding-20261021/explore.py": "a32fb5c7a561322ba90559259c651c081f7105575b5d14fdf050b6cd18fc2808",
+    "$HOME/hancell_parse/data/table-padding-20261021/explore.json": "795b1c226b29fc0cd822399fbf87e1ee3ebcf3a8d358baa1f665d151ffc79d84",
+    "$HOME/hancell_parse/data/table-padding-20261021/padding.py": "e3cd2945cee6cafef55d43382de58855de4d782774321ad2d569c4822cd82d90",
+    "$HOME/hancell_parse/data/table-padding-20261021/verify_exports.py": "d4d66c3d85bf3e090b090dddeebd75970d9929f04cfb53c2381fae9602370f9b",
+    "$HOME/hancell_parse/data/table-padding-20261021/export-results.jsonl": "40beca6d310a43541121b00c4dbed96d4fefcd43a85880b434a3131afd9efc1a",
+    "$HOME/hancell_parse/data/table-padding-20261021/export-verification.json": "901af43902b391b5ffa07d363c692b1432258562edcceb3cb0c66b15d0268c6a",
+    "$HOME/hancell_parse/data/table-padding-20261021/check_grid.py": "18e186461d5f5f4ba8927299b23132cb26c6561e857eb994f31d40b9a5bdaaa5",
+    "$HOME/hancell_parse/data/table-padding-20261021/grid.xml": "cb56e6af469896aac7572cb9cf93f9779e5767ca5d4b4cbe5091b89923e0f308",
+    "$HOME/hancell_parse/data/table-padding-20261021/grid-before.md": "ef2811277445cb56d6b021e8e9de058d8ea2ae32edf6fe09b206be5e0d3af876",
+    "$HOME/hancell_parse/data/table-padding-20261021/grid-after.md": "17b8ad5b00d31d3811b3e47ee2332f5514af9db11f0c78114dd352c1b24293b0",
+    "$HOME/hancell_parse/data/table-padding-20261021/grid-unsafe.md": "abed1c5c2985c3ea78fdb4731f3851a746dfd06fa53e8c2a7e8d44409452fae6",
+    "$HOME/hancell_parse/data/table-padding-20261021/grid-verification.json": "079fd5df982f0c6617f3014165b19aa5926c0885ec2fe585cbd792a55ef6d49f",
+    "$HOME/hancell_parse/data/table-padding-20261021/check_punctuation.py": "1ee52fa78256aec859ad084fc0fb9d99b021af2fce349a93c4fd579826121a64",
+    "$HOME/hancell_parse/data/table-padding-20261021/punctuation.xml": "1638a6c2bf2bdfc45c86049538c42afcd50bdf766356c2ca2ed0047740fa641d",
+    "$HOME/hancell_parse/data/table-padding-20261021/punctuation-before.md": "d2e34d02353c3a83026e793036416d470df8fd8c34cd6b87880dbb6a51d3de5a",
+    "$HOME/hancell_parse/data/table-padding-20261021/punctuation-after.md": "e97ad160caa78fe88ac0395ef8b9d2c81ac99da1137efa856bb06ce1db33da0e",
+    "$HOME/hancell_parse/data/table-padding-20261021/punctuation-verification.json": "545cad8758f60b945b1c9fd0a0c9f1199474aa395a6fd413d2506df58f025ec9",
+    "$HOME/hancell_parse/data/table-padding-20261021/full-models/summary.json": "7c8c422d4d9a7c963775dbb3f70c354345629b8d6ab77344714b14f7e4ed4480",
+    "$HOME/hancell_parse/data/table-padding-20261021/full-models/records.jsonl": "5e10368571fd5287f8212e4bae0c8fdf14a27820afb6fbc1979f31a0186cb4b8",
+    "$HOME/hancell_parse/data/table-padding-20261021/benchmark.py": "6217a2ddee6356ceaef9bcb78465940758ec5e7a67b589b45d2b0c2a4448d5bf",
+    "$HOME/hancell_parse/data/table-padding-20261021/performance.json": "27bf2256c5a1de241cc37fac546c61d6663111cd8ccb7316c2341e5910813442",
+    "$HOME/hancell_parse/data/table-padding-20261021/public-checks.log": "24b622bcbb617547ce8216ee0d9dca371618bfbe7a16501c42db12ef261c8058",
+    "$HOME/hancell_parse/data/table-padding-20261021/affected-tests.log": "12bc7ac18a65b96b1398bcfe8ffd7e84f5265d077c152fbc5c42eae5668c43f0",
+    "$HOME/hancell_parse/data/table-padding-20261021/build.log": "8adc7aee56d79261de407466939b002e45394543e12e61a23c104fd92b889f61"
+  },
+  "boundaries": [
+    "Only exporter-added pipe-table padding is removed; terminal escaped backslashes keep a protective space.",
+    "Canonical evidence, query cursors, read-table and HTML merge syntax are unchanged.",
+    "HTML equality is checked in two Markdown engines with table support; plain CommonMark has no table extension.",
+    "Generated value recovery follows GFM boundary-whitespace trimming; raw source whitespace retention has a separate Rust regression.",
+    "Eight original exports increase o200k_base token count slightly; corpus totals decrease.",
+    "Context-size savings are not an agent-task accuracy evaluation or full native-format support claim.",
+    "Local timing samples do not establish general speed or memory improvements."
+  ],
+  "cleanup": {
+    "development_cache_cleanup": "Removed 1181 files, 829.7MiB total",
+    "preserved_binary_sha256": {
+      "baseline": "2dd12acf9a9cbcad5d35cd98416314d022bff61c884a4d26e76fc8cf47f01ad3",
+      "current": "c683e1d9b311118882fd5380dd65e42d0d778e304469910f4d7a430c59b69762"
+    }
+  }
+}

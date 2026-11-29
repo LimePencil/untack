@@ -1,0 +1,12 @@
+{
+  "method": "Regions and header coordinates labeled from original ZIP/XML before running the updated table discovery. This is a small purposive evaluation, not a population accuracy estimate.",
+  "tasks": [
+    {"id":"heritage-list","fixture":"heritage-date","sheet":"대한민국 문화유산","range":"C11:I23","headers":["C11","D11","E11","F11","G11","H11","I11"]},
+    {"id":"contract-entry","fixture":"government-contract","sheet":"입력하기","range":"B6:O9","headers":["B6","C6","D6","E6","F6","G6","I6","J6","K6","L6","M6","N6","O6","G7","H7"]},
+    {"id":"student-details","fixture":"government-field-trip","sheet":"기초자료","range":"B3:G6","headers":["B3","C3","D3","E3","F3","G3","B5","C5","D5","E5","F5","G5"]},
+    {"id":"home-learning","fixture":"government-field-trip","sheet":"기초자료","range":"B9:H10","headers":["B9","C9","D9","E9","F9","G9","H9"]},
+    {"id":"field-trip","fixture":"government-field-trip","sheet":"기초자료","range":"B13:H18","headers":["B13","C13","D13","E13","F13","G13","H13","B15","C15","D15","E15","F15","G15","H15","B17","C17","E17"]},
+    {"id":"guardian","fixture":"government-field-trip","sheet":"기초자료","range":"B21:E22","headers":["B21","C21","D21","E21"]},
+    {"id":"attendance","fixture":"government-field-trip","sheet":"기초자료","range":"B25:E26","headers":["B25","C25","D25","E25"]}
+  ]
+}

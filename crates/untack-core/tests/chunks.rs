@@ -1,0 +1,799 @@
+use serde_json::Value;
+use std::{num::NonZeroU64, path::Path};
+use untack_core::{
+    address::{CellAddress, CellRange},
+    chunks::{
+        ChunkError, ChunkPageError, ChunkPageRequest, ChunkPager, ChunkSelection, jsonl,
+        jsonl_with_pictures, page_json,
+    },
+    extract,
+    limits::Limits,
+    model::{
+        CachedResult, Cell, CellStorageType, CellStyle, CellValue, ColumnMetadata, Comment,
+        DateSystem, DetectedFormat, DrawingText, ExtractionStatus, ExtractorInfo, FileHash,
+        Formula, NumberFormatOrigin, RawValue, RowMetadata, Sheet, SheetImage, SheetVisibility,
+        SourceFile, StoredCell, UnattachedComment, Workbook,
+    },
+    query::ResponseStatus,
+};
+
+fn workbook() -> Workbook {
+    Workbook::new(
+        SourceFile {
+            sha256: FileHash::parse(&"a".repeat(64)).unwrap(),
+            size_bytes: 5,
+            file_name: Some("workbook.cell".into()),
+        },
+        DetectedFormat::OoxmlSpreadsheet,
+        ExtractorInfo {
+            name: "test".into(),
+            version: "1".into(),
+            backend: "test".into(),
+            backend_version: "1".into(),
+        },
+    )
+}
+
+fn addr(address: &str) -> CellAddress {
+    address.parse().unwrap()
+}
+
+fn range(range: &str) -> CellRange {
+    range.parse().unwrap()
+}
+
+fn string(address: &str, value: &str) -> Cell {
+    Cell::new(
+        addr(address),
+        StoredCell {
+            storage_type: CellStorageType::String,
+            raw_value: RawValue::from_present_text(value),
+            value: Some(CellValue::String(value.into())),
+            ..StoredCell::default()
+        },
+    )
+}
+
+fn number(address: &str, value: f64, raw: &str) -> Cell {
+    Cell::new(
+        addr(address),
+        StoredCell {
+            storage_type: CellStorageType::Number,
+            raw_value: RawValue::from_present_text(raw),
+            value: Some(CellValue::Number(value)),
+            ..StoredCell::default()
+        },
+    )
+}
+
+fn records(output: &[u8]) -> Vec<Value> {
+    std::str::from_utf8(output)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+fn span_text<'a>(record: &'a Value, span: &Value) -> &'a str {
+    let offsets = span["text_bytes"].as_array().unwrap();
+    let first = offsets[0].as_u64().unwrap() as usize;
+    let end = offsets[1].as_u64().unwrap() as usize;
+    &record["text"].as_str().unwrap()[first..end]
+}
+
+#[test]
+fn picture_chunks_preserve_unicode_fields_and_omit_duplicate_text() {
+    let mut workbook = workbook();
+    let mut sheet = Sheet::new("report", "Report", 1, "sheet");
+    sheet.images = vec![
+        SheetImage {
+            id: "image1".into(),
+            name: Some("표🙂".into()),
+            description: Some("표🙂".into()),
+            anchor: Some(range("A1:B2")),
+            drawing_part: "drawing".into(),
+            ..SheetImage::default()
+        },
+        SheetImage {
+            id: "image2".into(),
+            description: Some("설명🙂".into()),
+            drawing_part: "drawing".into(),
+            ..SheetImage::default()
+        },
+        SheetImage {
+            id: "image3".into(),
+            name: Some("   ".into()),
+            ..SheetImage::default()
+        },
+        SheetImage {
+            id: "image4".into(),
+            name: Some("hidden".into()),
+            hidden: Some(true),
+            ..SheetImage::default()
+        },
+    ];
+    workbook.sheets.push(sheet);
+    let limits = Limits::default();
+    let whole =
+        records(&jsonl_with_pictures(&workbook, Some("report"), None, false, 4, &limits).unwrap());
+    let fragments = whole
+        .iter()
+        .map(|part| {
+            (
+                part["image_id"].as_str().unwrap(),
+                part["text_field"].as_str().unwrap(),
+                part["text"].as_str().unwrap(),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        fragments,
+        [
+            ("image1", "name", "표"),
+            ("image1", "name", "🙂"),
+            ("image2", "description", "설"),
+            ("image2", "description", "명"),
+            ("image2", "description", "🙂"),
+        ]
+    );
+    assert_eq!(
+        whole[1]["fragment"],
+        serde_json::json!({"start_byte": 3, "end_byte": 7, "total_bytes": 7})
+    );
+    assert!(whole[2].get("anchor").is_none());
+    let range_only = records(
+        &jsonl_with_pictures(
+            &workbook,
+            Some("report"),
+            Some(range("B2")),
+            false,
+            4,
+            &limits,
+        )
+        .unwrap(),
+    );
+    assert_eq!(range_only, whole[..2]);
+}
+
+#[test]
+fn sparse_rows_have_exact_spans_and_stable_sheet_order() {
+    let mut workbook = workbook();
+    workbook.extraction_status = ExtractionStatus::Partial;
+    let mut earlier = Sheet::new("sheet!id", "Sales", 1, "first");
+    earlier.cells = vec![
+        string("XFD1048576", "Last"),
+        number("F7", 12.5, "12.50"),
+        string("B7", "공급액"),
+        Cell::new(addr("C7"), StoredCell::default()),
+        string("D9", "second row"),
+    ];
+    let mut later = Sheet::new("different", "Sales", 2, "second");
+    later.cells.push(string("A1", "Other sheet"));
+    workbook.sheets = vec![later, earlier];
+
+    let limits = Limits::default();
+    let output = jsonl(&workbook, None, None, true, 512, &limits).unwrap();
+    assert_eq!(
+        output,
+        jsonl(&workbook, None, None, true, 512, &limits).unwrap()
+    );
+    let records = records(&output);
+    assert_eq!(records.len(), 2);
+    assert_eq!(records[0]["sheet_id"], "sheet!id");
+    assert_eq!(records[1]["sheet_id"], "different");
+    for record in &records {
+        assert_eq!(record["schema_version"], 1);
+        assert_eq!(record["sheet_name"], "Sales");
+        assert_eq!(record["file_hash"], workbook.source.sha256.as_str());
+        assert_eq!(record["extraction_status"], "partial");
+    }
+    assert_eq!(records[0]["text"], "공급액\t12.50\nsecond row\nLast");
+    let cells = records[0]["cells"].as_array().unwrap();
+    let citations: Vec<_> = cells
+        .iter()
+        .map(|span| {
+            (
+                span["address"].as_str().unwrap(),
+                span_text(&records[0], span),
+            )
+        })
+        .collect();
+    assert_eq!(
+        citations,
+        [
+            ("B7", "공급액"),
+            ("F7", "12.50"),
+            ("D9", "second row"),
+            ("XFD1048576", "Last"),
+        ]
+    );
+    assert_eq!(cells[1]["value_kind"], "number");
+    assert!(cells[0].get("row_hidden").is_none());
+    assert!(cells[0].get("value_kind").is_none());
+}
+
+#[test]
+fn chunks_split_unicode_at_byte_boundaries_and_cite_repeated_row_context() {
+    let mut workbook = workbook();
+    let mut sheet = Sheet::new("sheet", "Sales", 1, "part");
+    let long = "서울🙂\n값\tA日本語🙂서울";
+    sheet.cells = vec![
+        string("A7", "Tag"),
+        string("C7", long),
+        string("A8", "Other"),
+    ];
+    workbook.sheets.push(sheet);
+
+    for chunk_bytes in [4, 5, 7, 12, 17, 21, 512] {
+        let output = jsonl(&workbook, None, None, true, chunk_bytes, &Limits::default()).unwrap();
+        let mut recovered = String::new();
+        let mut repeated_label = false;
+        for record in records(&output) {
+            assert!(record["text"].as_str().unwrap().len() <= chunk_bytes as usize);
+            for span in record["cells"].as_array().unwrap() {
+                let text = span_text(&record, span);
+                match span["address"].as_str().unwrap() {
+                    "A7" => {
+                        assert_eq!(text, "Tag");
+                        repeated_label |= span["context"] == true;
+                    }
+                    "C7" => {
+                        if let Some(fragment) = span.get("fragment") {
+                            assert_eq!(fragment["start_byte"], recovered.len());
+                            assert_eq!(fragment["end_byte"], recovered.len() + text.len());
+                            assert_eq!(fragment["total_bytes"], long.len());
+                        }
+                        recovered.push_str(text);
+                    }
+                    "A8" => (),
+                    unexpected => panic!("unexpected cell {unexpected}"),
+                }
+            }
+        }
+        assert_eq!(recovered, long);
+        assert_eq!(repeated_label, matches!(chunk_bytes, 12 | 17));
+    }
+}
+
+#[test]
+fn visibility_and_range_filter_before_selecting_row_context() {
+    let mut workbook = workbook();
+    let mut sheet = Sheet::new("sheet", "Visible", 1, "part");
+    sheet.cells = vec![
+        string("A1", "SECRET-LABEL"),
+        string("B1", "public row"),
+        string("C1", "surviving value"),
+        string("B2", "HIDDEN-ROW"),
+    ];
+    sheet.rows.push(RowMetadata {
+        row: 2,
+        hidden: true,
+        ..RowMetadata::default()
+    });
+    sheet.columns.push(ColumnMetadata {
+        first: 1,
+        last: 1,
+        hidden: true,
+        ..ColumnMetadata::default()
+    });
+    let mut hidden = Sheet::new("hidden", "Hidden", 2, "hidden-part");
+    hidden.visibility = SheetVisibility::VeryHidden;
+    hidden.cells.push(string("A1", "HIDDEN-SHEET"));
+    workbook.sheets = vec![sheet, hidden];
+
+    let limits = Limits::default();
+    let all = records(&jsonl(&workbook, None, None, true, 512, &limits).unwrap());
+    assert_eq!(all[0]["cells"][0]["column_hidden"], true);
+    assert_eq!(all[0]["cells"][3]["row_hidden"], true);
+    assert_eq!(all[1]["sheet_visibility"], "very_hidden");
+    let visible = records(&jsonl(&workbook, None, None, false, 512, &limits).unwrap());
+    assert_eq!(visible.len(), 1);
+    assert_eq!(visible[0]["text"], "public row\tsurviving value");
+    let selected = records(
+        &jsonl(
+            &workbook,
+            Some("sheet"),
+            Some(range("C1:C4")),
+            true,
+            512,
+            &limits,
+        )
+        .unwrap(),
+    );
+    assert_eq!(selected.len(), 1);
+    assert_eq!(selected[0]["text"], "surviving value");
+    assert_eq!(selected[0]["cells"][0]["address"], "C1");
+    assert!(
+        jsonl(&workbook, Some("hidden"), None, false, 512, &limits)
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn saved_formula_states_and_formatted_dates_remain_distinct() {
+    let mut workbook = workbook();
+    workbook.date_system = DateSystem::Excel1900;
+    let mut sheet = Sheet::new("sheet", "Dates", 1, "part");
+    let mut missing = string("A1", "ignored");
+    missing.formula = Some(Box::new(Formula {
+        text: "secret_formula_expression()".into(),
+        ..Formula::default()
+    }));
+    let mut empty = string("B1", "ignored");
+    empty.formula = Some(Box::new(Formula {
+        cache: CachedResult::present_empty(Some(CellValue::String(String::new()))),
+        ..Formula::default()
+    }));
+    let mut error = string("C1", "ignored");
+    error.formula = Some(Box::new(Formula {
+        cache: CachedResult {
+            raw: RawValue::Text("#N/A".into()),
+            value: Some(CellValue::Error("#N/A".into())),
+            ..CachedResult::default()
+        },
+        ..Formula::default()
+    }));
+    let mut date = number("D1", 45292.0, "45292.0");
+    date.style = Some(CellStyle {
+        number_format_id: Some(14),
+        number_format_origin: NumberFormatOrigin::BuiltIn,
+        ..CellStyle::default()
+    });
+    let mut percentage = number("E1", 0.14, "0.14");
+    percentage.style = Some(CellStyle {
+        number_format_id: Some(10),
+        number_format_code: Some("0.00%".into()),
+        number_format_origin: NumberFormatOrigin::BuiltIn,
+        ..CellStyle::default()
+    });
+    let empty_error = Cell::new(
+        addr("F1"),
+        StoredCell {
+            storage_type: CellStorageType::Error,
+            raw_value: RawValue::Empty,
+            value: Some(CellValue::Error(String::new())),
+            ..StoredCell::default()
+        },
+    );
+    sheet.cells = vec![missing, empty, error, date, percentage, empty_error];
+    workbook.sheets.push(sheet);
+
+    let output = jsonl(&workbook, None, None, true, 512, &Limits::default()).unwrap();
+    let records = records(&output);
+    let record = &records[0];
+    let cells = record["cells"].as_array().unwrap();
+    assert_eq!(
+        record["text"],
+        "[missing saved result]\t[empty saved result]\t#N/A\t2024-01-01\t0.14\t[empty error]"
+    );
+    assert_eq!(cells[0]["formula_cache"]["state"], "missing");
+    assert_eq!(cells[1]["formula_cache"]["state"], "empty");
+    assert_eq!(cells[2]["formula_cache"]["freshness"], "unknown");
+    assert_eq!(cells[2]["value_kind"], "error");
+    assert_eq!(cells[3]["saved_number"], "45292.0");
+    assert_eq!(cells[3]["number_format"]["id"], 14);
+    assert_eq!(cells[4]["number_format"]["code"], "0.00%");
+    assert_eq!(cells[5]["value_kind"], "error");
+}
+
+#[test]
+fn annotations_cite_real_parts_and_keep_their_original_anchor_or_absence() {
+    let mut workbook = workbook();
+    let mut sheet = Sheet::new("sheet", "Labels", 1, "sheet-part");
+    let note = Comment {
+        author: Some("Author".into()),
+        text: "메모🙂".into(),
+        rich_text: None,
+        source_part: "comments-part".into(),
+    };
+    let mut attached = string("B1", "Data");
+    attached.comments.push(note.clone());
+    sheet.cells.push(attached);
+    sheet.unattached_comments.push(UnattachedComment {
+        address: addr("D6"),
+        comment: note,
+    });
+    sheet.drawing_text = vec![
+        DrawingText {
+            hidden: Some(false),
+            name: None,
+            anchor: Some(range("D6:E7")),
+            paragraphs: vec!["도형🙂".into()],
+            source_part: "drawing-part".into(),
+        },
+        DrawingText {
+            hidden: None,
+            name: None,
+            anchor: None,
+            paragraphs: vec!["Unanchored".into()],
+            source_part: "drawing-part".into(),
+        },
+        DrawingText {
+            hidden: Some(true),
+            name: None,
+            anchor: None,
+            paragraphs: vec!["Secret".into()],
+            source_part: "drawing-part".into(),
+        },
+    ];
+    workbook.sheets.push(sheet);
+    let limits = Limits::default();
+    let selected = records(
+        &jsonl(
+            &workbook,
+            Some("sheet"),
+            Some(range("D6")),
+            false,
+            4,
+            &limits,
+        )
+        .unwrap(),
+    );
+    assert!(
+        selected
+            .iter()
+            .all(|record| record["text"].as_str().unwrap().len() <= 4)
+    );
+    let mut comment = String::new();
+    let mut drawing = String::new();
+    for record in &selected {
+        assert!(record.get("cells").is_none());
+        match record["kind"].as_str().unwrap() {
+            "comment" => {
+                assert_eq!(record["address"], "D6");
+                assert_eq!(record["source_part"], "comments-part");
+                assert_eq!(record["fragment"]["start_byte"], comment.len());
+                comment.push_str(record["text"].as_str().unwrap());
+            }
+            "drawing" => {
+                assert_eq!(record["anchor"], "D6:E7");
+                assert_eq!(record["source_part"], "drawing-part");
+                assert_eq!(record["fragment"]["start_byte"], drawing.len());
+                drawing.push_str(record["text"].as_str().unwrap());
+            }
+            other => panic!("unexpected annotation kind {other}"),
+        }
+    }
+    assert_eq!(comment, "메모🙂");
+    assert_eq!(drawing, "도형🙂");
+    let full = records(&jsonl(&workbook, None, None, false, 512, &limits).unwrap());
+    assert_eq!(full[1]["address"], "B1");
+    let unanchored = full
+        .iter()
+        .find(|record| record["text"] == "Unanchored")
+        .unwrap();
+    assert!(unanchored.get("address").is_none() && unanchored.get("anchor").is_none());
+    assert!(full.iter().all(|record| record["text"] != "Secret"));
+
+    let selection = ChunkSelection {
+        sheet_id: Some("sheet"),
+        range: None,
+        include_hidden: false,
+        chunk_bytes: 4,
+    };
+    let full = records(&jsonl(&workbook, Some("sheet"), None, false, 4, &limits).unwrap());
+    let mut continuation = None;
+    for (index, expected) in full.iter().enumerate() {
+        let page = page_json(
+            &workbook,
+            selection,
+            ChunkPageRequest {
+                page_size: NonZeroU64::MIN,
+                continuation: continuation.as_deref(),
+            },
+            &limits,
+        )
+        .unwrap();
+        let envelope: Value = serde_json::from_slice(&page.bytes).unwrap();
+        assert_eq!(
+            envelope["records"].as_array().unwrap(),
+            std::slice::from_ref(expected)
+        );
+        continuation = envelope["continuation"].as_str().map(str::to_owned);
+        if index + 1 == full.len() {
+            assert!(continuation.is_none());
+            assert_eq!(page.response_status, ResponseStatus::Complete);
+        } else {
+            assert!(continuation.is_some());
+            assert_eq!(page.response_status, ResponseStatus::Truncated);
+        }
+    }
+}
+
+#[test]
+fn a_resumed_value_row_still_emits_annotations_on_earlier_rows() {
+    let mut workbook = workbook();
+    let mut sheet = Sheet::new("sheet", "Labels", 1, "sheet-part");
+    let mut attached = string("B1", "Data");
+    attached.comments.push(Comment {
+        author: None,
+        text: "Earlier".into(),
+        rich_text: None,
+        source_part: "comments-part".into(),
+    });
+    sheet.cells = vec![
+        string("B2", "🦊🦊x"),
+        string("A3", "last"),
+        attached,
+        string("A2", "K"),
+    ];
+    workbook.sheets.push(sheet);
+    let selection = ChunkSelection {
+        sheet_id: Some("sheet"),
+        range: Some(range("A1:B3")),
+        include_hidden: true,
+        chunk_bytes: 8,
+    };
+    let limits = Limits::default();
+    let mut pager = ChunkPager::new(&workbook);
+    let first = pager
+        .page(
+            selection,
+            ChunkPageRequest {
+                page_size: NonZeroU64::MIN,
+                continuation: None,
+            },
+            &limits,
+        )
+        .unwrap();
+    let first: Value = serde_json::from_slice(&first.bytes).unwrap();
+    assert_eq!(first["records"][0]["text"], "Data");
+    let request = ChunkPageRequest {
+        page_size: NonZeroU64::new(10).unwrap(),
+        continuation: first["continuation"].as_str(),
+    };
+    assert!(request.continuation.is_some());
+    let resumed = pager.page(selection, request, &limits).unwrap();
+    assert_eq!(
+        resumed.bytes,
+        page_json(&workbook, selection, request, &limits)
+            .unwrap()
+            .bytes
+    );
+    let resumed: Value = serde_json::from_slice(&resumed.bytes).unwrap();
+    assert_eq!(
+        resumed["records"].as_array().unwrap().last().unwrap()["address"],
+        "B1"
+    );
+}
+
+#[test]
+fn binary_drawing_cursor_revision_leaves_other_formats_resumable() {
+    let mut workbook = workbook();
+    let mut sheet = Sheet::new("sheet", "Labels", 1, "sheet-part");
+    sheet.cells = vec![string("A1", "first"), string("A2", "later")];
+    workbook.sheets.push(sheet);
+    let selection = ChunkSelection {
+        sheet_id: None,
+        range: None,
+        include_hidden: true,
+        chunk_bytes: 5,
+    };
+    let previous = format!(
+        "c1.{}.7d92a596873738b58165bbd6b6b2885423e9543bcde8c4e8fe3c1def08590099.0000000000000001",
+        workbook.source.sha256,
+    );
+    let request = ChunkPageRequest {
+        page_size: NonZeroU64::MIN,
+        continuation: Some(&previous),
+    };
+    let limits = Limits::default();
+    for format in [
+        DetectedFormat::OoxmlSpreadsheet,
+        DetectedFormat::BiffSpreadsheet,
+    ] {
+        workbook.format = format;
+        let page = page_json(&workbook, selection, request, &limits).unwrap();
+        let envelope: Value = serde_json::from_slice(&page.bytes).unwrap();
+        assert_eq!(envelope["records"][0]["text"], "later");
+    }
+    for format in [
+        DetectedFormat::HanCell2010Binary,
+        DetectedFormat::Biff8Spreadsheet,
+    ] {
+        workbook.format = format;
+        assert!(matches!(
+            page_json(&workbook, selection, request, &limits),
+            Err(ChunkPageError::ChangedRequest)
+        ));
+    }
+}
+
+#[test]
+fn complete_stream_respects_exact_serialized_budget() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/synthetic/agent-report.cell");
+    let mut limits = Limits::default();
+    let workbook = extract::extract_path(path, &limits).unwrap();
+    let output = jsonl(&workbook, None, None, true, 64, &limits).unwrap();
+    assert_eq!(output.last(), Some(&b'\n'));
+    let records = records(&output);
+    assert!(records.len() > 1);
+    assert!(
+        records
+            .iter()
+            .all(|line| line["file_hash"] == workbook.source.sha256.as_str())
+    );
+
+    limits.max_output_bytes = output.len() as u64;
+    assert_eq!(
+        jsonl(&workbook, None, None, true, 64, &limits).unwrap(),
+        output
+    );
+    limits.max_output_bytes -= 1;
+    assert!(matches!(
+        jsonl(&workbook, None, None, true, 64, &limits),
+        Err(ChunkError::Limit(error)) if error.resource == "chunk output bytes"
+    ));
+    limits.max_output_bytes -= 1;
+    assert!(matches!(
+        jsonl(&workbook, None, None, true, 64, &limits),
+        Err(ChunkError::Limit(error)) if error.actual == output.len() as u64 - 1
+    ));
+    assert!(matches!(
+        jsonl(&workbook, None, None, true, 3, &limits),
+        Err(ChunkError::ChunkTooSmall)
+    ));
+    limits.max_processing_millis = 0;
+    assert!(matches!(
+        jsonl(&workbook, None, None, true, 64, &limits),
+        Err(ChunkError::Limit(error)) if error.resource == "processing milliseconds"
+    ));
+}
+
+#[test]
+fn large_chunk_size_still_checks_budget_while_collecting_spans() {
+    let mut workbook = workbook();
+    let mut sheet = Sheet::new("sheet", "Sparse", 1, "part");
+    for row in 1..=1_000 {
+        sheet.cells.push(string(&format!("A{row}"), "x"));
+    }
+    workbook.sheets.push(sheet);
+    let limits = Limits {
+        max_output_bytes: 64,
+        ..Limits::default()
+    };
+    let error = jsonl(&workbook, None, None, true, u64::MAX, &limits).unwrap_err();
+    assert!(matches!(error, ChunkError::Limit(error) if error.resource == "chunk output bytes"));
+}
+
+#[test]
+fn pages_use_exact_budgets_and_replay_past_oversized_records() {
+    let mut workbook = workbook();
+    let giant = "\n\"\\🙂".repeat(1_024);
+    for (index, text) in ["first", "second", &giant, "last"].into_iter().enumerate() {
+        let mut sheet = Sheet::new(format!("sheet{index}"), "Test", index as u32, "part");
+        sheet.cells.push(string("A1", text));
+        workbook.sheets.push(sheet);
+    }
+    let selection = ChunkSelection {
+        sheet_id: None,
+        range: None,
+        include_hidden: true,
+        chunk_bytes: 64 * 1024,
+    };
+    let page = |size, continuation, max_output_bytes| {
+        page_json(
+            &workbook,
+            selection,
+            ChunkPageRequest {
+                page_size: NonZeroU64::new(size).unwrap(),
+                continuation,
+            },
+            &Limits {
+                max_output_bytes,
+                ..Limits::default()
+            },
+        )
+    };
+    let normal_limit = Limits::default().max_output_bytes;
+    let first = page(1, None, normal_limit).unwrap();
+    assert_eq!(first.bytes.last(), Some(&b'\n'));
+    let first_value: Value = serde_json::from_slice(&first.bytes).unwrap();
+    assert_eq!(first_value["records"][0]["text"], "first");
+
+    let at_limit = page(4, None, first.bytes.len() as u64).unwrap();
+    assert_eq!(at_limit.bytes, first.bytes);
+    assert!(matches!(
+        page(4, None, first.bytes.len() as u64 - 1),
+        Err(ChunkPageError::OutputLimit(_))
+    ));
+    assert!(matches!(
+        page(1, None, first.bytes.len() as u64 - 1),
+        Err(ChunkPageError::OutputLimit(_))
+    ));
+
+    let two = page(2, None, normal_limit).unwrap();
+    let rollback_limit = two.bytes.len() as u64 - 1;
+    assert_eq!(page(2, None, rollback_limit).unwrap().bytes, first.bytes);
+    assert_eq!(page(4, None, rollback_limit).unwrap().bytes, first.bytes);
+
+    let mut pager = ChunkPager::new(&workbook);
+    let rolled_back = pager
+        .page(
+            selection,
+            ChunkPageRequest {
+                page_size: NonZeroU64::new(4).unwrap(),
+                continuation: None,
+            },
+            &Limits {
+                max_output_bytes: rollback_limit,
+                ..Limits::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(rolled_back.bytes, first.bytes);
+    let continuation = first_value["continuation"].as_str().unwrap();
+    let uppercase = format!("c1.{}", continuation[3..].to_ascii_uppercase());
+    let request = ChunkPageRequest {
+        page_size: NonZeroU64::MIN,
+        continuation: Some(&uppercase),
+    };
+    assert!(matches!(
+        pager.page(selection, request, &Limits { max_processing_millis: 0, ..Limits::default() }),
+        Err(ChunkPageError::Chunk(ChunkError::Limit(error))) if error.resource == "processing milliseconds"
+    ));
+    let resumed = pager.page(selection, request, &Limits::default()).unwrap();
+    assert_eq!(
+        resumed.bytes,
+        page(1, Some(&uppercase), normal_limit).unwrap().bytes
+    );
+
+    let through_giant = page(3, None, normal_limit).unwrap();
+    let through_giant: Value = serde_json::from_slice(&through_giant.bytes).unwrap();
+    assert_eq!(through_giant["records"][2]["text"], giant);
+    let continuation = through_giant["continuation"].as_str();
+    assert!(continuation.is_some());
+    let last = page(1, continuation, normal_limit).unwrap();
+    let last_value: Value = serde_json::from_slice(&last.bytes).unwrap();
+    assert_eq!(last_value["records"][0]["text"], "last");
+    assert_eq!(last_value["records"].as_array().unwrap().len(), 1);
+    assert!(last_value["continuation"].is_null());
+    assert_eq!(last.response_status, ResponseStatus::Complete);
+    assert_eq!(
+        page(1, continuation, last.bytes.len() as u64)
+            .unwrap()
+            .bytes,
+        last.bytes
+    );
+    assert!(matches!(
+        page(1, continuation, last.bytes.len() as u64 - 1),
+        Err(ChunkPageError::OutputLimit(_))
+    ));
+}
+
+#[test]
+fn previous_chunk_presentation_continuation_requires_restart() {
+    let mut workbook = workbook();
+    let mut sheet = Sheet::new("sheet", "Labels", 1, "sheet-part");
+    sheet.cells = vec![string("A1", "first"), string("A2", "later")];
+    workbook.sheets.push(sheet);
+    let selection = ChunkSelection {
+        sheet_id: None,
+        range: None,
+        include_hidden: true,
+        chunk_bytes: 5,
+    };
+    for previous_hash in [
+        "2d51e0e602d9ecba14770b14feaeb42867c2034e6aa1761f1fe4d223601452fe",
+        "a6d7fed0158cc69a50181a61707db5c517dfa1a2ee90a5b5e3f397e025043a6f",
+    ] {
+        let previous = format!(
+            "c1.{}.{previous_hash}.0000000000000001",
+            workbook.source.sha256
+        );
+        assert!(matches!(
+            page_json(
+                &workbook,
+                selection,
+                ChunkPageRequest {
+                    page_size: NonZeroU64::MIN,
+                    continuation: Some(&previous),
+                },
+                &Limits::default(),
+            ),
+            Err(ChunkPageError::ChangedRequest)
+        ));
+    }
+}

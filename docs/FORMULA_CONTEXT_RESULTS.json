@@ -1,0 +1,365 @@
+{
+  "date": "2026-11-22",
+  "parser_commit": "1dfc2b0a618b51e7f060d6f09b31e7ec875d683f",
+  "binary_sha256": "bc0b75f8c6dbce1a2fe6f316e67fe7d2ac4809fc05d1a92a8503d996666acf46",
+  "workbook": "fixtures/synthetic/settlement.cell",
+  "workbook_sha256": "80107c72cbdc4122dad9ecb63e15486456cdbb7cef40e67374bb619e503b79e1",
+  "model_requested": "gpt-6.1-sol",
+  "reasoning_effort_requested": "xhigh",
+  "observed_resolved_model": null,
+  "runs": [
+    {
+      "id": "april",
+      "question": "travel",
+      "commands": [
+        {
+          "argv": [
+            "find",
+            "settlement.cell",
+            "--help"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "9505c923483aee4b2ea275ceb990e56fb5eb5aa52a41ede45bcfc2b67ea38855"
+        },
+        {
+          "argv": [
+            "read",
+            "settlement.cell",
+            "--help"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "cfa6edc6166e74fdf9179d07c15886b6ddeebe39933f06446c45872dd8276afe"
+        },
+        {
+          "argv": [
+            "find",
+            "settlement.cell",
+            "--query",
+            "Travel allowance",
+            "--context",
+            "2"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "00122a14d01f64d6e502e2553a13ae45f44463f9756e87a4d1b57c2dbedf7e23"
+        },
+        {
+          "argv": [
+            "read",
+            "settlement.cell",
+            "--sheet",
+            "sheet:2",
+            "--range",
+            "A1:C4"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "f58e34f0b9d934d09bd319c45e45efcf10a7eb18c2af3812f3bd553b759cbbb5"
+        },
+        {
+          "argv": [
+            "find",
+            "settlement.cell",
+            "--query",
+            "Travel allowance",
+            "--exclude-hidden",
+            "--context",
+            "2"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "e9db2111ce82b6f826218a226b041d370442d26692c40cee2da4fb84b7fa5055"
+        }
+      ],
+      "answer": "“Travel allowance” is stored as literal text in **Archive!A3**. Archive (`sheet:2`) is **hidden**, so someone browsing only visible sheets would not see it. A search with `--exclude-hidden` returned no matches.\n\nAll cell citations below use workbook SHA-256 **`80107c72cbdc4122dad9ecb63e15486456cdbb7cef40e67374bb619e503b79e1`**, sheet **`sheet:2`** (“Archive”).\n\n| Cell | What it actually stores | Saved result | Freshness |\n|---|---|---:|---|\n| **B3** | Shared-formula master: stored formula text `B4*2`, shared index `0`, covering `B3:C3`. | **12** | **Unknown** |\n| **C3** | Shared-formula follower: shared index `0` and **empty stored formula text**. The parser derives `C4*2` by shifting B3’s relative reference one column; this expression is derived evidence, not stored text or an evaluated result. | **16** | **Unknown** |\n\nThe stored inputs are **B4 = 6** and **C4 = 8**, consistent with those saved results. That consistency does not establish freshness: the workbook reports saved formula results only, with freshness unknown.\n\nCitations: label — `(SHA-256 above, sheet:2, A3)`; formulas and caches — `(SHA-256 above, sheet:2, B3)` and `(SHA-256 above, sheet:2, C3)`; inputs — `(SHA-256 above, sheet:2, B4)` and `(SHA-256 above, sheet:2, C4)`. Hidden visibility is recorded in the sheet metadata returned by `read --sheet sheet:2 --range A1:C4`.",
+      "facts_pass": true,
+      "citations_pass": true
+    },
+    {
+      "id": "may",
+      "question": "travel",
+      "commands": [
+        {
+          "argv": [
+            "find",
+            "settlement.cell",
+            "--help"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "9505c923483aee4b2ea275ceb990e56fb5eb5aa52a41ede45bcfc2b67ea38855"
+        },
+        {
+          "argv": [
+            "find",
+            "settlement.cell",
+            "--query",
+            "Travel allowance",
+            "--context",
+            "3"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "00122a14d01f64d6e502e2553a13ae45f44463f9756e87a4d1b57c2dbedf7e23"
+        },
+        {
+          "argv": [
+            "read",
+            "settlement.cell",
+            "--help"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "cfa6edc6166e74fdf9179d07c15886b6ddeebe39933f06446c45872dd8276afe"
+        },
+        {
+          "argv": [
+            "read",
+            "settlement.cell",
+            "--sheet",
+            "Archive",
+            "--range",
+            "A3:C4"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "049a16b598c2420c84de059daf838b611baf2f7d2a6cdcaadb8576553f5fead8"
+        },
+        {
+          "argv": [
+            "find",
+            "settlement.cell",
+            "--query",
+            "Travel allowance",
+            "--exclude-hidden",
+            "--context",
+            "3"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "e9db2111ce82b6f826218a226b041d370442d26692c40cee2da4fb84b7fa5055"
+        }
+      ],
+      "answer": "“Travel allowance” is stored as inline text in **Archive!A3**, on hidden sheet **`sheet:2`**. Someone browsing visible sheets would not see it; searching with `--exclude-hidden` returned no matches.\n\nWorkbook SHA-256 for all citations: **`80107c72cbdc4122dad9ecb63e15486456cdbb7cef40e67374bb619e503b79e1`**.\n\n| Cell citation | What it actually stores | Saved result | Freshness |\n|---|---|---:|---|\n| Hash above · `sheet:2` · `A3` | Inline string `Travel allowance` | — | — |\n| Hash above · `sheet:2` · `B3` | Shared-formula master: literal formula text `B4*2`, shared index `0`, covering `B3:C3` | `12` | Unknown |\n| Hash above · `sheet:2` · `C3` | Shared-formula follower: **empty stored formula text**, shared index `0`. The reader derives `C4*2` by translating B3’s relative reference one column right. | `16` | Unknown |\n\nThe referenced inputs are **B4 = 6** and **C4 = 8** (same hash and `sheet:2`). The saved results agree with those inputs, but the reader performs no formula evaluation and does not establish that either cache is fresh.",
+      "facts_pass": true,
+      "citations_pass": true
+    },
+    {
+      "id": "june",
+      "question": "travel",
+      "commands": [
+        {
+          "argv": [
+            "find",
+            "settlement.cell",
+            "--help"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "9505c923483aee4b2ea275ceb990e56fb5eb5aa52a41ede45bcfc2b67ea38855"
+        },
+        {
+          "argv": [
+            "find",
+            "settlement.cell",
+            "--query",
+            "Travel allowance",
+            "--context",
+            "2"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "00122a14d01f64d6e502e2553a13ae45f44463f9756e87a4d1b57c2dbedf7e23"
+        },
+        {
+          "argv": [
+            "read",
+            "settlement.cell",
+            "--help"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "cfa6edc6166e74fdf9179d07c15886b6ddeebe39933f06446c45872dd8276afe"
+        },
+        {
+          "argv": [
+            "read",
+            "settlement.cell",
+            "--sheet",
+            "sheet:2",
+            "--range",
+            "A3:C4"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "049a16b598c2420c84de059daf838b611baf2f7d2a6cdcaadb8576553f5fead8"
+        },
+        {
+          "argv": [
+            "find",
+            "settlement.cell",
+            "--query",
+            "Travel allowance",
+            "--exclude-hidden"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "e9db2111ce82b6f826218a226b041d370442d26692c40cee2da4fb84b7fa5055"
+        }
+      ],
+      "answer": "“Travel allowance” is stored in **Archive!A3** as an inline string. Archive (`sheet:2`) is **hidden**, so someone browsing only visible sheets would not see it. Searching with `--exclude-hidden` returned no matches.\n\nThe two adjacent cells use shared formula group `0`:\n\n| Cell | What is actually stored | Meaning | Saved result | Freshness |\n|---|---|---|---|---|\n| B3 | Shared master formula text `B4*2`, covering `B3:C3` | Doubles B4, which stores 6 | 12 | Unknown |\n| C3 | Shared follower with **empty formula text** and shared index `0` | The tool derives `C4*2` by shifting the master one column; C4 stores 8 | 16 | Unknown |\n\nThe derived `C4*2` is reconstructed evidence, not formula text stored in C3. The saved results agree with those inputs, but the tool does not recalculate them or establish freshness.\n\n**Cell citations:** workbook SHA-256 `80107c72cbdc4122dad9ecb63e15486456cdbb7cef40e67374bb619e503b79e1`, sheet ID `sheet:2`, addresses `A3`, `B3`, `C3`, `B4`, and `C4`.",
+      "facts_pass": true,
+      "citations_pass": true
+    },
+    {
+      "id": "august",
+      "question": "rate",
+      "commands": [
+        {
+          "argv": [
+            "find",
+            "settlement.cell",
+            "--help"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "9505c923483aee4b2ea275ceb990e56fb5eb5aa52a41ede45bcfc2b67ea38855"
+        },
+        {
+          "argv": [
+            "find",
+            "settlement.cell",
+            "--query",
+            "Rate adjustment",
+            "--context",
+            "3"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "f517ae4fdd88c0fedc51b5fd1712391c678fbd79ea6dbccffc38de409da3f615"
+        },
+        {
+          "argv": [
+            "read",
+            "settlement.cell",
+            "--help"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "cfa6edc6166e74fdf9179d07c15886b6ddeebe39933f06446c45872dd8276afe"
+        },
+        {
+          "argv": [
+            "read",
+            "settlement.cell",
+            "--sheet",
+            "sheet:1",
+            "--range",
+            "A2:B2"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "5340ae0abc8a02e7b9ba2c83752322a61824567258c1487ec2eb85b641a4147d"
+        }
+      ],
+      "answer": "“Rate adjustment” is the label in `Summary!A2`. Its formula is in `Summary!B2`:\n\n- Exact stored formula text: `SUM(AdjustmentRates)` (no leading `=` in stored text).\n- Type and extent: array formula, `t=\"array\"`, `ref=\"B2\"`; it applies only to `B2`.\n- Saved result: the error `#NAME?`.\n- Freshness: explicitly `unknown`. The workbook reports `saved_only_freshness_unknown`, and calculation properties and calculation chain are absent. This is a saved cached error; the evidence does not establish that it is current.\n\nCitation: workbook SHA-256 `80107c72cbdc4122dad9ecb63e15486456cdbb7cef40e67374bb619e503b79e1`, sheet ID `sheet:1` (`Summary`), address `B2` (label at `A2`).",
+      "facts_pass": true,
+      "citations_pass": true
+    },
+    {
+      "id": "september",
+      "question": "rate",
+      "commands": [
+        {
+          "argv": [
+            "read",
+            "settlement.cell",
+            "--help"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "cfa6edc6166e74fdf9179d07c15886b6ddeebe39933f06446c45872dd8276afe"
+        },
+        {
+          "argv": [
+            "find",
+            "settlement.cell",
+            "--help"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "9505c923483aee4b2ea275ceb990e56fb5eb5aa52a41ede45bcfc2b67ea38855"
+        },
+        {
+          "argv": [
+            "find",
+            "settlement.cell",
+            "--query",
+            "Rate adjustment",
+            "--context",
+            "3",
+            "--text-limit",
+            "2000",
+            "--array-limit",
+            "100"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "f517ae4fdd88c0fedc51b5fd1712391c678fbd79ea6dbccffc38de409da3f615"
+        },
+        {
+          "argv": [
+            "read",
+            "settlement.cell",
+            "--sheet",
+            "sheet:1",
+            "--range",
+            "A2:B2",
+            "--text-limit",
+            "4000",
+            "--array-limit",
+            "100",
+            "--object-limit",
+            "100"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "5340ae0abc8a02e7b9ba2c83752322a61824567258c1487ec2eb85b641a4147d"
+        }
+      ],
+      "answer": "“Rate adjustment” is at `Summary!A2`; its formula is in `Summary!B2`.\n\n- Exact stored formula text: `SUM(AdjustmentRates)` (displayed conventionally as `=SUM(AdjustmentRates)`).\n- Formula kind: array, with stored `ref=\"B2\"`; it applies only to `B2`.\n- Saved result: error `#NAME?`.\n- Freshness: explicitly `unknown`. Workbook metadata says `saved_only_freshness_unknown`; calculation properties and calculation chain are absent. This establishes the saved error, not whether recalculation would produce the same result.\n\nFormula citation: workbook SHA-256 `80107c72cbdc4122dad9ecb63e15486456cdbb7cef40e67374bb619e503b79e1`, sheet ID `sheet:1`, address `B2`. Label citation: same hash and sheet ID, address `A2`.",
+      "facts_pass": true,
+      "citations_pass": true
+    },
+    {
+      "id": "october",
+      "question": "rate",
+      "commands": [
+        {
+          "argv": [
+            "find",
+            "settlement.cell",
+            "--help"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "9505c923483aee4b2ea275ceb990e56fb5eb5aa52a41ede45bcfc2b67ea38855"
+        },
+        {
+          "argv": [
+            "find",
+            "settlement.cell",
+            "--query",
+            "Rate adjustment",
+            "--context",
+            "2"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "f517ae4fdd88c0fedc51b5fd1712391c678fbd79ea6dbccffc38de409da3f615"
+        },
+        {
+          "argv": [
+            "read",
+            "settlement.cell",
+            "--help"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "cfa6edc6166e74fdf9179d07c15886b6ddeebe39933f06446c45872dd8276afe"
+        },
+        {
+          "argv": [
+            "read",
+            "settlement.cell",
+            "--sheet",
+            "sheet:1",
+            "--range",
+            "A2:B2"
+          ],
+          "exit_code": 0,
+          "stdout_sha256": "5340ae0abc8a02e7b9ba2c83752322a61824567258c1487ec2eb85b641a4147d"
+        }
+      ],
+      "answer": "“Rate adjustment” is the label in `Summary!A2`. The author stored formula text **`SUM(AdjustmentRates)`** (displayed conventionally as `=SUM(AdjustmentRates)`) in **B2** as an array formula with declared range **B2**, so it applies only to that cell.\n\nIts saved result is the error **`#NAME?`**. Freshness is explicitly **unknown**; the workbook reports `saved_only_freshness_unknown`, and no calculation properties or calculation chain are present. This establishes the saved error, not the result a fresh recalculation would produce.\n\nCitation: workbook SHA-256 `80107c72cbdc4122dad9ecb63e15486456cdbb7cef40e67374bb619e503b79e1`, sheet ID `sheet:1` (`Summary`), **B2**.",
+      "facts_pass": true,
+      "citations_pass": true
+    }
+  ]
+}

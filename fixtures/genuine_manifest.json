@@ -1,0 +1,261 @@
+{
+  "fixture_manifest_version": "1",
+  "snapshot_date": "2026-10-15",
+  "selection": "Three PLAN baselines plus four additional findings, deduplicated to six SHA256 identities (2048 overlaps); one additional saved-error sample",
+  "fixtures": [
+    {
+      "id": "sadari",
+      "kind": "genuine_hancell",
+      "sha256": "983cd9b1479bbf31577a3ef1132657a63c129b8441662b9cb5d96c26b86d102c",
+      "local_path": "data/corpus/files/983cd9b1479bbf31577a3ef1132657a63c129b8441662b9cb5d96c26b86d102c.cell",
+      "producer": {
+        "AppVersion": "12.0300",
+        "Application": "Cell"
+      },
+      "workbook_file_version": [
+        {
+          "appName": "HCell",
+          "lastEdited": "10.0",
+          "lowestEdited": "10.0",
+          "rupBuild": "0.9260"
+        }
+      ],
+      "redistribution_status": "not_cleared",
+      "binaries_distributed": false,
+      "sources": [
+        {
+          "collector": "github",
+          "original_filename": "sadari.cell",
+          "source_page": "https://github.com/hyuunnn/Hancell_sadari/blob/main/sadari.cell",
+          "source_url": "https://raw.githubusercontent.com/hyuunnn/Hancell_sadari/main/sadari.cell",
+          "retrieved_at": "2026-10-15T00:35:36Z",
+          "license_status": "unknown",
+          "provenance_notes": "Public GitHub repository hyuunnn/Hancell_sadari; downloaded from default branch main; validated ZIP OOXML markers [Content_Types].xml and xl/workbook.xml; producer not inferred.",
+          "repo": "hyuunnn/Hancell_sadari"
+        }
+      ],
+      "expected_format": "ooxml_workbook",
+      "expected_support": "supported_cell_scope_with_inventory_diagnostics",
+      "verification": "Original ZIP SHA256 and manually checked package XML; no HanCell runtime comparison",
+      "expectations": "fixtures/expected/genuine-sadari.json"
+    },
+    {
+      "id": "random-name-picker",
+      "kind": "genuine_hancell",
+      "sha256": "542caa9a46b94a34f78f9cbf2522b43dfa12dc0e1b9a25188af5f39eadd27da0",
+      "local_path": "data/corpus/files/542caa9a46b94a34f78f9cbf2522b43dfa12dc0e1b9a25188af5f39eadd27da0.cell",
+      "producer": {
+        "AppVersion": "12.0300",
+        "Application": "Cell"
+      },
+      "workbook_file_version": [
+        {
+          "appName": "HCell",
+          "lastEdited": "10.0",
+          "lowestEdited": "10.0",
+          "rupBuild": "0.9260"
+        }
+      ],
+      "redistribution_status": "not_cleared",
+      "binaries_distributed": false,
+      "sources": [
+        {
+          "collector": "github",
+          "original_filename": "Random-Name-Picker.cell",
+          "source_page": "https://github.com/hyuunnn/Hancell_Random-Name-Picker/blob/main/Random-Name-Picker.cell",
+          "source_url": "https://raw.githubusercontent.com/hyuunnn/Hancell_Random-Name-Picker/main/Random-Name-Picker.cell",
+          "retrieved_at": "2026-10-15T00:35:37Z",
+          "license_status": "unknown",
+          "provenance_notes": "Public GitHub repository hyuunnn/Hancell_Random-Name-Picker; downloaded from default branch main; validated ZIP OOXML markers [Content_Types].xml and xl/workbook.xml; producer not inferred.",
+          "repo": "hyuunnn/Hancell_Random-Name-Picker"
+        }
+      ],
+      "expected_format": "ooxml_workbook",
+      "expected_support": "supported_cell_scope_with_inventory_diagnostics",
+      "verification": "Original ZIP SHA256 and manually checked package XML; no HanCell runtime comparison",
+      "expectations": "fixtures/expected/genuine-random-name-picker.json"
+    },
+    {
+      "id": "2048",
+      "kind": "genuine_hancell",
+      "sha256": "d1f772447c259665bbc45f8ed0ee1e82f0e60de7661deeaed7ab8a16fa73e34d",
+      "local_path": "data/corpus/files/d1f772447c259665bbc45f8ed0ee1e82f0e60de7661deeaed7ab8a16fa73e34d.cell",
+      "producer": {
+        "AppVersion": "0900.0100.01",
+        "Application": "Hancom Office Hcell 2014 VP"
+      },
+      "workbook_file_version": [
+        {
+          "appName": "HCell",
+          "lastEdited": "9.1",
+          "lowestEdited": "9.1",
+          "rupBuild": "0.2460"
+        }
+      ],
+      "redistribution_status": "not_cleared",
+      "binaries_distributed": false,
+      "sources": [
+        {
+          "collector": "github",
+          "original_filename": "2048.cell",
+          "source_page": "https://github.com/paulkim0516/HanCell2048/blob/master/2048.cell",
+          "source_url": "https://raw.githubusercontent.com/paulkim0516/HanCell2048/master/2048.cell",
+          "retrieved_at": "2026-10-15T00:35:38Z",
+          "license_status": "unknown",
+          "provenance_notes": "Public GitHub repository paulkim0516/HanCell2048; downloaded from default branch master; validated ZIP OOXML markers [Content_Types].xml and xl/workbook.xml; producer not inferred.",
+          "repo": "paulkim0516/HanCell2048"
+        }
+      ],
+      "expected_format": "ooxml_workbook",
+      "expected_support": "supported_cell_scope_with_inventory_diagnostics",
+      "verification": "Original ZIP SHA256 and manually checked package XML; no HanCell runtime comparison",
+      "expectations": "fixtures/expected/genuine-2048.json"
+    },
+    {
+      "id": "heritage-date",
+      "kind": "genuine_hancell",
+      "sha256": "01f95dd4c12bd0eb8c892b99b84178661cf8c561ff827014c5ad3038896fb7ac",
+      "local_path": "data/corpus/files/01f95dd4c12bd0eb8c892b99b84178661cf8c561ff827014c5ad3038896fb7ac.cell",
+      "producer": {
+        "AppVersion": "12.0300",
+        "Application": "Cell"
+      },
+      "workbook_file_version": [
+        {
+          "appName": "HCell",
+          "lastEdited": "9.6",
+          "lowestEdited": "9.6",
+          "rupBuild": "1.3801"
+        }
+      ],
+      "redistribution_status": "not_cleared",
+      "binaries_distributed": false,
+      "sources": [
+        {
+          "collector": "youngjin",
+          "original_filename": "우리나라 문화유산_완성.cell",
+          "source_page": "https://www.youngjin.com/reader/pds/pds.asp?search=%C7%D1%BC%BF",
+          "source_url": "https://ndisk2.youngjin.com/cd/9788931455205/cd1.zip",
+          "retrieved_at": "2026-10-15T00:39:47.595031+00:00",
+          "license_status": "unknown",
+          "provenance_notes": "Official Youngjin companion download for 처음 시작하는 한셀 NEO, ISBN 9788931455205. Public download listing links through POST filedownload.php (gubun=cd, isbn/prod_cd=9788931455205), which exposes this ZIP. Original .cell bytes retained; no conversion. Exact producer version not inferred from book title.",
+          "archive_member": "Chapter18/우리나라 문화유산_완성.cell",
+          "archive_sha256": "a293e2e1a410f7e6644d4a0eb9df0c606cc3bcc9c2a2956fc9c0448e9fd5df60"
+        }
+      ],
+      "expected_format": "ooxml_workbook",
+      "expected_support": "supported_cell_scope_with_inventory_diagnostics",
+      "verification": "Original ZIP SHA256 and manually checked package XML; no HanCell runtime comparison",
+      "expectations": "fixtures/expected/genuine-heritage-date.json"
+    },
+    {
+      "id": "government-contract",
+      "kind": "genuine_hancell",
+      "sha256": "14e61d5db091195d7c17ec94db0f4bd8347014461d33842a2d72ff69480f3d74",
+      "local_path": "data/corpus/files/14e61d5db091195d7c17ec94db0f4bd8347014461d33842a2d72ff69480f3d74.cell",
+      "producer": {
+        "AppVersion": "12.0300",
+        "Application": "Cell"
+      },
+      "workbook_file_version": [
+        {
+          "appName": "HCell",
+          "lastEdited": "13.0",
+          "lowestEdited": "13.0",
+          "rupBuild": "0.1408"
+        }
+      ],
+      "redistribution_status": "not_cleared",
+      "binaries_distributed": false,
+      "sources": [
+        {
+          "collector": "public",
+          "original_filename": "2026 계약제교원 발령관리 자동화프로그램(초중고통합_20260420버전).cell",
+          "source_page": "https://www.goe.go.kr/goe/na/ntt/selectNttInfo.do?mi=10151&nttSn=2341820",
+          "source_url": "https://www.goe.go.kr/resource/goe/na/bbs_1943/2026/04/90fa5e18-2208-460e-a744-c988c3ad378e.cell",
+          "retrieved_at": "2026-10-15T00:36:33.884506Z",
+          "license_status": "unknown",
+          "provenance_notes": "Public institution page attachment; direct unauthenticated download; valid OOXML ZIP with [Content_Types].xml and xl/workbook.xml. Original filename taken from attachment label on source page."
+        }
+      ],
+      "expected_format": "ooxml_workbook",
+      "expected_support": "supported_cell_scope_with_inventory_diagnostics",
+      "verification": "Original ZIP SHA256 and manually checked package XML; no HanCell runtime comparison",
+      "expectations": "fixtures/expected/genuine-government-contract.json"
+    },
+    {
+      "id": "government-field-trip",
+      "kind": "genuine_hancell",
+      "sha256": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+      "local_path": "data/corpus/files/3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84.cell",
+      "producer": {
+        "AppVersion": "12.0300",
+        "Application": "Cell"
+      },
+      "workbook_file_version": [
+        {
+          "appName": "HCell",
+          "lastEdited": "12.0",
+          "lowestEdited": "12.0",
+          "rupBuild": "0.3288"
+        }
+      ],
+      "redistribution_status": "not_cleared",
+      "binaries_distributed": false,
+      "sources": [
+        {
+          "collector": "government_municipal",
+          "original_filename": "4. 학교장허가 교외체험학습 자동화서식.cell",
+          "source_page": "https://www.goe.go.kr/goe/na/ntt/selectNttInfo.do?mi=10151&nttSn=1045617",
+          "source_url": "https://www.goe.go.kr/resource/old/BBSMSTR_000000000028/BBS_202406270929441601.cell",
+          "retrieved_at": "2026-10-15T00:41:42Z",
+          "license_status": "source_restriction_noted",
+          "provenance_notes": "학교 행정업무 자동화 서식 [4. 학교장허가 교외체험학습]. Official blank workflow/form for school-authorized experiential learning; OOXML verified. Workbook has student/contact field labels, but no populated personal records observed. Retrieved directly from 경기도교육청 public attachment endpoint.",
+          "source_usage_notice": "Source prohibits externally distributing arbitrarily modified or re-edited forms; no general redistribution license verified.",
+          "source_usage_notice_ko": "서식 임의 수정 및 재편집하여 외부에 배포 금지"
+        }
+      ],
+      "expected_format": "ooxml_workbook",
+      "expected_support": "supported_cell_scope_with_inventory_diagnostics",
+      "verification": "Original ZIP SHA256 and manually checked package XML; no HanCell runtime comparison",
+      "expectations": "fixtures/expected/genuine-government-field-trip.json"
+    },
+    {
+      "id": "olympic-errors",
+      "kind": "genuine_hancell",
+      "sha256": "cdc9f478dcf4876f29a02db6d800c97718ad3f7fc5e4c3cdb38a820287265a56",
+      "local_path": "data/corpus/files/cdc9f478dcf4876f29a02db6d800c97718ad3f7fc5e4c3cdb38a820287265a56.cell",
+      "producer": {
+        "AppVersion": "12.0300",
+        "Application": "Cell"
+      },
+      "workbook_file_version": [
+        {
+          "appName": "HCell",
+          "lastEdited": "9.6",
+          "lowestEdited": "9.6",
+          "rupBuild": "1.4110"
+        }
+      ],
+      "redistribution_status": "not_cleared",
+      "binaries_distributed": false,
+      "sources": [
+        {
+          "collector": "youngjin",
+          "original_filename": "올림픽분석-대한민국 강세 종목.cell",
+          "source_page": "https://www.youngjin.com/reader/pds/pds.asp?search=%C7%D1%BC%BF",
+          "source_url": "https://ndisk2.youngjin.com/cd/9788931455205/cd1.zip",
+          "retrieved_at": "2026-10-15T00:39:47.600777+00:00",
+          "license_status": "unknown",
+          "provenance_notes": "Official Youngjin companion download for 처음 시작하는 한셀 NEO, ISBN 9788931455205. Public download listing links through POST filedownload.php (gubun=cd, isbn/prod_cd=9788931455205), which exposes this ZIP. Original .cell bytes retained; no conversion. Exact producer version not inferred from book title.",
+          "archive_member": "Chapter20/올림픽분석-대한민국 강세 종목.cell",
+          "archive_sha256": "a293e2e1a410f7e6644d4a0eb9df0c606cc3bcc9c2a2956fc9c0448e9fd5df60"
+        }
+      ],
+      "expected_format": "ooxml_workbook",
+      "expected_support": "supported_cell_scope_with_inventory_diagnostics",
+      "verification": "Original ZIP SHA256 and manually checked package XML; no HanCell runtime comparison",
+      "expectations": "fixtures/expected/genuine-olympic-errors.json"
+    }
+  ]
+}

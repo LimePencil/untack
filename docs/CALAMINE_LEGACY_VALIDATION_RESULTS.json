@@ -1,0 +1,133 @@
+{
+  "date": "2026-10-16",
+  "binary_sha256": "94178248db9765501b610d0fcd37b610069383c40c5c4a6b40e41f55f13a3487",
+  "installed_binary": {
+    "binary": "$HOME/.local/bin/hancell",
+    "binary_sha256": "94178248db9765501b610d0fcd37b610069383c40c5c4a6b40e41f55f13a3487",
+    "version": "hancell 0.1.0",
+    "largest_export": {
+      "exit_code": 2,
+      "bytes": 54215,
+      "sha256": "caadca275fbf0fcf583a1692aac8f4041ee4573ead819f438bb697cf59f0d030"
+    },
+    "release_validation": "data/calamine-legacy-release-validation/results.json"
+  },
+  "workspace_tests": {
+    "passed": 309,
+    "failed": 0,
+    "ignored": 2
+  },
+  "explicit_private_tests": {
+    "passed": 2,
+    "failed": 0
+  },
+  "python_benchmark_runner_tests": {
+    "passed": 8
+  },
+  "format_and_diff_checks": "passed",
+  "release_validation": {
+    "status": "passed",
+    "failures": [],
+    "fixtures": 21,
+    "independent_xml_oracle": {
+      "method": "direct_original_package_xml",
+      "verified_fixture_count": 21,
+      "checked_facts": 526,
+      "verified_fixtures": [
+        "agent-report",
+        "agent-tables",
+        "cell-semantics",
+        "date1904",
+        "duplicate-part",
+        "hancell-styles",
+        "limit-entries",
+        "limit-text",
+        "malformed-xml",
+        "missing-worksheet",
+        "sparse-bounds",
+        "unsafe-relationship",
+        "unsupported-features",
+        "non-ooxml",
+        "sadari",
+        "random-name-picker",
+        "2048",
+        "heritage-date",
+        "government-contract",
+        "government-field-trip",
+        "olympic-errors"
+      ],
+      "unavailable_genuine_inputs_not_run": []
+    },
+    "checked_facts": {
+      "oracle": 1,
+      "provenance": 2,
+      "parser": 791,
+      "transport": 242,
+      "parity": 38,
+      "interpretation": 14,
+      "stress": 140,
+      "citations": 3502,
+      "workflow": 73,
+      "table": 153,
+      "corpus": 696,
+      "installation": 7
+    },
+    "scripted_workflows": 16,
+    "stress_scenarios": 13,
+    "corpus": {
+      "status": "completed",
+      "expected_files": 174,
+      "files": 174,
+      "outcomes": {
+        "partial": 174
+      },
+      "total_elapsed_ms": 11197.529,
+      "max_peak_rss_kib": 583000,
+      "median_elapsed_ms": 10.586,
+      "failed_files": []
+    },
+    "clean_install": {
+      "status": "passed",
+      "fresh_target": true,
+      "offline_registry_cache": true,
+      "target_bytes_before_cleanup": 147436052,
+      "temporary_target_removed": true,
+      "installed_binary_sha256": "cc59adc8c1d2f61ce43d321e5a00c2d9d8c662feef8339a00fb72196c5866c36",
+      "retained_installed_binary": "$HOME/hancell_parse/data/calamine-legacy-release-validation/installed-hancell"
+    },
+    "raw_results": "data/calamine-legacy-release-validation/results.json"
+  },
+  "legacy_validation": "docs/LEGACY_VALIDATION_RESULTS.json",
+  "performance_report": "docs/CALAMINE_INTEGRATION_RESULTS.json",
+  "historical_model_evaluation_repeated": false,
+  "modern_markdown_parity": {
+    "files": 174,
+    "byte_identical": 174,
+    "exit_status_identical": 174,
+    "total_markdown_bytes": 10746860,
+    "raw_results": "data/calamine-integration-validation/final-v3"
+  },
+  "performance_summary": {
+    "baseline": {
+      "successful_files": 174,
+      "failed_files": 0,
+      "compressed_bytes": 40030595,
+      "expanded_bytes": 153399442,
+      "sum_file_median_wall_seconds": 10.909903707,
+      "weighted_wall_seconds_per_compressed_mb": 0.2725391343046487,
+      "weighted_wall_seconds_per_expanded_mb": 0.07112088261051171,
+      "max_file_median_peak_rss_mib": 554.640625
+    },
+    "candidate": {
+      "successful_files": 174,
+      "failed_files": 0,
+      "compressed_bytes": 40030595,
+      "expanded_bytes": 153399442,
+      "sum_file_median_wall_seconds": 8.312235416,
+      "weighted_wall_seconds_per_compressed_mb": 0.20764706135394692,
+      "weighted_wall_seconds_per_expanded_mb": 0.05418686865888339,
+      "max_file_median_peak_rss_mib": 176.41796875
+    },
+    "raw_results": "data/calamine-integration-validation/corpus-v3/results.json"
+  }
+}

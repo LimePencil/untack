@@ -1,0 +1,143 @@
+{
+  "schema": "hancell.compact-empty-markdown.v1",
+  "date": "2026-10-20",
+  "baseline_commit": "988161675c4d9f6f886aee3ea65742296032640f",
+  "export_comparison": {
+    "source_files": 461,
+    "all_gfm_html_byte_identical": true,
+    "cmarkgfm_version": "2025.10.22",
+    "changed_exports": 347,
+    "all_ordered_rendered_content_equal": true,
+    "all_table_geometry_valid": true,
+    "binary_sha256": {
+      "before": "801ac3fd19644dd1f926eb2afe376dba0f05bc971b416ed30ccad3935d9fd61e",
+      "after": "f025d44e88721f7a3cafe75b059909269ef34396822f9d22a4d67a0532b9b385"
+    },
+    "manifest_sha256": "1b4234dbb52de2815a78d634c72d53b692cdf75e718c3db8a9c19d3a1015a13d",
+    "script_sha256": "a9f2d875554bbdb937f09bef8cf7b2ea27026f2a1f1d00c957a5a23ec9145538",
+    "results_sha256": "06693b950ff441d7d77fb6b9ebea005c0d402189bebc6f4e32f0f14b90a34fe9",
+    "totals": {
+      "before": {
+        "bytes": 9981874,
+        "tokens": {
+          "cl100k_base": 5073607,
+          "o200k_base": 4180263
+        },
+        "html_tables": 414
+      },
+      "after": {
+        "bytes": 9820646,
+        "tokens": {
+          "cl100k_base": 4912379,
+          "o200k_base": 4019035
+        },
+        "html_tables": 414
+      }
+    },
+    "token_increases": {
+      "cl100k_base": 0,
+      "o200k_base": 0
+    }
+  },
+  "source_grid": {
+    "rows": 201,
+    "columns": 40,
+    "empty_cells": 6908,
+    "both_parsers_recover_source_positions": true,
+    "both_rendered_html_byte_identical": true,
+    "negative_controls_per_parser": 2,
+    "binary_sha256": {
+      "before": "801ac3fd19644dd1f926eb2afe376dba0f05bc971b416ed30ccad3935d9fd61e",
+      "after": "f025d44e88721f7a3cafe75b059909269ef34396822f9d22a4d67a0532b9b385"
+    },
+    "results": {
+      "before": {
+        "bytes": 41161,
+        "sha256": "7eefb878db0f606aee85bfb82412bacbe3bf3ed4dc2d85e07ce0d727705f7b38"
+      },
+      "after": {
+        "bytes": 34253,
+        "sha256": "d144a06171150505fe29b2196658dea3795fb4ff6bb7cdf3fe511e5786f5f1b4"
+      }
+    },
+    "fixture_sha256": "faa8ebb3459356304917ea030a1e836f79a38ea43c8797b1207b132d22431b94",
+    "harness_sha256": "0d15d84a67a0bbc1e113a179f60da3867e347508e45951c384e09ca4c53f808b"
+  },
+  "performance": {
+    "source_sha256": "15eeb07b93fb8d641284de91293957975e8623e1fcc5f70fa879cc11c42f1c48",
+    "binary_sha256": {
+      "before": "801ac3fd19644dd1f926eb2afe376dba0f05bc971b416ed30ccad3935d9fd61e",
+      "after": "f025d44e88721f7a3cafe75b059909269ef34396822f9d22a4d67a0532b9b385"
+    },
+    "warmup_pairs": 3,
+    "alternating_pairs": 12,
+    "metric": "full export to stdout discarded by /dev/null, including process startup; max RSS from GNU time",
+    "medians": {
+      "before": {
+        "milliseconds": 1237.402631501027,
+        "max_rss_kib": 139298.0
+      },
+      "after": {
+        "milliseconds": 1241.0507810018316,
+        "max_rss_kib": 138834.0
+      }
+    },
+    "script_sha256": "d5d2c0bb03b4010cc76fff4b88724900c789ae866c15c4e1f066c45999d0512d"
+  },
+  "public_checks": {
+    "rust_passed": 730,
+    "rust_ignored": 17,
+    "python_passed": 22,
+    "formatting": "passed",
+    "fixtures": "passed",
+    "documentation_links": "passed"
+  },
+  "research_packages": {
+    "cmarkgfm": "2025.10.22",
+    "markdown-it-py": "4.0.0",
+    "tiktoken": "0.12.0"
+  },
+  "source_file_sha256": {
+    "crates/hancell-core/src/export.rs": "44ffe3ed801055842b115ebd4f47c28b8bb4853efdf0ef69d987b1ff4f1bbc0d",
+    "crates/hancell-core/tests/content_export.rs": "9576060f74763e7decaff5e77411fd413d2e8e2ac9814424495a06f03227eb6c"
+  },
+  "local_evidence": [
+    {
+      "path": "data/empty-cells-20261020/compare.py",
+      "sha256": "a9f2d875554bbdb937f09bef8cf7b2ea27026f2a1f1d00c957a5a23ec9145538"
+    },
+    {
+      "path": "data/empty-cells-20261020/summary.json",
+      "sha256": "d4e39d38e9614306a10c2cb22417778d8fb8ac27efe9fa81e90c788350e3143d"
+    },
+    {
+      "path": "data/empty-cells-20261020/results.jsonl",
+      "sha256": "06693b950ff441d7d77fb6b9ebea005c0d402189bebc6f4e32f0f14b90a34fe9"
+    },
+    {
+      "path": "data/empty-cells-20261020/check_grid.py",
+      "sha256": "0d15d84a67a0bbc1e113a179f60da3867e347508e45951c384e09ca4c53f808b"
+    },
+    {
+      "path": "data/empty-cells-20261020/grid-summary.json",
+      "sha256": "2e597b3530cbc8a5672a66ced3c00570add5fac5472304394df065c325a4e5fc"
+    },
+    {
+      "path": "data/empty-cells-20261020/grid.xml",
+      "sha256": "faa8ebb3459356304917ea030a1e836f79a38ea43c8797b1207b132d22431b94"
+    },
+    {
+      "path": "data/empty-cells-20261020/benchmark.py",
+      "sha256": "d5d2c0bb03b4010cc76fff4b88724900c789ae866c15c4e1f066c45999d0512d"
+    },
+    {
+      "path": "data/empty-cells-20261020/benchmark.json",
+      "sha256": "285756e25ff1375a03ee741d09b4da47a07edfdf31b1ff514144b4905a507642"
+    },
+    {
+      "path": "data/empty-cells-20261020/public-checks.log",
+      "sha256": "c0b62e5b05638f9780c966f53da80e6b36703bd49ff1a745e73d0a711358ba9f"
+    }
+  ],
+  "scope": "Remove one padding space only from empty Markdown table slots and empty generated headers. Preserve rendered content and geometry; no canonical extraction or query changes. Token counts do not establish downstream answer-quality improvements."
+}

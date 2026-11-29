@@ -1,0 +1,1114 @@
+//! Sparse, read-only OOXML extraction. Values are stored evidence, never recalculated.
+
+use crate::address::{CellAddress, CellRange};
+use crate::limits::Limits;
+use crate::model::*;
+use crate::package::{Package, PackageError, Relationship, TargetMode, read_input_bytes};
+use crate::xml::{XmlDocument, XmlError, XmlNode, parse_xml};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+use std::time::Instant;
+use strings::parse_strings;
+use styles::{WorkbookStyles, parse_styles};
+
+mod drawing_text;
+
+mod cell_metadata;
+mod extended_metadata;
+mod extensions;
+mod inventory;
+mod legacy_xml;
+mod pivots;
+mod shared_formulas;
+mod sheet_rules;
+mod strings;
+mod styles;
+mod vendor_extensions;
+mod worksheet;
+
+pub(crate) use styles::{BaseNumberFormat, base_number_format};
+
+const SPREADSHEET_NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+const STRICT_SPREADSHEET_NS: &str = "http://purl.oclc.org/ooxml/spreadsheetml/main";
+const REL_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const STRICT_REL_NS: &str = "http://purl.oclc.org/ooxml/officeDocument/relationships";
+const EXTENDED_PROPERTIES_NS: &str =
+    "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties";
+const STRICT_EXTENDED_PROPERTIES_NS: &str =
+    "http://purl.oclc.org/ooxml/officeDocument/extendedProperties";
+
+/// Counts retained text, including repeated references to one shared string.
+struct Budget<'a> {
+    limits: &'a Limits,
+    started: Instant,
+    decoded_text: u64,
+    cells: u64,
+    metadata_items: u64,
+    rich_text_nodes: BTreeMap<String, u64>,
+    decoded_escape_contexts: BTreeMap<String, u64>,
+    derive_formula_text: bool,
+}
+
+impl<'a> Budget<'a> {
+    fn new(limits: &'a Limits, started: Instant) -> Self {
+        Self {
+            limits,
+            started,
+            decoded_text: 0,
+            cells: 0,
+            metadata_items: 0,
+            rich_text_nodes: BTreeMap::new(),
+            decoded_escape_contexts: BTreeMap::new(),
+            derive_formula_text: true,
+        }
+    }
+
+    fn check_time(&self) -> Result<(), PackageError> {
+        self.limits.check_processing_time(self.started)?;
+        Ok(())
+    }
+
+    fn text(&mut self, value: &str) -> Result<(), PackageError> {
+        Limits::check(
+            "individual string bytes",
+            value.len() as u64,
+            self.limits.max_string_bytes,
+        )?;
+        self.decoded_text = self
+            .decoded_text
+            .checked_add(value.len() as u64)
+            .ok_or_else(|| malformed("decoded text counter overflow"))?;
+        Limits::check(
+            "decoded model text bytes",
+            self.decoded_text,
+            self.limits.max_decoded_text_bytes,
+        )?;
+        self.check_time()
+    }
+
+    fn metadata_item(&mut self) -> Result<(), PackageError> {
+        self.metadata_items = self
+            .metadata_items
+            .checked_add(1)
+            .ok_or_else(|| malformed("metadata counter overflow"))?;
+        Limits::check(
+            "metadata items",
+            self.metadata_items,
+            self.limits.max_metadata_items,
+        )?;
+        self.check_time()
+    }
+
+    fn cell(&mut self) -> Result<(), PackageError> {
+        self.cells = self
+            .cells
+            .checked_add(1)
+            .ok_or_else(|| malformed("cell counter overflow"))?;
+        Limits::check("cells", self.cells, self.limits.max_cells)?;
+        // Reading the clock per cell is a measurable share of parsing; every
+        // TIME_CHECK_INTERVAL cells bounds the overrun to microseconds.
+        if self.cells % TIME_CHECK_INTERVAL == 1 {
+            self.check_time()?;
+        }
+        Ok(())
+    }
+}
+
+/// Per-record loops read the clock once per this many iterations, starting
+/// with the first, so a zero or exhausted time limit still fails immediately.
+const TIME_CHECK_INTERVAL: u64 = 64;
+
+fn malformed(message: impl Into<String>) -> PackageError {
+    PackageError::MalformedPackage(message.into())
+}
+
+fn spreadsheet(node: &XmlNode) -> bool {
+    crate::xml::is_spreadsheet_namespace(node.namespace())
+}
+
+fn children<'a>(node: &'a XmlNode, local: &str) -> impl Iterator<Item = &'a XmlNode> + Clone {
+    node.children
+        .iter()
+        .filter(move |child| child.local_name() == local && spreadsheet(child))
+}
+
+fn singleton<'a>(node: &'a XmlNode, local: &str) -> Result<Option<&'a XmlNode>, PackageError> {
+    let mut nodes = children(node, local);
+    let first = nodes.next();
+    if nodes.next().is_some() {
+        return Err(malformed(format!("duplicate {local} element")));
+    }
+    Ok(first)
+}
+
+fn required_attr<'a>(node: &'a XmlNode, attribute: &str) -> Result<&'a str, PackageError> {
+    node.attr(attribute)
+        .ok_or_else(|| malformed(format!("{} is missing {attribute}", node.local_name())))
+}
+
+/// Schema scalar types collapse XML whitespace; source attributes stay intact.
+/// Unicode whitespace outside XML's S production is not a schema separator.
+fn scalar_text(value: &str) -> &str {
+    value.trim_matches([' ', '\t', '\r', '\n'])
+}
+
+fn parse_uint(value: &str) -> Option<u32> {
+    let text = scalar_text(value);
+    // XML Schema 1.1 permits a minus sign with zero in unsigned types.
+    if let Some(digits) = text.strip_prefix('-')
+        && !digits.is_empty()
+        && digits.bytes().all(|digit| digit == b'0')
+    {
+        return Some(0);
+    }
+    text.parse().ok()
+}
+
+fn uint(value: &str, context: &str) -> Result<u32, PackageError> {
+    parse_uint(value).ok_or_else(|| malformed(format!("invalid {context}: {value}")))
+}
+
+fn optional_uint(node: &XmlNode, attribute: &str) -> Result<Option<u32>, PackageError> {
+    node.attr(attribute)
+        .map(|value| uint(value, attribute))
+        .transpose()
+}
+
+fn boolean(value: &str, context: &str) -> Result<bool, PackageError> {
+    if value == "1" || value.eq_ignore_ascii_case("true") {
+        Ok(true)
+    } else if value == "0" || value.eq_ignore_ascii_case("false") {
+        Ok(false)
+    } else {
+        Err(malformed(format!("invalid {context}: {value}")))
+    }
+}
+
+fn optional_bool(node: &XmlNode, attribute: &str) -> Result<Option<bool>, PackageError> {
+    node.attr(attribute)
+        .map(|value| boolean(scalar_text(value), attribute))
+        .transpose()
+}
+
+/// An attribute in the relationships namespace, such as `id` or `embed`.
+fn relationship_attr<'a>(node: &'a XmlNode, local: &str) -> Option<&'a str> {
+    node.attr_ns(REL_NS, local)
+        .or_else(|| node.attr_ns(STRICT_REL_NS, local))
+}
+
+fn relationship_id(node: &XmlNode) -> Option<&str> {
+    relationship_attr(node, "id")
+}
+
+fn relationship<'a>(
+    relationships: &'a [Relationship],
+    id: &str,
+) -> Result<&'a Relationship, PackageError> {
+    relationships
+        .iter()
+        .find(|rel| rel.id == id)
+        .ok_or_else(|| malformed(format!("missing relationship {id}")))
+}
+
+fn standard_relationship(rel: &Relationship, kind: &str) -> bool {
+    rel.relationship_type == format!("{REL_NS}/{kind}")
+        || rel.relationship_type == format!("{STRICT_REL_NS}/{kind}")
+}
+
+fn singleton_relationship<'a>(
+    relationships: &'a [Relationship],
+    suffix: &str,
+) -> Result<Option<&'a Relationship>, PackageError> {
+    let found: Vec<_> = relationships
+        .iter()
+        .filter(|rel| standard_relationship(rel, suffix))
+        .collect();
+    if found.len() > 1 {
+        return Err(malformed(format!("duplicate {suffix} relationships")));
+    }
+    Ok(found.into_iter().next())
+}
+
+fn internal_target(rel: &Relationship) -> Result<&str, PackageError> {
+    if rel.target_mode == TargetMode::External {
+        return Err(malformed(format!(
+            "required internal part has external relationship {}",
+            rel.id
+        )));
+    }
+    rel.resolved_target
+        .as_deref()
+        .ok_or_else(|| malformed(format!("relationship {} has no resolved part", rel.id)))
+}
+
+fn xml_part(
+    package: &Package,
+    part: &str,
+    budget: &Budget<'_>,
+) -> Result<XmlDocument, PackageError> {
+    budget.check_time()?;
+    let bytes = package.read_part(part)?;
+    budget.check_time()?;
+    let remaining = remaining_xml_limits(budget)?;
+    let result =
+        parse_xml(&bytes, &remaining).map_err(|error| global_time_error(error.into(), budget))?;
+    budget.check_time()?;
+    Ok(result)
+}
+
+fn global_time_error(error: PackageError, budget: &Budget<'_>) -> PackageError {
+    let processing_limit = match &error {
+        PackageError::Limit(limit) | PackageError::Xml(XmlError::Limit(limit)) => {
+            limit.resource == "processing milliseconds"
+        }
+        _ => false,
+    };
+    if processing_limit {
+        let actual = (budget.started.elapsed().as_millis().min(u64::MAX as u128) as u64)
+            .max(budget.limits.max_processing_millis.saturating_add(1));
+        crate::limits::LimitError::new(
+            "processing milliseconds",
+            budget.limits.max_processing_millis,
+            actual,
+        )
+        .into()
+    } else {
+        error
+    }
+}
+
+fn remaining_xml_limits(budget: &Budget<'_>) -> Result<Limits, PackageError> {
+    budget.check_time()?;
+    let elapsed = budget.started.elapsed().as_millis().min(u64::MAX as u128) as u64;
+    let mut remaining = budget.limits.clone();
+    remaining.max_processing_millis = remaining.max_processing_millis.saturating_sub(elapsed);
+    if remaining.max_processing_millis == 0 {
+        return Err(crate::limits::LimitError::new(
+            "processing milliseconds",
+            budget.limits.max_processing_millis,
+            elapsed.saturating_add(1),
+        )
+        .into());
+    }
+    Ok(remaining)
+}
+
+fn simple_text(node: &XmlNode) -> Result<&str, PackageError> {
+    if !node.children.is_empty() {
+        return Err(malformed(format!(
+            "{} requires simple text content and cannot contain child elements",
+            node.local_name()
+        )));
+    }
+    Ok(&node.text)
+}
+
+fn property_text<'a>(root: &'a XmlNode, local: &str) -> Result<Option<&'a str>, PackageError> {
+    let mut nodes = root
+        .children
+        .iter()
+        .filter(|node| node.namespace() == root.namespace() && node.local_name() == local);
+    let value = nodes.next().map(simple_text).transpose()?;
+    if nodes.next().is_some() {
+        return Err(malformed(format!("duplicate extended property {local}")));
+    }
+    Ok(value)
+}
+
+fn copied(value: &str, budget: &mut Budget<'_>) -> Result<String, PackageError> {
+    budget.text(value)?;
+    Ok(value.to_owned())
+}
+
+fn copied_option(
+    value: Option<&str>,
+    budget: &mut Budget<'_>,
+) -> Result<Option<String>, PackageError> {
+    value.map(|value| copied(value, budget)).transpose()
+}
+
+fn counted_attributes(
+    node: &XmlNode,
+    budget: &mut Budget<'_>,
+) -> Result<BTreeMap<String, String>, PackageError> {
+    let mut result = BTreeMap::new();
+    for attribute in &node.attributes {
+        if extensions::formatting_attribute(node, &attribute.name) {
+            continue;
+        }
+        let key = match &attribute.name.namespace {
+            Some(namespace) => format!("{{{namespace}}}{}", attribute.name.local_name),
+            None => attribute.name.local_name.clone(),
+        };
+        budget.text(&key)?;
+        let value = copied(&attribute.value, budget)?;
+        result.insert(key, value);
+    }
+    Ok(result)
+}
+
+fn address(value: &str) -> Result<CellAddress, PackageError> {
+    value
+        .parse()
+        .map_err(|_| malformed(format!("invalid cell address: {value}")))
+}
+
+fn range(value: &str) -> Result<CellRange, PackageError> {
+    value
+        .parse()
+        .map_err(|_| malformed(format!("invalid cell range: {value}")))
+}
+
+type Features = BTreeMap<String, (CoverageStatus, BTreeSet<String>)>;
+
+fn mark(features: &mut Features, feature: &str, part: &str, unsupported: bool) {
+    let state = if unsupported {
+        CoverageStatus::PresentButUnsupported
+    } else {
+        CoverageStatus::Extracted
+    };
+    if let Some((status, parts)) = features.get_mut(feature) {
+        if unsupported {
+            *status = state;
+        }
+        if !parts.contains(part) {
+            parts.insert(part.to_owned());
+        }
+    } else {
+        features.insert(
+            feature.to_owned(),
+            (state, BTreeSet::from([part.to_owned()])),
+        );
+    }
+}
+
+fn diagnostic(
+    output: &mut Vec<Diagnostic>,
+    budget: &mut Budget<'_>,
+    code: &str,
+    message: &str,
+    part: &str,
+    source: Option<SourceRef>,
+    severity: Severity,
+) -> Result<(), PackageError> {
+    let mut entry = Diagnostic::new(copied(code, budget)?, severity, copied(message, budget)?);
+    entry.part = Some(copied(part, budget)?);
+    entry.source = source;
+    output.push(entry);
+    Ok(())
+}
+
+fn source(hash: &FileHash, sheet_id: &str, address: CellAddress) -> SourceRef {
+    SourceRef {
+        file_hash: hash.clone(),
+        sheet_id: sheet_id.to_owned(),
+        range: CellRange::single(address),
+    }
+}
+
+fn count_hint(
+    node: &XmlNode,
+    actual: usize,
+    part: &str,
+    budget: &mut Budget<'_>,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Result<bool, PackageError> {
+    let Some(declared) = node.attr("count") else {
+        return Ok(false);
+    };
+    let mismatch = parse_uint(declared).map(|count| count as usize) != Some(actual);
+    if mismatch {
+        diagnostic(
+            diagnostics,
+            budget,
+            "declared_count_mismatch",
+            &format!(
+                "{} declares count={declared}; parsed {actual} actual records",
+                node.local_name()
+            ),
+            part,
+            None,
+            Severity::Info,
+        )?;
+    }
+    Ok(mismatch)
+}
+
+fn clone_raw(value: &RawValue, budget: &mut Budget<'_>) -> Result<RawValue, PackageError> {
+    match value {
+        RawValue::Missing => Ok(RawValue::Missing),
+        RawValue::Empty => Ok(RawValue::Empty),
+        RawValue::Text(text) => Ok(RawValue::Text(copied(text, budget)?)),
+    }
+}
+
+fn legacy_content(
+    bytes: &[u8],
+    file_name: Option<String>,
+    budget: &Budget<'_>,
+) -> Result<crate::content::ContentWorkbook, PackageError> {
+    let workbook = crate::legacy::extract_bytes(bytes, file_name, budget.limits)
+        .map_err(|error| global_time_error(error, budget))?;
+    budget.check_time()?;
+    let canonical_values = workbook
+        .sheets
+        .iter()
+        .flat_map(|sheet| &sheet.cells)
+        .filter(|cell| cell.stored.value.is_some())
+        .count() as u64;
+    Ok(crate::content::ContentWorkbook {
+        workbook,
+        report: crate::content::ContentReadReport {
+            backend: "sparse-legacy-records".into(),
+            canonical_values,
+            fallbacks: vec![crate::content::ContentFallback {
+                sheet_id: None,
+                reason: "CFB Workbook content uses the native sparse legacy record reader".into(),
+            }],
+            total_micros: crate::content::micros(budget.started),
+            ..Default::default()
+        },
+    })
+}
+
+fn legacy_xml_content(
+    bytes: &[u8],
+    file_name: Option<String>,
+    budget: &mut Budget<'_>,
+) -> Result<crate::content::ContentWorkbook, PackageError> {
+    let workbook = legacy_xml::extract(bytes, file_name, budget)?;
+    let canonical_values = workbook
+        .sheets
+        .iter()
+        .flat_map(|s| &s.cells)
+        .filter(|cell| cell.stored.value.is_some())
+        .count() as u64;
+    budget.check_time()?;
+    Ok(crate::content::ContentWorkbook {
+        workbook,
+        report: crate::content::ContentReadReport {
+            backend: "sparse-spreadsheetml-2003".into(),
+            canonical_values,
+            total_micros: crate::content::micros(budget.started),
+            ..Default::default()
+        },
+    })
+}
+
+/// Extract a supported unencrypted spreadsheet, irrespective of its extension.
+/// Limits cover the whole operation, including hashing/package inspection.
+pub fn extract_path(path: impl AsRef<Path>, limits: &Limits) -> Result<Workbook, PackageError> {
+    let started = Instant::now();
+    limits.validate()?;
+    let path = path.as_ref();
+    let mut budget = Budget::new(limits, started);
+    let bytes = read_input_bytes(path, limits.max_input_bytes)
+        .map_err(|error| global_time_error(error, &budget))?;
+    budget.check_time()?;
+    let file_name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned());
+    if legacy_xml::matches(&bytes) {
+        return legacy_xml::extract(&bytes, file_name, &mut budget);
+    }
+    if bytes.starts_with(crate::legacy::cfb::MAGIC) || crate::legacy::is_raw_biff(&bytes) {
+        let result = crate::legacy::extract_bytes(&bytes, file_name, limits)
+            .map_err(|error| global_time_error(error, &budget))?;
+        budget.check_time()?;
+        return Ok(result);
+    }
+    let package =
+        Package::from_bytes(bytes, limits).map_err(|error| global_time_error(error, &budget))?;
+    extract_package(&package, file_name, &mut budget, None)
+}
+
+/// Byte-based counterpart for callers that already own the original package.
+pub fn extract_bytes(bytes: Vec<u8>, limits: &Limits) -> Result<Workbook, PackageError> {
+    let started = Instant::now();
+    limits.validate()?;
+    let mut budget = Budget::new(limits, started);
+    Limits::check("input bytes", bytes.len() as u64, limits.max_input_bytes)?;
+    if legacy_xml::matches(&bytes) {
+        return legacy_xml::extract(&bytes, None, &mut budget);
+    }
+    if bytes.starts_with(crate::legacy::cfb::MAGIC) || crate::legacy::is_raw_biff(&bytes) {
+        let result = crate::legacy::extract_bytes(&bytes, None, limits)
+            .map_err(|error| global_time_error(error, &budget))?;
+        budget.check_time()?;
+        return Ok(result);
+    }
+    let package =
+        Package::from_bytes(bytes, limits).map_err(|error| global_time_error(error, &budget))?;
+    budget.check_time()?;
+    extract_package(&package, None, &mut budget, None)
+}
+
+pub(crate) fn extract_content_path(
+    path: &Path,
+    limits: &Limits,
+    derive_formula_text: bool,
+) -> Result<crate::content::ContentWorkbook, PackageError> {
+    let started = Instant::now();
+    limits.validate()?;
+    let mut budget = Budget::new(limits, started);
+    budget.derive_formula_text = derive_formula_text;
+    let bytes = read_input_bytes(path, limits.max_input_bytes)
+        .map_err(|error| global_time_error(error, &budget))?;
+    let file_name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned());
+    extract_content_input(bytes, file_name, &mut budget)
+}
+
+pub(crate) fn extract_content_bytes(
+    bytes: Vec<u8>,
+    limits: &Limits,
+    derive_formula_text: bool,
+) -> Result<crate::content::ContentWorkbook, PackageError> {
+    let started = Instant::now();
+    limits.validate()?;
+    let mut budget = Budget::new(limits, started);
+    budget.derive_formula_text = derive_formula_text;
+    Limits::check("input bytes", bytes.len() as u64, limits.max_input_bytes)?;
+    extract_content_input(bytes, None, &mut budget)
+}
+
+fn extract_content_input(
+    bytes: Vec<u8>,
+    file_name: Option<String>,
+    budget: &mut Budget<'_>,
+) -> Result<crate::content::ContentWorkbook, PackageError> {
+    if legacy_xml::matches(&bytes) {
+        return legacy_xml_content(&bytes, file_name, budget);
+    }
+    if bytes.starts_with(crate::legacy::cfb::MAGIC) || crate::legacy::is_raw_biff(&bytes) {
+        return legacy_content(&bytes, file_name, budget);
+    }
+    let package = Package::from_bytes(bytes, budget.limits)
+        .map_err(|error| global_time_error(error, budget))?;
+    extract_content_package(&package, file_name, budget)
+}
+
+fn extract_content_package(
+    package: &Package,
+    file_name: Option<String>,
+    budget: &mut Budget<'_>,
+) -> Result<crate::content::ContentWorkbook, PackageError> {
+    let mut content = crate::content::ContentReader::default();
+    content.report.package_micros = crate::content::micros(budget.started);
+    let mut workbook = extract_package(package, file_name, budget, Some(&mut content))?;
+    content.finish_report();
+    if !budget.derive_formula_text {
+        content.report.backend.push_str("-saved-values");
+    }
+    workbook.extractor.backend = copied(&content.report.backend, budget)?;
+    if content.report.omitted_blank_cells != 0 {
+        if let Some(coverage) = workbook
+            .coverage
+            .iter_mut()
+            .find(|item| item.feature == "cells")
+        {
+            coverage.detail = Some(copied(
+                &format!(
+                    "Saved-content projection; {} simple blank cell records omitted. Use canonical extraction to inspect every stored record.",
+                    content.report.omitted_blank_cells
+                ),
+                budget,
+            )?);
+        }
+    }
+    content.report.total_micros = crate::content::micros(budget.started);
+    Ok(crate::content::ContentWorkbook {
+        workbook,
+        report: content.report,
+    })
+}
+
+fn extract_package(
+    package: &Package,
+    file_name: Option<String>,
+    budget: &mut Budget<'_>,
+    mut content: Option<&mut crate::content::ContentReader>,
+) -> Result<Workbook, PackageError> {
+    let hash = FileHash::parse(package.sha256())
+        .map_err(|_| malformed("internal SHA-256 identity is invalid"))?;
+    let mut workbook = Workbook::new(
+        SourceFile {
+            sha256: hash,
+            size_bytes: package.input_size(),
+            file_name,
+        },
+        DetectedFormat::OoxmlSpreadsheet,
+        ExtractorInfo {
+            name: env!("CARGO_PKG_NAME").into(),
+            version: crate::EXTRACTOR_VERSION.to_owned(),
+            backend: "sparse-ooxml-xml".to_owned(),
+            backend_version: crate::EXTRACTOR_VERSION.to_owned(),
+        },
+    );
+    for warning in package.compatibility_warnings() {
+        let mut entry = Diagnostic::new(
+            copied(warning.code, budget)?,
+            Severity::Warning,
+            copied(&warning.message, budget)?,
+        );
+        entry.part = copied_option(warning.part.as_deref(), budget)?;
+        workbook.diagnostics.push(entry);
+    }
+    let part = package.workbook_part();
+    let document = xml_part(package, part, budget)?;
+    if document.root.local_name() != "workbook" || !spreadsheet(&document.root) {
+        return Err(malformed("invalid workbook root"));
+    }
+    let root = &document.root;
+    let relationships = package.relationships(part)?;
+    let mut supported = BTreeSet::from([part.to_owned()]);
+    let mut inventoried_worksheets = BTreeSet::new();
+    let mut observed_worksheets = BTreeMap::new();
+    let mut features = Features::new();
+    if !matches!(
+        root.namespace(),
+        Some(SPREADSHEET_NS | STRICT_SPREADSHEET_NS)
+    ) {
+        mark(&mut features, "extensions", part, true);
+        diagnostic(
+            &mut workbook.diagnostics,
+            budget,
+            "pre_release_spreadsheetml",
+            "Pre-release Excel 2007 SpreadsheetML cells, shared strings, and number formats are extracted; other beta-specific presentation structures are not interpreted",
+            part,
+            None,
+            Severity::Warning,
+        )?;
+    }
+    let date1904 = if let Some(properties) = singleton(root, "workbookPr")? {
+        workbook.date_system_attribute = copied_option(properties.attr("date1904"), budget)?;
+        optional_bool(properties, "date1904")?.unwrap_or(false)
+    } else {
+        false
+    };
+    workbook.date_system = if date1904 {
+        DateSystem::Excel1904
+    } else if root.namespace() == Some(STRICT_SPREADSHEET_NS)
+        && root.attr("conformance") == Some("strict")
+    {
+        DateSystem::Gregorian1900
+    } else {
+        DateSystem::Excel1900
+    };
+    mark(&mut features, "date_system", part, false);
+    if let Some(properties) = singleton(root, "calcPr")? {
+        workbook.calculation_properties = Some(CalculationProperties {
+            source_part: copied(part, budget)?,
+            attributes: counted_attributes(properties, budget)?,
+        });
+        mark(&mut features, "calculation_properties", part, false);
+    }
+    if let Some(rel) = singleton_relationship(&relationships, "styles")? {
+        let target = internal_target(rel)?;
+        workbook.styles = parse_styles(package, target, budget, &mut workbook.diagnostics)?;
+        supported.insert(target.to_owned());
+        mark(&mut features, "number_formats", target, false);
+    }
+    let strings = if let Some(rel) = singleton_relationship(&relationships, "sharedStrings")? {
+        let target = internal_target(rel)?;
+        supported.insert(target.to_owned());
+        mark(&mut features, "shared_strings", target, false);
+        parse_strings(package, target, budget)?
+    } else {
+        Vec::new()
+    };
+    let sheet_nodes =
+        singleton(root, "sheets")?.map(|sheets| children(sheets, "sheet").collect::<Vec<_>>());
+    if let Some(nodes) = &sheet_nodes {
+        Limits::check("sheets", nodes.len() as u64, budget.limits.max_sheets)?;
+    }
+    if let Some(reader) = content.as_deref_mut() {
+        reader.open(package, strings.len(), budget.limits)?;
+        budget.check_time()?;
+    }
+    let mut sheet_ids = BTreeSet::new();
+    if let Some(nodes) = sheet_nodes {
+        let workbook_styles = WorkbookStyles::new(&workbook.styles);
+        for (index, node) in nodes.into_iter().enumerate() {
+            budget.check_time()?;
+            let order = u32::try_from(index).map_err(|_| malformed("sheet order overflow"))?;
+            let source_sheet_id = node.attr("sheetId");
+            let candidate = source_sheet_id
+                .map(|id| format!("sheet:{id}"))
+                .unwrap_or_else(|| format!("sheet:order:{order}"));
+            let id = if sheet_ids.contains(&candidate) {
+                diagnostic(
+                    &mut workbook.diagnostics,
+                    budget,
+                    "duplicate_source_sheet_id",
+                    "Original sheetId is duplicated; stable order is used to keep sheet identities distinct",
+                    part,
+                    None,
+                    Severity::Warning,
+                )?;
+                format!("sheet:order:{order}")
+            } else {
+                candidate
+            };
+            if !sheet_ids.insert(id.clone()) {
+                return Err(malformed("sheet identifiers cannot be made unique"));
+            }
+            let rel_id =
+                relationship_id(node).ok_or_else(|| malformed("sheet has no relationship id"))?;
+            let rel = relationship(&relationships, rel_id)?;
+            let target = internal_target(rel)?;
+            let mut sheet = Sheet::new(
+                copied(&id, budget)?,
+                copied(required_attr(node, "name")?, budget)?,
+                order,
+                copied(target, budget)?,
+            );
+            sheet.source_sheet_id = copied_option(source_sheet_id, budget)?;
+            sheet.relationship_id = Some(copied(rel_id, budget)?);
+            sheet.visibility = match node.attr("state") {
+                None | Some("visible") => SheetVisibility::Visible,
+                Some("hidden") => SheetVisibility::Hidden,
+                Some("veryHidden") => SheetVisibility::VeryHidden,
+                Some(state) => return Err(malformed(format!("invalid sheet visibility {state}"))),
+            };
+            if standard_relationship(rel, "worksheet") {
+                let (comment_parts, observed) = worksheet::parse_sheet(
+                    package,
+                    &mut sheet,
+                    &strings,
+                    &workbook_styles,
+                    &workbook.source.sha256,
+                    budget,
+                    &mut features,
+                    content.as_deref_mut(),
+                )?;
+                supported.insert(target.to_owned());
+                inventoried_worksheets.insert(target.to_owned());
+                match observed {
+                    Some(observed) => observed_worksheets.insert(target.to_owned(), observed),
+                    // A projection's observations would not describe the original part.
+                    None => observed_worksheets.remove(target),
+                };
+                supported.extend(comment_parts);
+            } else if standard_relationship(rel, "chartsheet") {
+                let document = xml_part(package, target, budget)?;
+                if !spreadsheet(&document.root) || document.root.local_name() != "chartsheet" {
+                    return Err(malformed("chartsheet part has an invalid root"));
+                }
+                let sheet_relationships = package.relationships(target)?;
+                drawing_text::extract(
+                    package,
+                    &document.root,
+                    &sheet_relationships,
+                    &mut sheet,
+                    budget,
+                    &mut features,
+                )?;
+                supported.insert(target.to_owned());
+            } else {
+                // Preserve sheet inventory for macro sheets, while
+                // making the absence of extracted cells explicit.
+                package.read_part(target)?;
+                mark(&mut features, "unsupported_sheet_types", target, true);
+                diagnostic(
+                    &mut sheet.diagnostics,
+                    budget,
+                    "unsupported_sheet_type",
+                    &format!(
+                        "Sheet relationship type {} is inventoried but not extracted",
+                        rel.relationship_type
+                    ),
+                    target,
+                    None,
+                    Severity::Warning,
+                )?;
+            }
+            workbook.sheets.push(sheet);
+        }
+    }
+    if let Some(names) = singleton(root, "definedNames")? {
+        for node in children(names, "definedName") {
+            let scope = match node.attr("localSheetId") {
+                None => NameScope::Workbook,
+                Some(local) => {
+                    let index = uint(local, "defined name localSheetId")?;
+                    match workbook.sheets.get(index as usize) {
+                        Some(sheet) => NameScope::Sheet {
+                            sheet_id: copied(&sheet.id, budget)?,
+                        },
+                        None => {
+                            mark(&mut features, "defined_names", part, true);
+                            diagnostic(
+                                &mut workbook.diagnostics,
+                                budget,
+                                "unresolved_defined_name_scope",
+                                "Defined name localSheetId is outside workbook sheet order",
+                                part,
+                                None,
+                                Severity::Warning,
+                            )?;
+                            NameScope::Unresolved {
+                                local_sheet_id: copied(local, budget)?,
+                            }
+                        }
+                    }
+                }
+            };
+            let raw_name = required_attr(node, "name")?;
+            let name = if let Some(decoded) = crate::xstring::decoded_if_complete(raw_name) {
+                budget.text(&decoded)?;
+                decoded
+            } else {
+                copied(raw_name, budget)?
+            };
+            workbook.defined_names.push(DefinedName {
+                name,
+                definition: copied(simple_text(node)?, budget)?,
+                scope,
+                hidden: optional_bool(node, "hidden")?.unwrap_or(false),
+                attributes: counted_attributes(node, budget)?,
+                resolved_ranges: Vec::new(),
+            });
+            mark(&mut features, "defined_names", part, false);
+        }
+    }
+    if let Some(references) = singleton(root, "externalReferences")? {
+        for node in children(references, "externalReference") {
+            let id = relationship_id(node)
+                .ok_or_else(|| malformed("externalReference has no relationship id"))?;
+            let rel = relationship(&relationships, id)?;
+            workbook.external_references.push(ExternalReference {
+                formula_index: None,
+                virtual_path: None,
+                relationship_id: Some(copied(id, budget)?),
+                target: Some(copied(&rel.target, budget)?),
+                part: copied_option(rel.resolved_target.as_deref(), budget)?,
+            });
+            mark(&mut features, "external_references", part, true);
+        }
+    }
+    for (owner, relationships) in package.all_relationships() {
+        for rel in relationships {
+            if rel.target_mode == TargetMode::External
+                && rel.relationship_type.rsplit('/').next() != Some("hyperlink")
+            {
+                workbook.external_references.push(ExternalReference {
+                    formula_index: None,
+                    virtual_path: None,
+                    relationship_id: Some(copied(&rel.id, budget)?),
+                    target: Some(copied(&rel.target, budget)?),
+                    part: Some(copied(owner, budget)?),
+                });
+            }
+        }
+    }
+    for owner in package.unaddressable_external_relationship_sources() {
+        workbook.external_references.push(ExternalReference {
+            formula_index: None,
+            virtual_path: None,
+            relationship_id: None,
+            target: None,
+            part: Some(copied(owner, budget)?),
+        });
+        mark(&mut features, "external_references", owner, true);
+    }
+    for app_part in package.part_names() {
+        if package
+            .content_type(app_part)
+            .is_some_and(|content_type| content_type.ends_with("extended-properties+xml"))
+            || app_part == "docProps/app.xml"
+        {
+            let properties = xml_part(package, app_part, budget)?;
+            if !properties.root.is(EXTENDED_PROPERTIES_NS, "Properties")
+                && !properties
+                    .root
+                    .is(STRICT_EXTENDED_PROPERTIES_NS, "Properties")
+            {
+                return Err(malformed(format!(
+                    "invalid extended properties root in {app_part}"
+                )));
+            }
+            let application = property_text(&properties.root, "Application")?;
+            let version = property_text(&properties.root, "AppVersion")?;
+            workbook.producer = Some(ProducerInfo {
+                application: copied_option(application, budget)?,
+                version: copied_option(version, budget)?,
+                source_part: copied(app_part, budget)?,
+            });
+            supported.insert(app_part.to_owned());
+            break;
+        }
+    }
+    pivots::extract_workbook(
+        package,
+        root,
+        &relationships,
+        &mut workbook,
+        budget,
+        &mut supported,
+        &mut features,
+    )?;
+    extended_metadata::extract_workbook(
+        package,
+        &relationships,
+        &mut workbook,
+        budget,
+        &mut supported,
+        &mut features,
+    )?;
+    vendor_extensions::extract_workbook(
+        package,
+        &relationships,
+        &mut workbook,
+        budget,
+        &mut supported,
+        &mut features,
+    )?;
+    cell_metadata::extract_workbook(
+        package,
+        &relationships,
+        &mut workbook,
+        budget,
+        &mut supported,
+        &mut features,
+    )?;
+    drawing_text::describe_pictures(
+        package,
+        &mut workbook.sheets,
+        budget,
+        &mut features,
+        &mut supported,
+    )?;
+    workbook.package_parts = inventory::inventory_package(
+        package,
+        &supported,
+        &inventoried_worksheets,
+        observed_worksheets,
+        budget,
+        &mut features,
+        &mut workbook.extension_content,
+        &mut workbook.opaque_extensions,
+    )?;
+    let checked_features = [
+        "cells",
+        "typed_values",
+        "formulas",
+        "formula_metadata",
+        "number_formats",
+        "shared_strings",
+        "date_system",
+        "calculation_properties",
+        "visibility",
+        "merged_ranges",
+        "defined_names",
+        "hyperlinks",
+        "comments",
+        "macros",
+        "charts",
+        "drawings",
+        "pivot_tables",
+        "pivot_structures",
+        "external_references",
+        "extensions",
+        "extension_content",
+        "opaque_extensions",
+        "data_validation_extensions",
+        "people",
+        "xml_mappings",
+        "cell_metadata",
+        "dynamic_arrays",
+        "rich_values",
+        "tables",
+        "data_validation",
+        "rich_text_formatting",
+        "ooxml_text_escapes",
+        "style_inheritance",
+        "threaded_comments",
+        "calculation_chain",
+        "unsupported_sheet_types",
+        "unrecognized_parts",
+    ];
+    // Every NotPresent status below follows enumeration of all package parts,
+    // relationships and safely parsed XML; it is not inferred from cell output.
+    for feature in checked_features {
+        let (status, parts) = features
+            .remove(feature)
+            .unwrap_or((CoverageStatus::NotPresent, BTreeSet::new()));
+        let mut coverage = FeatureCoverage::new(feature, status);
+        coverage.parts = parts.into_iter().collect();
+        coverage.sheet_ids = workbook
+            .sheets
+            .iter()
+            .filter(|sheet| coverage.parts.contains(&sheet.part))
+            .map(|sheet| sheet.id.clone())
+            .collect();
+        if status == CoverageStatus::PresentButUnsupported {
+            workbook.extraction_status = ExtractionStatus::Partial;
+            let detail = match feature {
+                "ooxml_text_escapes" => {
+                    "Cell text escapes are decoded once; original spellings and escapes in other metadata or invalid Unicode sequences are retained"
+                }
+                "rich_text_formatting" => {
+                    "Some rich-text evidence remains outside the extracted cell and comment runs"
+                }
+                "extensions" => {
+                    "Extension presence is inventoried independently, including unselected compatibility branches; extension semantics are not interpreted"
+                }
+                "external_references" => {
+                    "External workbook/reference content is inventoried; no remote resource is opened"
+                }
+                "style_inheritance" => {
+                    "Some inherited number formats remain unresolved; original style records are retained"
+                }
+                _ => {
+                    "Present content or metadata is preserved or inventoried where supported; this feature is not fully interpreted"
+                }
+            };
+            coverage.detail = Some(copied(detail, budget)?);
+            diagnostic(
+                &mut workbook.diagnostics,
+                budget,
+                &format!("unsupported_{feature}"),
+                detail,
+                coverage.parts.first().map(String::as_str).unwrap_or(part),
+                None,
+                Severity::Warning,
+            )?;
+        }
+        workbook.coverage.push(coverage);
+    }
+    let picture_parts = features
+        .remove("images")
+        .map(|(_, parts)| parts)
+        .unwrap_or_default();
+    crate::images::finish(&mut workbook, "DrawingML", picture_parts, |text| {
+        budget.text(text)
+    })?;
+    if let Some((status, parts)) = features.remove("drawing_text") {
+        let mut coverage = FeatureCoverage::new("drawing_text", status);
+        coverage.parts = parts.into_iter().collect();
+        coverage.sheet_ids = workbook
+            .sheets
+            .iter()
+            .filter(|sheet| !sheet.drawing_text.is_empty())
+            .map(|sheet| sheet.id.clone())
+            .collect();
+        workbook.coverage.push(coverage);
+    }
+    if workbook
+        .diagnostics
+        .iter()
+        .chain(
+            workbook
+                .sheets
+                .iter()
+                .flat_map(|sheet| sheet.diagnostics.iter()),
+        )
+        .any(|diagnostic| diagnostic.severity == Severity::Warning)
+    {
+        workbook.extraction_status = ExtractionStatus::Partial;
+    }
+    budget.check_time()?;
+    Ok(workbook)
+}

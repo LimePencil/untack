@@ -1,0 +1,859 @@
+//! CLI/library parity and independently specified agent workflows.
+
+mod support;
+
+use serde_json::Value;
+use std::{
+    path::Path,
+    process::{Command, Output},
+};
+use support::{TestDirectory, fixture};
+use untack_core::tables::{self, MarkdownLimits, TableOptions};
+use untack_core::{
+    extract::extract_path,
+    limits::Limits,
+    model::{CellValue, ExtractionStatus},
+    query::{self, FindRequest, InspectRequest, QueryOptions, QueryResponse, ReadRequest},
+};
+
+fn cli(operation: &str, input: &Path, arguments: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_untack"))
+        .arg(operation)
+        .arg(input)
+        .args(arguments)
+        .output()
+        .unwrap()
+}
+
+fn decoded(output: &Output) -> Value {
+    assert!(
+        matches!(output.status.code(), Some(0 | 2)),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.stderr.is_empty());
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+fn assert_parity(output: &Output, response: &QueryResponse) {
+    assert_eq!(decoded(output), serde_json::to_value(response).unwrap());
+    assert_eq!(
+        output.stdout,
+        query::bounded_json(response, 8 * 1024 * 1024).unwrap()
+    );
+}
+
+#[test]
+fn inspect_find_read_extract_share_the_public_library_and_real_source_hash() {
+    let input = fixture("agent-report");
+    let limits = Limits::default();
+    let workbook = extract_path(&input, &limits).unwrap();
+    assert_parity(
+        &cli("inspect", &input, &[]),
+        &query::inspect(&workbook, &InspectRequest::default(), &limits).unwrap(),
+    );
+    let find_request = FindRequest {
+        options: QueryOptions::default(),
+        query: "총사업비".into(),
+        sheet: None,
+        case_sensitive: true,
+        include_formulas: false,
+        context_radius: 1,
+    };
+    let found = query::find(&workbook, &find_request, &limits).unwrap();
+    assert_parity(&cli("find", &input, &["--query", "총사업비"]), &found);
+    assert_eq!(found.items.len(), 1);
+    assert_eq!(found.items[0].source.file_hash, workbook.source.sha256);
+    assert_eq!(found.items[0].source.range.unwrap().to_string(), "A8");
+    let read_request = ReadRequest {
+        cells_only: false,
+        options: QueryOptions::default(),
+        sheet: "사업비".into(),
+        range: "A8:B8".parse().unwrap(),
+    };
+    let read = query::read(&workbook, &read_request, &limits).unwrap();
+    assert_parity(
+        &cli("read", &input, &["--sheet", "사업비", "--range", "A8:B8"]),
+        &read,
+    );
+    let total = read
+        .items
+        .iter()
+        .find(|item| item.kind == "cell" && item.source.range.unwrap().to_string() == "B8")
+        .unwrap();
+    assert_eq!(total.data["formula"]["text"], "SUM(B4:B5)");
+    assert_eq!(total.data["formula"]["cache"]["value"]["value"], 3000.0);
+    assert_eq!(total.data["formula"]["cache"]["freshness"], "unknown");
+    let extracted = cli("extract", &input, &["--format", "json"]);
+    assert_eq!(
+        decoded(&extracted),
+        serde_json::to_value(&workbook).unwrap()
+    );
+    assert_eq!(
+        extracted.stdout,
+        query::bounded_json(&workbook, limits.max_output_bytes).unwrap()
+    );
+}
+
+fn read_next_to_label(label: &str, sheet: &str, label_address: &str, range: &str) -> Value {
+    let input = fixture("settlement");
+    let hash = "80107c72cbdc4122dad9ecb63e15486456cdbb7cef40e67374bb619e503b79e1";
+    let found = decoded(&cli("find", &input, &["--query", label, "--context", "0"]));
+    let items = found["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    let source = &items[0]["source"];
+    assert_eq!(source["file_hash"], hash);
+    assert_eq!(source["range"], label_address);
+    assert_eq!(source["sheet_id"], sheet);
+
+    let read = decoded(&cli(
+        "read",
+        &input,
+        &[
+            "--sheet",
+            source["sheet_id"].as_str().unwrap(),
+            "--range",
+            range,
+            "--cells-only",
+        ],
+    ));
+    for cell in read["items"].as_array().unwrap() {
+        assert_eq!(cell["source"]["sheet_id"], sheet);
+        assert_eq!(cell["source"]["file_hash"], hash);
+        assert_eq!(cell["data"]["formula"]["cache"]["freshness"], "unknown");
+    }
+    read
+}
+
+#[test]
+fn formula_context_identifies_hidden_sheet_and_distinguishes_shared_formula_text() {
+    let read = read_next_to_label("Travel allowance", "sheet:2", "A3", "B3:C3");
+    assert_eq!(read["read_scope"]["sheet_visibility"], "hidden");
+    let cells = read["items"].as_array().unwrap();
+    assert_eq!(cells.len(), 2);
+    assert_eq!(cells[0]["source"]["range"], "B3");
+    let master = &cells[0]["data"]["formula"];
+    assert_eq!(master["kind"], "shared");
+    assert_eq!(master["range"], "B3:C3");
+    assert_eq!(master["shared_index"], 0);
+    assert_eq!(master["text"], "B4*2");
+    assert_eq!(master["cache"]["value"]["value"], 12.0);
+
+    assert_eq!(cells[1]["source"]["range"], "C3");
+    let follower = &cells[1]["data"]["formula"];
+    assert_eq!(follower["shared_index"], master["shared_index"]);
+    assert_eq!(follower["text"], "");
+    assert_eq!(follower["derived_expression"]["value"], "C4*2");
+    assert_eq!(follower["cache"]["value"]["value"], 16.0);
+}
+
+#[test]
+fn formula_context_preserves_original_array_expression_and_saved_error() {
+    let read = read_next_to_label("Rate adjustment", "sheet:1", "A2", "B2");
+    let cells = read["items"].as_array().unwrap();
+    assert_eq!(cells.len(), 1);
+    assert_eq!(cells[0]["source"]["range"], "B2");
+    let formula = &cells[0]["data"]["formula"];
+    assert_eq!(formula["kind"], "array");
+    assert_eq!(formula["range"], "B2");
+    assert_eq!(formula["text"], "SUM(AdjustmentRates)");
+    assert_eq!(formula["cache"]["value"]["type"], "error");
+    assert_eq!(formula["cache"]["value"]["value"], "#NAME?");
+}
+
+#[test]
+fn agent_can_sum_selected_evidence_and_explicitly_choose_hidden_policy() {
+    let input = fixture("agent-report");
+    let with_hidden = decoded(&cli(
+        "read",
+        &input,
+        &["--sheet", "사업비", "--range", "B4:B6"],
+    ));
+    let visible = decoded(&cli(
+        "read",
+        &input,
+        &["--sheet", "사업비", "--range", "B4:B6", "--exclude-hidden"],
+    ));
+    fn numbers(value: &Value) -> Vec<f64> {
+        value["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == "cell")
+            .map(|item| item["data"]["stored"]["value"]["value"].as_f64().unwrap())
+            .collect()
+    }
+    assert_eq!(numbers(&with_hidden), [1200.0, 1800.0, 500.0]);
+    assert_eq!(numbers(&with_hidden).into_iter().sum::<f64>(), 3500.0);
+    assert_eq!(numbers(&visible).into_iter().sum::<f64>(), 3000.0);
+    assert_eq!(with_hidden["include_hidden"], true);
+    assert_eq!(visible["include_hidden"], false);
+    let hidden = cli("read", &input, &["--sheet", "보관", "--range", "B2"]);
+    assert!(
+        decoded(&hidden)["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["kind"] == "cell")
+    );
+    let rejected = cli(
+        "read",
+        &input,
+        &["--sheet", "보관", "--range", "B2", "--exclude-hidden"],
+    );
+    assert_eq!(rejected.status.code(), Some(1));
+    assert!(rejected.stdout.is_empty());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&rejected.stderr).unwrap()["error"]["code"],
+        "hidden_sheet_excluded"
+    );
+}
+
+#[test]
+fn long_cell_text_is_recoverable_and_missing_hash_or_changed_bytes_are_rejected() {
+    let input = fixture("agent-report");
+    let first = cli(
+        "read",
+        &input,
+        &[
+            "--sheet",
+            "사업비",
+            "--range",
+            "B11",
+            "--text-limit",
+            "1024",
+        ],
+    );
+    assert_eq!(first.status.code(), Some(2));
+    let response = decoded(&first);
+    let hash = response["file_hash"].as_str().unwrap();
+    let mut recovered = String::new();
+    let mut offset = 0;
+    loop {
+        let offset_text = offset.to_string();
+        let result = cli(
+            "read",
+            &input,
+            &[
+                "--sheet",
+                "사업비",
+                "--range",
+                "B11",
+                "--text-limit",
+                "1024",
+                "--text-offset",
+                &offset_text,
+                "--expected-file-hash",
+                hash,
+            ],
+        );
+        let response = decoded(&result);
+        let item = response["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["kind"] == "cell")
+            .unwrap();
+        recovered.push_str(item["data"]["stored"]["value"]["value"].as_str().unwrap());
+        let window = item["text_windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|window| window["path"] == "/stored/value/value")
+            .unwrap();
+        if let Some(next) = window["next_offset"].as_u64() {
+            offset = next;
+        } else {
+            break;
+        }
+    }
+    assert_eq!(recovered, "한글😀".repeat(2000));
+    let missing_hash = cli(
+        "read",
+        &input,
+        &[
+            "--sheet",
+            "사업비",
+            "--range",
+            "B11",
+            "--text-offset",
+            "1024",
+        ],
+    );
+    assert_eq!(missing_hash.status.code(), Some(1));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&missing_hash.stderr).unwrap()["error"]["code"],
+        "missing_expected_hash"
+    );
+    let changed = cli(
+        "read",
+        &fixture("cell-semantics"),
+        &[
+            "--sheet",
+            "의미",
+            "--range",
+            "A4",
+            "--text-offset",
+            "1",
+            "--expected-file-hash",
+            hash,
+        ],
+    );
+    assert_eq!(changed.status.code(), Some(1));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&changed.stderr).unwrap()["error"]["code"],
+        "changed_input"
+    );
+}
+
+#[test]
+fn queries_reject_changed_workbooks_and_cross_operation_tokens() {
+    let directory = TestDirectory::new("untack-cli-query");
+    let path = directory.path.join("workbook.cell");
+    std::fs::copy(fixture("settlement"), &path).unwrap();
+    let find_options = [
+        "--sheet",
+        "Summary",
+        "--query",
+        "a",
+        "--ignore-case",
+        "--context",
+        "0",
+        "--page-size",
+        "1",
+    ];
+    let read_options = [
+        "--sheet",
+        "Summary",
+        "--range",
+        "A1:B4",
+        "--cells-only",
+        "--page-size",
+        "1",
+    ];
+    let requests = [
+        ("find", find_options.as_slice()),
+        ("read", read_options.as_slice()),
+    ];
+    let first_pages = requests.map(|(operation, options)| decoded(&cli(operation, &path, options)));
+    let token = first_pages[0]["continuation"].as_str().unwrap();
+    let second = decoded(&cli(
+        "find",
+        &path,
+        &[find_options.as_slice(), &["--continuation", token]].concat(),
+    ));
+    assert_eq!(second["start_index"], 1);
+    let crossed = cli(
+        "inspect",
+        &path,
+        &["--page-size", "1", "--continuation", token],
+    );
+    assert_eq!(crossed.status.code(), Some(1));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&crossed.stderr).unwrap()["error"]["code"],
+        "changed_request"
+    );
+    std::fs::copy(fixture("cell-semantics"), &path).unwrap();
+    for ((operation, options), first) in requests.into_iter().zip(first_pages) {
+        for (flag, field) in [
+            ("--continuation", "continuation"),
+            ("--expected-file-hash", "file_hash"),
+        ] {
+            let value = first[field].as_str().unwrap();
+            let rejected = cli(operation, &path, &[options, &[flag, value]].concat());
+            assert_eq!(rejected.status.code(), Some(1), "{operation} {flag}");
+            assert!(rejected.stdout.is_empty(), "{operation} {flag}");
+            assert_eq!(
+                serde_json::from_slice::<Value>(&rejected.stderr).unwrap()["error"]["code"],
+                "changed_input",
+                "{operation} {flag}"
+            );
+        }
+    }
+}
+
+#[test]
+fn canonical_budget_failure_keeps_stdout_empty_and_partial_exit_is_distinct() {
+    let too_small = cli(
+        "extract",
+        &fixture("agent-report"),
+        &["--max-output-bytes", "256"],
+    );
+    assert_eq!(too_small.status.code(), Some(1));
+    assert!(too_small.stdout.is_empty());
+    let error: Value = serde_json::from_slice(&too_small.stderr).unwrap();
+    assert_eq!(error["error"]["code"], "output_limit");
+    assert!(
+        error["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("inspect")
+    );
+    let partial = cli("inspect", &fixture("unsupported-features"), &[]);
+    assert_eq!(partial.status.code(), Some(2));
+    assert_eq!(decoded(&partial)["extraction_status"], "partial");
+    let invalid = cli(
+        "read",
+        &fixture("agent-report"),
+        &["--sheet", "사업비", "--range", "A0"],
+    );
+    assert_eq!(invalid.status.code(), Some(1));
+    assert!(invalid.stdout.is_empty());
+    let invalid_arguments = Command::new(env!("CARGO_BIN_EXE_untack"))
+        .args(["find", "--unknown"])
+        .output()
+        .unwrap();
+    assert_eq!(invalid_arguments.status.code(), Some(1));
+    assert!(invalid_arguments.stdout.is_empty());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&invalid_arguments.stderr).unwrap()["error"]["code"],
+        "invalid_arguments"
+    );
+    let workbook = extract_path(fixture("cell-semantics"), &Limits::default()).unwrap();
+    assert!(matches!(
+        workbook.extraction_status,
+        ExtractionStatus::CompleteForSupportedScope | ExtractionStatus::Partial
+    ));
+    assert!(
+        workbook
+            .sheets
+            .iter()
+            .flat_map(|sheet| &sheet.cells)
+            .any(|cell| matches!(cell.stored.value, Some(CellValue::Number(0.0))))
+    );
+}
+
+#[test]
+fn optional_tables_and_markdown_match_library_and_fail_with_read_recovery() {
+    let input = fixture("agent-tables");
+    let workbook = extract_path(&input, &Limits::default()).unwrap();
+    let suggested = cli("tables", &input, &[]);
+    assert_eq!(
+        decoded(&suggested),
+        serde_json::to_value(tables::suggest_tables(&workbook, &TableOptions::default()).unwrap())
+            .unwrap()
+    );
+    let selected = cli("tables", &input, &["--sheet", "표문맥"]);
+    assert_eq!(
+        decoded(&selected)["candidates"],
+        decoded(&suggested)["candidates"]
+    );
+    let read = cli(
+        "read-table",
+        &input,
+        &["--sheet", "표문맥", "--range", "A1:C10"],
+    );
+    let rendered = tables::read_table(
+        &workbook,
+        &workbook.sheets[0].id,
+        "A1:C10".parse().unwrap(),
+        &MarkdownLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(decoded(&read), serde_json::to_value(&rendered).unwrap());
+    assert_eq!(
+        read.stdout,
+        query::bounded_json(&rendered, 128 * 1024).unwrap()
+    );
+    let explicit_markdown = cli(
+        "read-table",
+        &input,
+        &[
+            "--sheet",
+            "표문맥",
+            "--range",
+            "A1:C10",
+            "--format",
+            "markdown",
+        ],
+    );
+    assert_eq!(explicit_markdown.status.code(), read.status.code());
+    assert_eq!(explicit_markdown.stdout, read.stdout);
+    assert!(explicit_markdown.stderr.is_empty());
+    assert_eq!(rendered.cell_sources.len(), 30);
+    assert!(rendered.markdown.contains("hidden"));
+    let too_large = cli(
+        "read-table",
+        &input,
+        &["--sheet", "표문맥", "--range", "A1:C10", "--max-rows", "1"],
+    );
+    assert_eq!(too_large.status.code(), Some(1));
+    assert!(too_large.stdout.is_empty());
+    let error: Value = serde_json::from_slice(&too_large.stderr).unwrap();
+    assert_eq!(error["error"]["code"], "table_request_failed");
+    assert!(error["error"]["message"].as_str().unwrap().contains("read"));
+}
+
+#[test]
+fn table_header_support_includes_formulas_without_saved_results() {
+    use std::{fs::File, io::Write};
+    use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
+
+    let directory = TestDirectory::new("untack-table-header-support");
+    for (name, cache_xml, cache_state) in [
+        ("uncached.xlsx", "", "missing"),
+        ("cached-zero.xlsx", "<v>0.00</v>", "text"),
+    ] {
+        let source = directory.path.join(name);
+        let mut template = ZipArchive::new(File::open(fixture("agent-tables")).unwrap()).unwrap();
+        let mut workbook = ZipWriter::new(File::create(&source).unwrap());
+        for index in 0..template.len() {
+            let part = template.by_index(index).unwrap();
+            let part_name = part.name().unwrap();
+            if part_name == "xl/worksheets/sheet1.xml" {
+                workbook
+                    .start_file(part_name, SimpleFileOptions::default())
+                    .unwrap();
+                write!(
+                    workbook,
+                    r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetData>
+  <row r="1"><c r="A1" t="inlineStr"><is><t>Reserve budget</t></is></c></row>
+  <row r="2"><c r="A2" t="inlineStr"><is><t>Item</t></is></c><c r="B2" t="inlineStr"><is><t>Amount</t></is></c></row>
+  <row r="3" hidden="1"><c r="A3" t="inlineStr"><is><t>Contingency</t></is></c><c r="B3"><f>SUM(A3)</f>{cache_xml}</c></row>
+</sheetData><mergeCells count="1"><mergeCell ref="A1:B1"/></mergeCells></worksheet>"#
+                )
+                .unwrap();
+            } else {
+                workbook.raw_copy_file(part).unwrap();
+            }
+        }
+        workbook.finish().unwrap();
+
+        let read = decoded(&cli(
+            "read",
+            &source,
+            &["--sheet", "표문맥", "--range", "B3", "--cells-only"],
+        ));
+        let supporting_cell = &read["items"][0];
+        let cache = &supporting_cell["data"]["formula"]["cache"];
+        assert_eq!(cache["raw"]["state"], cache_state);
+        if cache_state == "missing" {
+            assert!(cache["value"].is_null());
+        } else {
+            assert_eq!(cache["raw"]["text"], "0.00");
+        }
+        let tables = decoded(&cli("tables", &source, &[]));
+        let candidate = &tables["candidates"][0];
+        assert_eq!(candidate["source"]["range"], "A1:B3");
+        assert_eq!(candidate["contains_hidden_rows"], true);
+        let header = &candidate["headers"][1];
+        assert_eq!(header["sources"][0]["range"], "B2");
+        assert_eq!(header["sources"][1], supporting_cell["source"]);
+        let reason = header["uncertainty"][0].as_str().unwrap();
+        assert!(
+            reason.contains("stored formulas or typed saved values"),
+            "{reason}"
+        );
+        let limitation = tables["limitations"][0].as_str().unwrap();
+        assert!(
+            limitation.contains("stored formulas or typed saved values"),
+            "{limitation}"
+        );
+    }
+}
+
+#[test]
+fn html_table_preserves_merge_structure_and_matches_library_json() {
+    let input = fixture("agent-tables");
+    let workbook = extract_path(&input, &Limits::default()).unwrap();
+    let output = cli(
+        "read-table",
+        &input,
+        &["--sheet", "표문맥", "--range", "A1:C10", "--format", "html"],
+    );
+    let response = decoded(&output);
+    let rendered = tables::read_table_html(
+        &workbook,
+        &workbook.sheets[0].id,
+        "A1:C10".parse().unwrap(),
+        &MarkdownLimits::default(),
+    )
+    .unwrap();
+    assert_eq!(response, serde_json::to_value(&rendered).unwrap());
+    assert_eq!(
+        output.stdout,
+        query::bounded_json(&rendered, 128 * 1024).unwrap()
+    );
+    assert!(response.get("markdown").is_none());
+    assert!(rendered.html.contains("colspan=\"3\""));
+    assert_eq!(rendered.html.matches("개발 사업비").count(), 1);
+    assert_eq!(rendered.cell_sources.len(), 30);
+    assert_eq!(response["complete_for_requested_range"], true);
+    assert_eq!(response["includes_hidden_sheets_rows_columns"], true);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(response["merges"][0]["rowspan"], 1);
+    assert_eq!(response["merges"][0]["colspan"], 3);
+
+    let partial_merge = cli(
+        "read-table",
+        &input,
+        &["--sheet", "표문맥", "--range", "A1:B1", "--format", "html"],
+    );
+    assert_eq!(partial_merge.status.code(), Some(1));
+    assert!(partial_merge.stdout.is_empty());
+    let error: Value = serde_json::from_slice(&partial_merge.stderr).unwrap();
+    assert_eq!(error["error"]["code"], "table_request_failed");
+    assert!(
+        error["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("merge")
+    );
+
+    let too_large = cli(
+        "read-table",
+        &input,
+        &[
+            "--sheet",
+            "표문맥",
+            "--range",
+            "A1:C10",
+            "--format",
+            "html",
+            "--max-rows",
+            "1",
+        ],
+    );
+    assert_eq!(too_large.status.code(), Some(1));
+    assert!(too_large.stdout.is_empty());
+    let error: Value = serde_json::from_slice(&too_large.stderr).unwrap();
+    assert_eq!(error["error"]["code"], "table_request_failed");
+    assert!(error["error"]["message"].as_str().unwrap().contains("read"));
+
+    let partial_workbook = cli(
+        "read-table",
+        &fixture("unsupported-features"),
+        &["--sheet", "기능", "--range", "A1", "--format", "html"],
+    );
+    assert_eq!(partial_workbook.status.code(), Some(2));
+    let response = decoded(&partial_workbook);
+    assert_eq!(response["extraction_status"], "partial");
+    assert_eq!(response["complete_for_requested_range"], true);
+    assert!(response["html"].as_str().unwrap().contains("저장된 값"));
+}
+
+#[test]
+fn table_formats_are_validated_without_changing_extract_formats() {
+    let input = fixture("agent-tables");
+    for (operation, arguments) in [
+        (
+            "read-table",
+            vec!["--sheet", "표문맥", "--range", "A1:C1", "--format", "json"],
+        ),
+        ("extract", vec!["--format", "html"]),
+        ("extract", vec!["--format", "markdown"]),
+    ] {
+        let output = cli(operation, &input, &arguments);
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stdout.is_empty());
+        let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+        assert_eq!(error["error"]["code"], "invalid_arguments");
+    }
+}
+
+#[test]
+fn base_style_records_are_recoverable_when_canonical_json_cannot_fit() {
+    let input = fixture("hancell-styles");
+    let limits = Limits::default();
+    let workbook = extract_path(&input, &limits).unwrap();
+    assert!(!workbook.styles.cell_style_formats.is_empty());
+    let canonical = cli("extract", &input, &["--max-output-bytes", "256"]);
+    assert_eq!(canonical.status.code(), Some(1));
+    assert!(canonical.stdout.is_empty());
+    let mut request = InspectRequest {
+        options: QueryOptions {
+            page_size: 1,
+            max_output_bytes: 8192,
+            ..QueryOptions::default()
+        },
+        preview_cells: 0,
+    };
+    let mut base_records = Vec::new();
+    loop {
+        let mut arguments = vec![
+            "--page-size",
+            "1",
+            "--max-output-bytes",
+            "8192",
+            "--preview-cells",
+            "0",
+        ];
+        if let Some(token) = &request.options.continuation {
+            arguments.extend(["--continuation", token]);
+        }
+        let output = cli("inspect", &input, &arguments);
+        let response = query::inspect(&workbook, &request, &limits).unwrap();
+        assert_parity(&output, &response);
+        assert!(output.stdout.len() <= 8192);
+        for item in &response.items {
+            if item.kind == "cell_style_format" {
+                assert_eq!(item.source.file_hash, workbook.source.sha256);
+                base_records.push(item.data.clone());
+            }
+        }
+        if let Some(token) = response.continuation {
+            request.options.continuation = Some(token);
+        } else {
+            break;
+        }
+    }
+    assert_eq!(
+        base_records,
+        workbook
+            .styles
+            .cell_style_formats
+            .iter()
+            .map(|record| serde_json::to_value(record).unwrap())
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn cells_only_read_matches_library_and_retains_formula_evidence() {
+    let input = fixture("agent-report");
+    let limits = Limits::default();
+    let book = extract_path(&input, &limits).unwrap();
+    let request = ReadRequest {
+        cells_only: true,
+        options: QueryOptions::default(),
+        sheet: "사업비".into(),
+        range: "A8:B8".parse().unwrap(),
+    };
+    let response = query::read(&book, &request, &limits).unwrap();
+    assert_parity(
+        &cli(
+            "read",
+            &input,
+            &["--sheet", "사업비", "--range", "A8:B8", "--cells-only"],
+        ),
+        &response,
+    );
+    assert!(response.items.iter().all(|item| item.kind == "cell"));
+    assert_eq!(response.items.len(), 2);
+    assert_eq!(response.items[1].data["formula"]["text"], "SUM(B4:B5)");
+    assert_eq!(
+        response.items[1].data["formula"]["cache"]["freshness"],
+        "unknown"
+    );
+    assert_eq!(response.read_scope.unwrap().sheet_id, "sheet:1");
+}
+
+#[test]
+fn find_annotations_cites_saved_drawing_and_cell_note() {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/hancell");
+    let native = directory.join("drawings-native.cell");
+    assert_eq!(
+        decoded(&cli("find", &native, &["--query", "Review note"]))["total_items"],
+        0
+    );
+    let response = decoded(&cli(
+        "find",
+        &native,
+        &[
+            "--query",
+            "review note",
+            "--ignore-case",
+            "--annotations",
+            "--sheet-id",
+            "sheet1",
+        ],
+    ));
+    assert_eq!(response["operation"], "find");
+    assert_eq!(response["total_items"], 1);
+    let item = &response["items"][0];
+    assert_eq!(item["kind"], "annotation_match");
+    assert_eq!(item["source"]["file_hash"], response["file_hash"]);
+    assert_eq!(item["source"]["sheet_id"], "sheet1");
+    assert_eq!(item["source"]["range"], "D3:E5");
+    assert_eq!(item["data"]["kind"], "drawing");
+    assert_eq!(item["data"]["source_part"], "Workbook");
+    assert_eq!(item["data"]["anchor"], "D3:E5");
+    assert_eq!(item["data"]["drawing_index"], 0);
+    assert_eq!(item["data"]["paragraph_index"], 0);
+    assert_eq!(item["data"]["text"], "Review note");
+    assert!(item["data"].get("cell").is_none());
+    assert!(item["data"].get("context").is_none());
+
+    let clipped = decoded(&cli(
+        "find",
+        &native,
+        &[
+            "--query",
+            "Review note",
+            "--annotations",
+            "--text-limit",
+            "1",
+        ],
+    ));
+    let item = &clipped["items"][0];
+    assert_eq!(item["data"]["text"], "R");
+    assert_eq!(item["data"]["anchor"], "D3:E5");
+    assert_eq!(item["source"]["range"], "D3:E5");
+
+    let hidden_args = ["--query", "Hidden drawing content", "--annotations"];
+    let hidden = decoded(&cli("find", &native, &hidden_args));
+    assert_eq!(hidden["items"][0]["source"]["range"], "D14:E16");
+    assert_eq!(hidden["items"][0]["data"]["hidden"], true);
+    let visible = decoded(&cli(
+        "find",
+        &native,
+        &[&hidden_args[..], &["--exclude-hidden"]].concat(),
+    ));
+    assert_eq!(visible["total_items"], 0);
+
+    let note = decoded(&cli(
+        "find",
+        &directory.join("drawings-long-biff8.xls"),
+        &[
+            "--query",
+            "Cell note separate from drawings",
+            "--annotations",
+        ],
+    ));
+    assert_eq!(note["total_items"], 1);
+    assert_eq!(note["items"][0]["source"]["range"], "B2");
+    assert_eq!(note["items"][0]["data"]["kind"], "comment");
+    assert_eq!(note["items"][0]["data"]["source_part"], "Workbook");
+    assert_eq!(note["items"][0]["data"]["author"], "Untack QA");
+}
+
+#[test]
+fn find_annotations_pages_keep_cell_order_and_bind_annotation_mode() {
+    let input =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/hancell/drawings-native.cell");
+    let request = ["--query", "e", "--page-size", "1", "--sheet-id", "sheet1"];
+    let cells = decoded(&cli("find", &input, &request));
+    let enabled = [&request[..], &["--annotations"]].concat();
+    let combined = decoded(&cli("find", &input, &enabled));
+    assert_eq!(cells["items"], combined["items"]);
+    assert_eq!(cells["total_items"], 2);
+    assert_eq!(combined["total_items"], 6);
+
+    for (args, previous) in [(&request[..], &combined), (&enabled, &cells)] {
+        let token = previous["continuation"].as_str().unwrap();
+        let result = cli("find", &input, &[args, &["--continuation", token]].concat());
+        assert_eq!(result.status.code(), Some(1));
+        let error: Value = serde_json::from_slice(&result.stderr).unwrap();
+        assert_eq!(error["error"]["code"], "changed_request");
+    }
+
+    let mut page = combined;
+    for (index, expected) in ["A1", "B2", "D3:E5", "F8:G10", "F8:G10", "D14:E16"]
+        .into_iter()
+        .enumerate()
+    {
+        assert_eq!(page["start_index"], index);
+        assert_eq!(page["items"][0]["source"]["range"], expected);
+        if index == 5 {
+            assert!(page["continuation"].is_null());
+        } else {
+            let token = page["continuation"].as_str().unwrap();
+            page = decoded(&cli(
+                "find",
+                &input,
+                &[&enabled[..], &["--continuation", token]].concat(),
+            ));
+        }
+    }
+}

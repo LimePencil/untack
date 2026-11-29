@@ -1,0 +1,584 @@
+use crate::{
+    args::{Cli, Command, FormulaViewArg, SheetArgs, TableFormat},
+    images,
+    input::{check_output_limit, load_limits, read_password},
+    output, session, sheets,
+};
+use std::mem::ManuallyDrop;
+use untack_core::{
+    chunks::{self, ChunkError, ChunkPageError, ChunkPageRequest, ChunkSelection},
+    extract::extract_path,
+    limits::Limits,
+    model::{ExtractionStatus, Workbook},
+    query::{self, FindRequest, InspectRequest, ReadRequest, ResponseStatus},
+    tables::{self, FormulaView, MarkdownLimits, TableOptions},
+};
+
+pub(crate) enum CommandOutput {
+    Bytes(Vec<u8>, u8),
+    Session(u8),
+}
+
+pub(crate) fn run(cli: Cli) -> Result<CommandOutput, (String, String)> {
+    let cli = match cli.command {
+        Command::Session {
+            file,
+            cache_dir,
+            max_cache_bytes,
+            limits,
+            max_requests,
+            max_request_bytes,
+        } => {
+            return session::run(
+                &file,
+                limits.as_ref(),
+                cli.password_file.as_deref(),
+                cache_dir.as_deref(),
+                max_cache_bytes,
+                max_requests,
+                max_request_bytes,
+            )
+            .map(CommandOutput::Session);
+        }
+        command => Cli {
+            command,
+            password_file: cli.password_file,
+        },
+    };
+    run_workbook(cli).map(|(bytes, status)| CommandOutput::Bytes(bytes, status))
+}
+
+fn run_workbook(cli: Cli) -> Result<(Vec<u8>, u8), (String, String)> {
+    let cli = Cli {
+        password_file: cli.password_file,
+        command: match cli.command {
+            Command::View {
+                file,
+                sheet,
+                range,
+                output,
+                max_rows,
+                max_columns,
+                max_cell_bytes,
+                max_output_bytes,
+                limits,
+            } => Command::ReadTable {
+                file,
+                sheet,
+                range,
+                output,
+                max_rows,
+                max_columns,
+                max_cell_bytes,
+                max_output_bytes,
+                limits,
+                format: TableFormat::Html,
+                formula_view: FormulaViewArg::SavedValues,
+            },
+            command => command,
+        },
+    };
+    let (file, limits_path, max_output) = match &cli.command {
+        Command::Inspect { file, output, .. }
+        | Command::Find { file, output, .. }
+        | Command::Read { file, output, .. } => {
+            (file, output.limits.as_ref(), output.max_output_bytes)
+        }
+        Command::Sheets {
+            file,
+            limits,
+            max_output_bytes,
+            ..
+        }
+        | Command::Chunks {
+            file,
+            limits,
+            max_output_bytes,
+            ..
+        }
+        | Command::Images {
+            file,
+            limits,
+            max_output_bytes,
+            ..
+        }
+        | Command::Extract {
+            file,
+            limits,
+            max_output_bytes,
+            ..
+        }
+        | Command::Tables {
+            file,
+            limits,
+            max_output_bytes,
+            ..
+        }
+        | Command::ReadTable {
+            file,
+            limits,
+            max_output_bytes,
+            ..
+        }
+        | Command::Export {
+            file,
+            limits,
+            max_output_bytes,
+            ..
+        } => (file, limits.as_ref(), *max_output_bytes),
+        Command::View { .. } => unreachable!("view was normalized to HTML read-table"),
+        Command::Session { .. } => unreachable!("session uses streaming dispatch"),
+    };
+    let limits = load_limits(limits_path)?;
+    check_output_limit(max_output, &limits)?;
+    // Content export has an explicit compact projection. Evidence commands,
+    // including HTML view, retain every stored cell record.
+    //
+    // A one-shot command exits right after producing its output, and the
+    // operating system reclaims the model at once. Freeing millions of cell
+    // records individually took several percent of total run time, so the
+    // model is deliberately not dropped. Sessions use their own dispatch.
+    let content_workbook: ManuallyDrop<_>;
+    let evidence_workbook: ManuallyDrop<_>;
+    let password = cli
+        .password_file
+        .as_deref()
+        .map(read_password)
+        .transpose()?;
+    let workbook = if let Some(password) = &password {
+        let read = if matches!(&cli.command, Command::Export { .. }) {
+            untack_core::password::extract_saved_values_path
+        } else {
+            untack_core::password::extract_path
+        };
+        evidence_workbook = ManuallyDrop::new(
+            read(file, password, &limits)
+                .map_err(|error| ("extraction_failed".into(), error.to_string()))?,
+        );
+        &evidence_workbook
+    } else if matches!(&cli.command, Command::Export { .. }) {
+        content_workbook = ManuallyDrop::new(
+            untack_core::content::extract_saved_values_path(file, &limits)
+                .map_err(|error| ("extraction_failed".into(), error.to_string()))?,
+        );
+        content_workbook.workbook()
+    } else {
+        evidence_workbook = ManuallyDrop::new(
+            extract_path(file, &limits)
+                .map_err(|error| ("extraction_failed".into(), error.to_string()))?,
+        );
+        &evidence_workbook
+    };
+    let extraction_exit = match workbook.extraction_status {
+        ExtractionStatus::CompleteForSupportedScope => 0,
+        ExtractionStatus::Partial => 2,
+        ExtractionStatus::Unsupported | ExtractionStatus::Failed => 1,
+    };
+    let response = match cli.command {
+        Command::Chunks {
+            file,
+            sheet,
+            range,
+            exclude_hidden,
+            include_pictures,
+            chunk_bytes,
+            page_size,
+            continuation,
+            output,
+            ..
+        } => {
+            let page_request = page_size.map(|page_size| ChunkPageRequest {
+                page_size,
+                continuation: continuation.as_deref(),
+            });
+            let selected = sheet_id(workbook, &sheet)
+                .map_err(|error| chunk_sheet_error(workbook, &limits, page_request, error))?;
+            let chunk_limits = Limits {
+                max_output_bytes: max_output,
+                ..limits
+            };
+            if let Some(request) = page_request {
+                let page_json = if include_pictures {
+                    chunks::page_json_with_pictures
+                } else {
+                    chunks::page_json
+                };
+                let page = page_json(
+                    workbook,
+                    ChunkSelection {
+                        sheet_id: selected,
+                        range,
+                        include_hidden: !exclude_hidden,
+                        chunk_bytes,
+                    },
+                    request,
+                    &chunk_limits,
+                )
+                .map_err(chunk_page_error)?;
+                let exit = match (extraction_exit, page.response_status) {
+                    (0, ResponseStatus::Truncated) => 2,
+                    (exit, _) => exit,
+                };
+                return Ok((page.bytes, exit));
+            }
+            let jsonl = if include_pictures {
+                chunks::jsonl_with_pictures
+            } else {
+                chunks::jsonl
+            };
+            let document = jsonl(
+                workbook,
+                selected,
+                range,
+                !exclude_hidden,
+                chunk_bytes,
+                &chunk_limits,
+            )
+            .map_err(|error| ("chunk_failed".into(), error.to_string()))?;
+            let bytes = if let Some(path) = output {
+                output::save_document(
+                    &file,
+                    &path,
+                    &document,
+                    "jsonl",
+                    workbook.extraction_status,
+                    max_output,
+                )?
+            } else {
+                document
+            };
+            return Ok((bytes, extraction_exit));
+        }
+        Command::Images {
+            file,
+            sheet,
+            images,
+            output_dir,
+            exclude_hidden,
+            ..
+        } => {
+            let selected = query::select_images(
+                workbook,
+                sheet_id(workbook, &sheet)?,
+                &images,
+                !exclude_hidden,
+                &limits,
+            )
+            .map_err(|error| (error.code, error.message))?;
+            let save = output_dir.as_deref().map(|directory| images::Save {
+                file: &file,
+                password: password.as_deref(),
+                directory,
+                limits: &limits,
+            });
+            let (bytes, save_failed) =
+                images::run(workbook, selected, !exclude_hidden, save, max_output)?;
+            let exit = match (extraction_exit, save_failed) {
+                (0, true) => 2,
+                (exit, _) => exit,
+            };
+            return Ok((bytes, exit));
+        }
+        Command::Export {
+            file,
+            sheet,
+            output,
+            ..
+        } => {
+            let selected = sheet_id(&workbook, &sheet)?;
+            let export_limits = Limits {
+                max_output_bytes: max_output,
+                ..limits.clone()
+            };
+            let document = untack_core::export::markdown(&workbook, selected, &export_limits)
+                .map_err(|error| ("export_failed".into(), error.to_string()))?;
+            let bytes = if let Some(path) = output {
+                output::save_document(
+                    &file,
+                    &path,
+                    document.as_bytes(),
+                    "markdown",
+                    workbook.extraction_status,
+                    max_output,
+                )?
+            } else {
+                document.into_bytes()
+            };
+            return Ok((bytes, extraction_exit));
+        }
+        Command::View { .. } => unreachable!("view was normalized to HTML read-table"),
+        Command::Session { .. } => unreachable!("session uses streaming dispatch"),
+        Command::Sheets { exclude_hidden, .. } => {
+            let bytes = sheets::inventory_json(&workbook, !exclude_hidden, max_output)
+                .map_err(|error| (error.code, error.message))?;
+            return Ok((bytes, extraction_exit));
+        }
+        Command::Inspect {
+            output,
+            preview_cells,
+            ..
+        } => query::inspect(
+            &workbook,
+            &InspectRequest {
+                options: output.into_options(),
+                preview_cells,
+            },
+            &limits,
+        ),
+        Command::Find {
+            output,
+            query,
+            sheet,
+            ignore_case,
+            formulas,
+            annotations,
+            context,
+            ..
+        } => {
+            let (sheet, exact_id) = sheet.into_query_parts();
+            let request = FindRequest {
+                options: output.into_options(),
+                query,
+                sheet,
+                case_sensitive: !ignore_case,
+                include_formulas: formulas,
+                context_radius: context,
+            };
+            if annotations {
+                let selector = request
+                    .sheet
+                    .as_deref()
+                    .filter(|_| exact_id)
+                    .map(query::SheetSelector::Id);
+                query::find_with_annotations(&workbook, &request, &limits, selector)
+            } else if exact_id {
+                query::find_by_sheet_id(&workbook, &request, &limits)
+            } else {
+                query::find(&workbook, &request, &limits)
+            }
+        }
+        Command::Read {
+            cells_only,
+            output,
+            sheet,
+            range,
+            ..
+        } => {
+            let range = range
+                .parse()
+                .map_err(|error: untack_core::address::AddressError| {
+                    ("invalid_range".into(), error.to_string())
+                })?;
+            let (sheet, exact_id) = sheet.into_query_parts();
+            let request = ReadRequest {
+                cells_only,
+                options: output.into_options(),
+                sheet: sheet.expect("read requires a sheet selector"),
+                range,
+            };
+            if exact_id {
+                query::read_by_sheet_id(&workbook, &request, &limits)
+            } else {
+                query::read(&workbook, &request, &limits)
+            }
+        }
+        Command::Extract { .. } => {
+            let bytes = query::bounded_json(&workbook, max_output)
+                .map_err(|error| (error.code, error.message))?;
+            return Ok((bytes, extraction_exit));
+        }
+        Command::Tables {
+            sheet,
+            max_scanned_cells,
+            max_candidates,
+            max_label_bytes,
+            nearby_rows,
+            ..
+        } => {
+            let sheet_id = sheet_id(&workbook, &sheet)?;
+            if max_scanned_cells as u64 > limits.max_cells
+                || max_candidates as u64 > limits.max_response_items
+                || max_label_bytes as u64 > limits.max_string_bytes
+            {
+                return Err((
+                    "invalid_limit".into(),
+                    "table scan/candidate/label limits exceed configured ceilings".into(),
+                ));
+            }
+            let options = TableOptions {
+                sheet_id: sheet_id.map(str::to_owned),
+                max_scanned_cells,
+                max_candidates,
+                max_label_bytes,
+                max_output_bytes: usize::try_from(max_output).map_err(|_| {
+                    (
+                        "invalid_limit".into(),
+                        "output budget exceeds platform index range".into(),
+                    )
+                })?,
+                nearby_rows,
+            };
+            let result = tables::suggest_tables(&workbook, &options)
+                .map_err(|error| ("table_request_failed".into(), error.to_string()))?;
+            let bytes = query::bounded_json(&result, max_output)
+                .map_err(|error| (error.code, error.message))?;
+            return Ok((bytes, extraction_exit));
+        }
+        Command::ReadTable {
+            file,
+            sheet,
+            range,
+            format,
+            formula_view,
+            output,
+            max_rows,
+            max_columns,
+            max_cell_bytes,
+            ..
+        } => {
+            let formula_view = FormulaView::from(formula_view);
+            let sheet_id =
+                sheet_id(&workbook, &sheet)?.expect("read-table requires a sheet selector");
+            let range = range
+                .parse()
+                .map_err(|error: untack_core::address::AddressError| {
+                    ("invalid_range".into(), error.to_string())
+                })?;
+            if max_cell_bytes as u64 > limits.max_string_bytes {
+                return Err((
+                    "invalid_limit".into(),
+                    match format {
+                        TableFormat::Markdown => {
+                            "Markdown cell limit exceeds configured string ceiling"
+                        }
+                        TableFormat::Html => "HTML cell limit exceeds configured string ceiling",
+                    }
+                    .into(),
+                ));
+            }
+            let markdown_limits = MarkdownLimits {
+                max_rows,
+                max_columns,
+                max_cell_bytes,
+                max_output_bytes: usize::try_from(max_output).map_err(|_| {
+                    (
+                        "invalid_limit".into(),
+                        "output budget exceeds platform index range".into(),
+                    )
+                })?,
+            };
+            if let Some(path) = output {
+                let result = match format {
+                    TableFormat::Markdown => tables::export_table_document(
+                        &workbook,
+                        sheet_id,
+                        range,
+                        &markdown_limits,
+                        formula_view,
+                    ),
+                    TableFormat::Html => tables::export_table_html_document(
+                        &workbook,
+                        sheet_id,
+                        range,
+                        &markdown_limits,
+                        formula_view,
+                    ),
+                }
+                .map_err(|error| ("table_request_failed".into(), error.to_string()))?;
+                let bytes = output::save_table(
+                    &file,
+                    &path,
+                    &result,
+                    match format {
+                        TableFormat::Markdown => "markdown",
+                        TableFormat::Html => "html",
+                    },
+                    formula_view,
+                    max_output,
+                )?;
+                return Ok((bytes, extraction_exit));
+            }
+            let bytes = match format {
+                TableFormat::Markdown => {
+                    let result = tables::read_table_with_formula_view(
+                        &workbook,
+                        sheet_id,
+                        range,
+                        &markdown_limits,
+                        formula_view,
+                    )
+                    .map_err(|error| ("table_request_failed".into(), error.to_string()))?;
+                    query::bounded_json(&result, max_output)
+                        .map_err(|error| (error.code, error.message))?
+                }
+                TableFormat::Html => {
+                    let result = tables::read_table_html_with_formula_view(
+                        &workbook,
+                        sheet_id,
+                        range,
+                        &markdown_limits,
+                        formula_view,
+                    )
+                    .map_err(|error| ("table_request_failed".into(), error.to_string()))?;
+                    query::bounded_json(&result, max_output)
+                        .map_err(|error| (error.code, error.message))?
+                }
+            };
+            return Ok((bytes, extraction_exit));
+        }
+    }
+    .map_err(|error| (error.code, error.message))?;
+    let exit = if extraction_exit == 0 && response.response_status == ResponseStatus::Truncated {
+        2
+    } else {
+        extraction_exit
+    };
+    let bytes =
+        query::bounded_json(&response, max_output).map_err(|error| (error.code, error.message))?;
+    Ok((bytes, exit))
+}
+
+fn sheet_id<'a>(
+    workbook: &'a Workbook,
+    selection: &SheetArgs,
+) -> Result<Option<&'a str>, (String, String)> {
+    selection
+        .selector()
+        .map(|selector| selector.resolve(workbook).map(|sheet| sheet.id.as_str()))
+        .transpose()
+        .map_err(|error| (error.code, error.message))
+}
+
+pub(crate) fn chunk_sheet_error(
+    workbook: &Workbook,
+    limits: &Limits,
+    request: Option<ChunkPageRequest<'_>>,
+    error: (String, String),
+) -> (String, String) {
+    if let Some(request) = request
+        && request.page_size.get() <= limits.max_response_items
+        && let Err(changed @ ChunkPageError::ChangedInput) =
+            request.check_input(&workbook.source.sha256)
+    {
+        return chunk_page_error(changed);
+    }
+    error
+}
+
+pub(crate) fn chunk_page_error(error: ChunkPageError) -> (String, String) {
+    let code = match &error {
+        ChunkPageError::InvalidContinuation(_) => "invalid_continuation",
+        ChunkPageError::ChangedInput => "changed_input",
+        ChunkPageError::ChangedRequest => "changed_request",
+        ChunkPageError::IndexOverflow | ChunkPageError::OutputLimit(_) => "output_limit",
+        ChunkPageError::PageSizeLimit(_) => "invalid_limit",
+        ChunkPageError::Chunk(ChunkError::RangeRequiresSheet) => {
+            return (
+                "invalid_request".into(),
+                "chunk range requires sheet_id".into(),
+            );
+        }
+        ChunkPageError::Chunk(_) => "chunk_failed",
+    };
+    (code.into(), error.to_string())
+}

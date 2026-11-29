@@ -1,0 +1,1273 @@
+//! Synthetic regressions for schema defaults, lexical forms, and metadata identity.
+
+use std::{
+    collections::BTreeMap,
+    io::{Cursor, Write},
+};
+use untack_core::{
+    content::extract_saved_values_bytes,
+    export::markdown,
+    extract::extract_bytes,
+    limits::Limits,
+    model::{CellValue, CoverageStatus, DateSystem, NameScope, RawValue, Workbook},
+    package::PackageError,
+};
+use zip::{ZipWriter, write::SimpleFileOptions};
+
+const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+const STRICT_MAIN: &str = "http://purl.oclc.org/ooxml/spreadsheetml/main";
+const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const STRICT_REL: &str = "http://purl.oclc.org/ooxml/officeDocument/relationships";
+const PACKAGE_REL: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
+const PROPERTIES: &str =
+    "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties";
+const STRICT_PROPERTIES: &str = "http://purl.oclc.org/ooxml/officeDocument/extendedProperties";
+
+fn parts(sheet_body: &str) -> BTreeMap<String, String> {
+    BTreeMap::from([
+        ("[Content_Types].xml".into(), r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>"#.into()),
+        ("_rels/.rels".into(), format!(r#"<Relationships xmlns="{PACKAGE_REL}"><Relationship Id="book" Type="{REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>"#)),
+        ("xl/workbook.xml".into(), format!(r#"<workbook xmlns="{MAIN}" xmlns:r="{REL}"><sheets><sheet name="Evidence" sheetId="1" r:id="sheet"/></sheets></workbook>"#)),
+        ("xl/_rels/workbook.xml.rels".into(), format!(r#"<Relationships xmlns="{PACKAGE_REL}"><Relationship Id="sheet" Type="{REL}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"#)),
+        ("xl/worksheets/sheet1.xml".into(), format!(r#"<worksheet xmlns="{MAIN}">{sheet_body}</worksheet>"#)),
+    ])
+}
+
+fn bytes(parts: BTreeMap<String, String>) -> Vec<u8> {
+    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, body) in parts {
+        writer
+            .start_file(name, SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(body.as_bytes()).unwrap();
+    }
+    writer.finish().unwrap().into_inner()
+}
+
+fn extract(parts: BTreeMap<String, String>) -> Workbook {
+    extract_bytes(bytes(parts), &Limits::default()).unwrap()
+}
+
+fn status(workbook: &Workbook, feature: &str) -> CoverageStatus {
+    workbook
+        .coverage
+        .iter()
+        .find(|entry| entry.feature == feature)
+        .unwrap()
+        .status
+}
+
+fn append(parts: &mut BTreeMap<String, String>, part: &str, end: &str, xml: &str) {
+    let body = parts.get_mut(part).unwrap();
+    *body = body.replace(end, &format!("{xml}{end}"));
+}
+
+#[test]
+fn implicit_cell_references_follow_document_order_and_reset_each_row() {
+    let workbook = extract(parts(
+        r#"<sheetData>
+        <row r="3"><c><v>1</v></c><c r="D3"><v>4</v></c><c><f>D3+1</f><v>5</v></c></row>
+        <row r="7"><c r="D7"><v>4</v></c><c r="B7"><v>2</v></c><c><v>3</v></c></row>
+        <row r="9"><c t="inlineStr"><is><t>  text  </t></is></c></row>
+        </sheetData>"#,
+    ));
+    let sheet = &workbook.sheets[0];
+    let addresses: Vec<_> = sheet
+        .cells
+        .iter()
+        .map(|cell| cell.address.to_string())
+        .collect();
+    assert_eq!(addresses, ["A3", "D3", "E3", "B7", "C7", "D7", "A9"]);
+    assert!(sheet.cell("B3".parse().unwrap()).is_none());
+    assert_eq!(sheet.observed_bounds.unwrap().to_string(), "A3:E9");
+    let cache = &sheet
+        .cell("E3".parse().unwrap())
+        .unwrap()
+        .formula
+        .as_ref()
+        .unwrap()
+        .cache;
+    assert_eq!(cache.raw, RawValue::Text("5".into()));
+    assert_eq!(cache.value, Some(CellValue::Number(5.0)));
+    assert_eq!(
+        sheet
+            .cell("A9".parse().unwrap())
+            .unwrap()
+            .stored
+            .source_text
+            .as_deref(),
+        Some("  text  ")
+    );
+}
+
+#[test]
+fn implicit_references_in_selected_mc_cells_use_effective_cell_order() {
+    let workbook = extract(parts(
+        r#"<sheetData><row r="4" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:future="urn:future">
+        <c><v>1</v></c><mc:AlternateContent><mc:Choice Requires="future"><c r="Z4"><v>99</v></c></mc:Choice><mc:Fallback><c><v>2</v></c></mc:Fallback></mc:AlternateContent><c><v>3</v></c>
+        </row></sheetData>"#,
+    ));
+    let addresses: Vec<_> = workbook.sheets[0]
+        .cells
+        .iter()
+        .map(|cell| cell.address.to_string())
+        .collect();
+    assert_eq!(addresses, ["A4", "B4", "C4"]);
+    assert_eq!(
+        status(&workbook, "extensions"),
+        CoverageStatus::PresentButUnsupported
+    );
+}
+
+#[test]
+fn implicit_references_keep_duplicates_bounds_and_row_checks() {
+    for (body, message) in [
+        (r#"<row r="1"><c/><c r="A1"/></row>"#, "duplicate cell A1"),
+        (
+            r#"<row r="1"><c r="B1"/><c r="A1"/><c/></row>"#,
+            "duplicate cell B1",
+        ),
+        (
+            r#"<row r="1"><c r="XFD1"/><c/></row>"#,
+            "implicit cell address exceeds",
+        ),
+        (
+            r#"<row r="1"><c r="A2"/><c/></row>"#,
+            "outside containing row",
+        ),
+    ] {
+        let error = extract_bytes(
+            bytes(parts(&format!("<sheetData>{body}</sheetData>"))),
+            &Limits::default(),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains(message), "{body}: {error}");
+    }
+    let workbook = extract(parts(
+        r#"<sheetData><row r="1"><c r="XFC1"/><c/></row></sheetData>"#,
+    ));
+    assert!(workbook.sheets[0].cell("XFD1".parse().unwrap()).is_some());
+}
+
+#[test]
+fn unordered_unique_records_are_accepted_and_later_duplicates_still_fail() {
+    let workbook = extract(parts(
+        r#"<sheetData><row r="3"><c r="C3"/><c r="A3"/><c r="D3"/><c r="B3"/></row><row r="1"><c r="B1"/></row><row r="2"/></sheetData>"#,
+    ));
+    let sheet = &workbook.sheets[0];
+    assert_eq!(
+        sheet
+            .cells
+            .iter()
+            .map(|cell| cell.address.to_string())
+            .collect::<Vec<_>>(),
+        ["B1", "A3", "B3", "C3", "D3"]
+    );
+    assert_eq!(
+        sheet.rows.iter().map(|row| row.row).collect::<Vec<_>>(),
+        [1, 2, 3]
+    );
+    for (body, message) in [
+        (
+            r#"<row r="1"><c r="C1"/><c r="A1"/><c r="D1"/><c r="E1"/><c r="C1"/></row>"#,
+            "duplicate cell C1",
+        ),
+        (
+            r#"<row r="4"/><row r="2"/><row r="5"/><row r="6"/><row r="4"/>"#,
+            "duplicate row 4",
+        ),
+    ] {
+        let error = extract_bytes(
+            bytes(parts(&format!("<sheetData>{body}</sheetData>"))),
+            &Limits::default(),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains(message), "{body}: {error}");
+    }
+}
+
+#[test]
+fn schema_attribute_whitespace_is_normalized_without_changing_source_evidence() {
+    let mut package = parts(
+        r#"<cols><col min=" 1 " max=" 1 " width=" 12.5 " hidden=" false "/></cols><sheetData><row r="&#x9; 1 &#xA;" hidden=" true " ht=" 24.5 "><c r="A1" s=" 0 "><f t="shared" si=" 0 " ref="A1:A2">  SUM(B1:C1)  </f><v>7.00</v></c></row></sheetData><mergeCells count=" 1 "><mergeCell ref="B1:C1"/></mergeCells>"#,
+    );
+    append(
+        &mut package,
+        "xl/workbook.xml",
+        "<sheets>",
+        r#"<workbookPr date1904=" false "/>"#,
+    );
+    append(
+        &mut package,
+        "xl/workbook.xml",
+        "</workbook>",
+        r#"<definedNames><definedName name="Example" localSheetId=" 0 " hidden=" true ">  Evidence!$A$1  </definedName></definedNames>"#,
+    );
+    append(
+        &mut package,
+        "xl/_rels/workbook.xml.rels",
+        "</Relationships>",
+        &format!(r#"<Relationship Id="styles" Type="{REL}/styles" Target="styles.xml"/>"#),
+    );
+    package.insert("xl/styles.xml".into(), format!(r#"<styleSheet xmlns="{MAIN}"><cellXfs count=" 1 "><xf numFmtId=" 0 " applyNumberFormat=" true "/></cellXfs></styleSheet>"#));
+    let workbook = extract(package);
+    assert_eq!(workbook.date_system, DateSystem::Excel1900);
+    assert_eq!(workbook.date_system_attribute.as_deref(), Some(" false "));
+    let sheet = &workbook.sheets[0];
+    assert_eq!(sheet.rows[0].row, 1);
+    assert!(sheet.rows[0].hidden);
+    assert_eq!(sheet.rows[0].attributes["r"], "\t 1 \n");
+    let cell = &sheet.cells[0];
+    let formula = cell.formula.as_ref().unwrap();
+    assert_eq!(formula.shared_index, Some(0));
+    assert_eq!(formula.attributes["si"], " 0 ");
+    assert_eq!(formula.text, "  SUM(B1:C1)  ");
+    assert_eq!(formula.cache.raw, RawValue::Text("7.00".into()));
+    assert_eq!(cell.style.as_ref().unwrap().style_index, Some(0));
+    assert_eq!(
+        workbook.styles.cell_formats[0].attributes["numFmtId"],
+        " 0 "
+    );
+    assert_eq!(
+        workbook.defined_names[0].scope,
+        NameScope::Sheet {
+            sheet_id: "sheet:1".into()
+        }
+    );
+    assert_eq!(workbook.defined_names[0].attributes["localSheetId"], " 0 ");
+    assert_eq!(workbook.defined_names[0].definition, "  Evidence!$A$1  ");
+    assert!(
+        !workbook
+            .diagnostics
+            .iter()
+            .chain(sheet.diagnostics.iter())
+            .any(|entry| entry.code == "declared_count_mismatch")
+    );
+}
+
+#[test]
+fn strict_ooxml_calendar_dates_agree_for_stored_values_and_formula_caches() {
+    let mut package = parts(&format!(
+        r#"<sheetData>{}</sheetData>"#,
+        [0, 1, 2, 59, 60, 61, -1, 2_958_465, 2_958_466]
+            .into_iter()
+            .enumerate()
+            .map(|(index, serial)| {
+                let row = index + 1;
+                format!(r#"<row r="{row}"><c r="A{row}" s="1"><v>{serial}</v></c><c r="B{row}" s="1"><f>A{row}</f><v>{serial}</v></c></row>"#)
+            })
+            .collect::<String>()
+    ));
+    append(
+        &mut package,
+        "xl/_rels/workbook.xml.rels",
+        "</Relationships>",
+        &format!(r#"<Relationship Id="styles" Type="{REL}/styles" Target="styles.xml"/>"#),
+    );
+    package.insert(
+        "xl/styles.xml".into(),
+        format!(r#"<styleSheet xmlns="{MAIN}"><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/></cellXfs></styleSheet>"#),
+    );
+    for part in package.values_mut() {
+        *part = part.replace(MAIN, STRICT_MAIN).replace(REL, STRICT_REL);
+    }
+    let workbook_xml = package.get_mut("xl/workbook.xml").unwrap();
+    *workbook_xml = workbook_xml.replace("<workbook ", r#"<workbook conformance="strict" "#);
+
+    let source = bytes(package);
+    let limits = Limits::default();
+    let canonical = extract_bytes(source.clone(), &limits).unwrap();
+    let saved = extract_saved_values_bytes(source, &limits).unwrap();
+    for workbook in [&canonical, saved.workbook()] {
+        assert_eq!(workbook.date_system, DateSystem::Gregorian1900);
+        let document = markdown(workbook, None, &limits).unwrap();
+        for value in [
+            "1899-12-30",
+            "1899-12-31",
+            "1900-01-01",
+            "1900-02-27",
+            "1900-02-28",
+            "1900-03-01",
+            "-1",
+            "9999-12-31",
+            "2958466",
+        ] {
+            let expected = format!("{value}|{value}");
+            assert!(
+                document.lines().any(|line| line == expected),
+                "expected {expected:?} in {document:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn strict_ooxml_calendar_requires_an_explicit_unqualified_conformance() {
+    for (namespace, declaration, date1904, expected) in [
+        (
+            STRICT_MAIN,
+            r#"conformance="strict""#,
+            " false ",
+            DateSystem::Gregorian1900,
+        ),
+        (
+            STRICT_MAIN,
+            r#"conformance="strict""#,
+            "1",
+            DateSystem::Excel1904,
+        ),
+        (STRICT_MAIN, "", "0", DateSystem::Excel1900),
+        (
+            STRICT_MAIN,
+            r#"conformance="transitional""#,
+            "0",
+            DateSystem::Excel1900,
+        ),
+        (
+            STRICT_MAIN,
+            r#"r:conformance="strict""#,
+            "0",
+            DateSystem::Excel1900,
+        ),
+        (
+            STRICT_MAIN,
+            r#"conformance=" strict ""#,
+            "0",
+            DateSystem::Excel1900,
+        ),
+        (MAIN, r#"conformance="strict""#, "0", DateSystem::Excel1900),
+    ] {
+        let mut package = parts("<sheetData/>");
+        let workbook_xml = package.get_mut("xl/workbook.xml").unwrap();
+        *workbook_xml = workbook_xml
+            .replace(MAIN, namespace)
+            .replace("<workbook ", &format!("<workbook {declaration} "))
+            .replace(
+                "<sheets>",
+                &format!(r#"<workbookPr date1904="{date1904}"/><sheets>"#),
+            );
+        let workbook = extract(package);
+        assert_eq!(
+            workbook.date_system, expected,
+            "{namespace} {declaration} {date1904}"
+        );
+        assert_eq!(workbook.date_system_attribute.as_deref(), Some(date1904));
+    }
+}
+
+#[test]
+fn signed_zero_attributes_keep_source_formula_and_cache_text() {
+    let mut package = parts(
+        r#"<sheetData><row r="1"><c r="A1"><f t="shared" si="&#x9; -00 &#xA;" ref="A1:A2">-0</f><v>-0</v></c></row><row r="2"><c r="A2"><f t="shared" si="0"/><v>0</v></c></row></sheetData>"#,
+    );
+    append(
+        &mut package,
+        "xl/workbook.xml",
+        "</workbook>",
+        r#"<definedNames><definedName name="Example" localSheetId="-0">Evidence!$A$1</definedName></definedNames>"#,
+    );
+    append(
+        &mut package,
+        "xl/_rels/workbook.xml.rels",
+        "</Relationships>",
+        &format!(r#"<Relationship Id="styles" Type="{REL}/styles" Target="styles.xml"/>"#),
+    );
+    package.insert(
+        "xl/styles.xml".into(),
+        format!(r#"<styleSheet xmlns="{MAIN}"><numFmts count="-0"/></styleSheet>"#),
+    );
+    let workbook = extract(package);
+    let defined_name = &workbook.defined_names[0];
+    assert_eq!(
+        defined_name.scope,
+        NameScope::Sheet {
+            sheet_id: "sheet:1".into(),
+        }
+    );
+    assert_eq!(defined_name.attributes["localSheetId"], "-0");
+    let formula = workbook.sheets[0].cells[0].formula.as_ref().unwrap();
+    assert_eq!(formula.shared_index, Some(0));
+    assert_eq!(formula.attributes["si"], "\t -00 \n");
+    assert_eq!(formula.text, "-0");
+    assert_eq!(formula.cache.raw, RawValue::Text("-0".into()));
+    assert!(workbook.styles.number_formats.is_empty());
+    assert!(
+        workbook
+            .diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic.code != "declared_count_mismatch")
+    );
+}
+
+#[test]
+fn scalar_attribute_normalization_rejects_internal_and_non_xml_whitespace() {
+    for attributes in [
+        "r=\"1 0\"",
+        "r=\"&#xA0;1&#xA0;\"",
+        "r=\"1\" hidden=\"tr ue\"",
+        "r=\"1\" hidden=\"&#xA0;true\"",
+        "r=\"1\" s=\"2 4\"",
+        "r=\"1\" s=\"&#xA0;24\"",
+    ] {
+        let package = parts(&format!(
+            "<sheetData><row {attributes}><c r=\"A1\"/></row></sheetData>"
+        ));
+        assert!(
+            extract_bytes(bytes(package), &Limits::default()).is_err(),
+            "{attributes}"
+        );
+    }
+}
+
+#[test]
+fn calculation_chain_inventory_uses_path_root_content_type_and_relationship_independently() {
+    for (path, body, content_type, relationship) in [
+        ("xl/calcChain.xml", "<opaque/>", None, None),
+        (
+            "xl/custom/root.xml",
+            "<calcChain><c r=\"A1\" i=\"1\"/></calcChain>",
+            None,
+            None,
+        ),
+        (
+            "xl/custom/type.xml",
+            "<opaque/>",
+            Some("application/vnd.openxmlformats-officedocument.spreadsheetml.calcChain+xml"),
+            None,
+        ),
+        ("xl/custom/related.xml", "<opaque/>", None, Some(REL)),
+        ("xl/custom/strict.xml", "<opaque/>", None, Some(STRICT_REL)),
+    ] {
+        let mut package =
+            parts("<sheetData><row r=\"1\"><c r=\"A1\"><f>1+1</f><v>2</v></c></row></sheetData>");
+        package.insert(
+            path.into(),
+            body.replace("<calcChain>", &format!(r#"<calcChain xmlns="{MAIN}">"#)),
+        );
+        if let Some(content_type) = content_type {
+            append(
+                &mut package,
+                "[Content_Types].xml",
+                "</Types>",
+                &format!(r#"<Override PartName="/{path}" ContentType="{content_type}"/>"#),
+            );
+        }
+        if let Some(namespace) = relationship {
+            append(
+                &mut package,
+                "xl/_rels/workbook.xml.rels",
+                "</Relationships>",
+                &format!(
+                    r#"<Relationship Id="chain" Type="{namespace}/calcChain" Target="/{}"/>"#,
+                    path
+                ),
+            );
+        }
+        let workbook = extract(package);
+        assert_eq!(
+            status(&workbook, "calculation_chain"),
+            CoverageStatus::PresentButUnsupported,
+            "{path}"
+        );
+        assert_eq!(
+            status(&workbook, "cells"),
+            CoverageStatus::Extracted,
+            "{path}"
+        );
+        assert_eq!(
+            status(&workbook, "formulas"),
+            CoverageStatus::Extracted,
+            "{path}"
+        );
+        assert_eq!(
+            workbook
+                .package_parts
+                .iter()
+                .find(|part| part.path == path)
+                .unwrap()
+                .coverage,
+            CoverageStatus::PresentButUnsupported
+        );
+    }
+}
+
+#[test]
+fn strict_chain_cells_do_not_claim_unextracted_worksheet_cells() {
+    let mut package = parts("<sheetData/>");
+    package.insert(
+        "xl/ordered.xml".into(),
+        format!(r#"<calcChain xmlns="{STRICT_MAIN}"><c r="A1" i="1"/></calcChain>"#),
+    );
+    let workbook = extract(package);
+    assert_eq!(
+        status(&workbook, "calculation_chain"),
+        CoverageStatus::PresentButUnsupported
+    );
+    let coverage = workbook
+        .coverage
+        .iter()
+        .find(|entry| entry.feature == "cells")
+        .unwrap();
+    assert_eq!(coverage.status, CoverageStatus::Extracted);
+    assert_eq!(coverage.parts, ["xl/worksheets/sheet1.xml"]);
+    assert_eq!(status(&workbook, "formulas"), CoverageStatus::NotPresent);
+}
+
+#[test]
+fn recognized_macro_sheet_roots_inventory_cells_and_formulas_without_extracting_them() {
+    const MACRO: &str = "http://schemas.microsoft.com/office/excel/2006/main";
+    for (namespace, root, recognized) in [
+        (MACRO, "macrosheet", true),
+        ("urn:foreign", "macrosheet", false),
+        (MACRO, "other", false),
+    ] {
+        // MS-OFFMACRO's worked example uses an xm:macrosheet root and
+        // standard SpreadsheetML children. This is an unsupported sheet type,
+        // so its formula must be inventoried without becoming a stored cell.
+        let mut package = parts("<sheetData/>");
+        append(
+            &mut package,
+            "xl/workbook.xml",
+            "</sheets>",
+            r#"<sheet name="Macro evidence" sheetId="2" r:id="macro"/>"#,
+        );
+        append(
+            &mut package,
+            "xl/_rels/workbook.xml.rels",
+            "</Relationships>",
+            r#"<Relationship Id="macro" Type="http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet" Target="macro.xml"/>"#,
+        );
+        append(
+            &mut package,
+            "[Content_Types].xml",
+            "</Types>",
+            r#"<Override PartName="/xl/macro.xml" ContentType="application/vnd.ms-excel.macrosheet+xml"/>"#,
+        );
+        package.insert(
+            "xl/macro.xml".into(),
+            format!(
+                r#"<xm:{root} xmlns:xm="{namespace}" xmlns="{MAIN}"><sheetData><row r="5"><c r="C5"><f>SUM(1,2)</f><v>3</v></c></row></sheetData></xm:{root}>"#
+            ),
+        );
+        let workbook = extract(package);
+        assert!(workbook.sheets[1].cells.is_empty());
+        assert_eq!(
+            status(&workbook, "unsupported_sheet_types"),
+            CoverageStatus::PresentButUnsupported
+        );
+        for feature in ["cells", "formulas"] {
+            let coverage = workbook
+                .coverage
+                .iter()
+                .find(|entry| entry.feature == feature)
+                .unwrap();
+            if recognized {
+                assert_eq!(coverage.status, CoverageStatus::PresentButUnsupported);
+                assert!(coverage.parts.iter().any(|part| part == "xl/macro.xml"));
+                assert!(coverage.sheet_ids.iter().any(|id| id == "sheet:2"));
+            } else {
+                assert!(!coverage.parts.iter().any(|part| part == "xl/macro.xml"));
+                assert_eq!(
+                    coverage.status,
+                    if feature == "cells" {
+                        CoverageStatus::Extracted
+                    } else {
+                        CoverageStatus::NotPresent
+                    }
+                );
+            }
+        }
+        assert_eq!(
+            status(&workbook, "calculation_chain"),
+            CoverageStatus::NotPresent
+        );
+    }
+}
+
+#[test]
+fn discarded_worksheet_mc_formula_still_appears_in_coverage() {
+    let workbook = extract(parts(
+        r#"<sheetData><row r="1" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:future="urn:future"><mc:AlternateContent><mc:Choice Requires="future"><c r="A1"><f>1+1</f><v>2</v></c></mc:Choice><mc:Fallback><c r="A1"><v>3</v></c></mc:Fallback></mc:AlternateContent></row></sheetData>"#,
+    ));
+    assert!(workbook.sheets[0].cells[0].formula.is_none());
+    assert_eq!(
+        status(&workbook, "formulas"),
+        CoverageStatus::PresentButUnsupported
+    );
+}
+
+#[test]
+fn worksheet_inventory_preserves_streamed_and_discarded_feature_evidence() {
+    let workbook = extract(parts(
+        r#"<sheetData><row r="1" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:future="urn:future"><mc:AlternateContent><mc:Choice Requires="future"><c r="A1" t="inlineStr"><is><r><t>hidden_x0000_</t></r></is></c><conditionalFormatting/><dataValidations/></mc:Choice><mc:Fallback><c r="A1"><f>1+1</f><v>2</v></c></mc:Fallback></mc:AlternateContent></row></sheetData><mergeCells><mergeCell ref="B2:C2"/></mergeCells>"#,
+    ));
+    assert_eq!(workbook.sheets[0].cells.len(), 1);
+    assert_eq!(status(&workbook, "formulas"), CoverageStatus::Extracted);
+    assert_eq!(
+        status(&workbook, "merged_ranges"),
+        CoverageStatus::Extracted
+    );
+    for feature in [
+        "extensions",
+        "ooxml_text_escapes",
+        "rich_text_formatting",
+        "data_validation",
+    ] {
+        assert_eq!(
+            status(&workbook, feature),
+            CoverageStatus::PresentButUnsupported
+        );
+    }
+    assert_eq!(
+        workbook
+            .package_parts
+            .iter()
+            .find(|part| part.path == "xl/worksheets/sheet1.xml")
+            .unwrap()
+            .coverage,
+        CoverageStatus::PresentButUnsupported
+    );
+}
+
+#[test]
+fn unlinked_worksheets_still_receive_validation_and_inventory() {
+    let mut package = parts("<sheetData/>");
+    package.insert("xl/worksheets/orphan.xml".into(), format!(r#"<worksheet xmlns="{MAIN}"><sheetData><row r="1"><c r="A1"><f>1+1</f><v>2</v></c></row></sheetData></worksheet>"#));
+    let workbook = extract(package.clone());
+    assert!(workbook.sheets[0].cells.is_empty());
+    assert_eq!(
+        status(&workbook, "formulas"),
+        CoverageStatus::PresentButUnsupported
+    );
+    package.insert(
+        "xl/worksheets/orphan.xml".into(),
+        "<worksheet><broken></worksheet>".into(),
+    );
+    assert!(extract_bytes(bytes(package), &Limits::default()).is_err());
+}
+
+#[test]
+fn producer_properties_require_the_expected_root_and_direct_child_namespace() {
+    for namespace in [PROPERTIES, STRICT_PROPERTIES] {
+        let mut package = parts("<sheetData/>");
+        package.insert("docProps/app.xml".into(), format!(r#"<Properties xmlns="{namespace}" xmlns:foreign="urn:foreign"><foreign:Application>Wrong</foreign:Application><foreign:AppVersion>Wrong</foreign:AppVersion><Application>  HanCell  </Application><AppVersion>12.0300</AppVersion></Properties>"#));
+        let producer = extract(package).producer.unwrap();
+        assert_eq!(producer.application.as_deref(), Some("  HanCell  "));
+        assert_eq!(producer.version.as_deref(), Some("12.0300"));
+    }
+    let mut package = parts("<sheetData/>");
+    package.insert("docProps/app.xml".into(), format!(r#"<Properties xmlns="{PROPERTIES}" xmlns:foreign="urn:foreign"><foreign:Application>Wrong</foreign:Application></Properties>"#));
+    assert!(extract(package).producer.unwrap().application.is_none());
+}
+
+#[test]
+fn invalid_or_ambiguous_producer_properties_fail_without_fabricated_metadata() {
+    for body in [
+        "<Properties xmlns=\"urn:foreign\"><Application>Wrong</Application></Properties>"
+            .to_owned(),
+        format!(
+            r#"<NotProperties xmlns="{PROPERTIES}"><Application>Wrong</Application></NotProperties>"#
+        ),
+        format!(
+            r#"<Properties xmlns="{PROPERTIES}"><Application>A</Application><Application>B</Application></Properties>"#
+        ),
+        format!(
+            r#"<Properties xmlns="{PROPERTIES}"><Application>A<b>B</b>C</Application></Properties>"#
+        ),
+    ] {
+        let mut package = parts("<sheetData/>");
+        package.insert("docProps/app.xml".into(), body.clone());
+        assert!(
+            extract_bytes(bytes(package), &Limits::default()).is_err(),
+            "{body}"
+        );
+    }
+}
+
+#[test]
+fn text_escapes_decode_once_without_changing_raw_evidence_or_run_boundaries() {
+    let workbook = extract(parts(
+        r#"<sheetData><row r="1">
+      <c r="A1" t="inlineStr"><is><t>한_x000D_글_xD83D__xDE00__x005F_x0041_</t></is></c>
+      <c r="B1" t="str"><f>"_x0041_"</f><v>_x0042_</v></c>
+      <c r="C1" t="inlineStr"><is><r><t>_x00</t></r><r><t>41_</t></r></is></c>
+    </row></sheetData>"#,
+    ));
+    let cells = &workbook.sheets[0].cells;
+    assert_eq!(
+        cells[0].stored.value,
+        Some(CellValue::String("한\r글😀_x0041_".into()))
+    );
+    assert_eq!(
+        cells[0].stored.source_text.as_deref(),
+        Some("한_x000D_글_xD83D__xDE00__x005F_x0041_")
+    );
+    let formula = cells[1].formula.as_ref().unwrap();
+    assert_eq!(formula.text, "\"_x0041_\"");
+    assert_eq!(formula.cache.raw, RawValue::Text("_x0042_".into()));
+    assert_eq!(formula.cache.value, Some(CellValue::String("B".into())));
+    assert_eq!(
+        cells[2].stored.value,
+        Some(CellValue::String("_x0041_".into()))
+    );
+}
+
+#[test]
+fn row_column_and_base_formats_resolve_with_explicit_cell_precedence() {
+    let mut package = parts(
+        r#"<cols><col min="1" max="4" style="1"/></cols>
+    <sheetData><row r="1" s="2" customFormat="1"><c r="A1"><v>42663</v></c><c r="B1" s="0"><v>7</v></c></row>
+    <row r="2"><c r="A2"><v>42663</v></c><c r="B2" s="3"><v>42663</v></c></row>
+    <row r="3" s="2" customFormat="0"><c r="A3"><v>42663</v></c></row></sheetData>"#,
+    );
+    append(
+        &mut package,
+        "xl/_rels/workbook.xml.rels",
+        "</Relationships>",
+        &format!(r#"<Relationship Id="styles" Type="{REL}/styles" Target="styles.xml"/>"#),
+    );
+    package.insert(
+        "xl/styles.xml".into(),
+        format!(
+            r#"<styleSheet xmlns="{MAIN}">
+    <cellStyleXfs><xf numFmtId="14"/></cellStyleXfs><cellXfs>
+    <xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="9"/>
+    <xf numFmtId="165" xfId="0" applyNumberFormat="0"/>
+    </cellXfs><numFmts><numFmt numFmtId="165" formatCode="000000"/></numFmts></styleSheet>"#
+        ),
+    );
+    let workbook = extract(package);
+    let sheet = &workbook.sheets[0];
+    for (address, origin, id) in [
+        ("A1", "row", 9),
+        ("A2", "column", 14),
+        ("B2", "cell", 14),
+        ("A3", "column", 14),
+    ] {
+        let style = sheet
+            .cell(address.parse().unwrap())
+            .unwrap()
+            .style
+            .as_ref()
+            .unwrap();
+        let effective = style.effective_number_format.as_ref().unwrap();
+        assert_eq!(effective.source, origin);
+        assert_eq!(effective.number_format_id, id);
+    }
+    let explicit = sheet
+        .cell("B1".parse().unwrap())
+        .unwrap()
+        .style
+        .as_ref()
+        .unwrap();
+    assert_eq!(explicit.style_index, Some(0));
+    assert!(explicit.effective_number_format.is_none());
+    let base = sheet
+        .cell("B2".parse().unwrap())
+        .unwrap()
+        .style
+        .as_ref()
+        .unwrap();
+    assert_eq!(base.number_format_id, Some(165));
+    assert_eq!(
+        base.effective_number_format.as_ref().unwrap().base_xf_id,
+        Some(0)
+    );
+    assert_eq!(
+        status(&workbook, "style_inheritance"),
+        CoverageStatus::Extracted
+    );
+}
+
+#[test]
+fn shared_strings_preserve_source_and_decode_typed_values() {
+    let mut package = parts(
+        r#"<sheetData><row r="1"><c t="s"><v>0</v></c><c t="s"><v>1</v></c></row></sheetData>"#,
+    );
+    append(
+        &mut package,
+        "xl/_rels/workbook.xml.rels",
+        "</Relationships>",
+        &format!(
+            r#"<Relationship Id="strings" Type="{REL}/sharedStrings" Target="sharedStrings.xml"/>"#
+        ),
+    );
+    package.insert("xl/sharedStrings.xml".into(),format!(r#"<sst xmlns="{MAIN}"><si><t>_x0041__x005F_x0042_</t></si><si><r><t>_x00</t></r><r><t>41_</t></r></si></sst>"#));
+    let book = extract(package);
+    assert_eq!(
+        book.sheets[0].cells[0].stored.raw_value,
+        RawValue::Text("0".into())
+    );
+    assert_eq!(
+        book.sheets[0].cells[0].stored.source_text.as_deref(),
+        Some("_x0041__x005F_x0042_")
+    );
+    assert_eq!(
+        book.sheets[0].cells[0].stored.value,
+        Some(CellValue::String("A_x0042_".into()))
+    );
+    assert_eq!(
+        book.sheets[0].cells[1].stored.value,
+        Some(CellValue::String("_x0041_".into()))
+    );
+}
+
+#[test]
+fn invalid_inherited_references_and_column_conflicts_stay_unresolved() {
+    let mut package = parts(
+        r#"<cols><col min="1" max="2" style="0"/><col min="2" max="3" style="1"/></cols>
+    <sheetData><row r="1" s="1" customFormat="FALSE"><c r="A1"><v>42663</v></c><c r="B1"><v>42663</v></c><c r="C1"><v>42663</v></c></row>
+    <row r="2" s="999" customFormat="1"><c r="A2"><v>42663</v></c></row><row r="3" s="1"><c r="A3"><v>42663</v></c></row><row r="4" customFormat="1"><c r="A4"><v>42663</v></c></row></sheetData>"#,
+    );
+    append(
+        &mut package,
+        "xl/_rels/workbook.xml.rels",
+        "</Relationships>",
+        &format!(r#"<Relationship Id="styles" Type="{REL}/styles" Target="styles.xml"/>"#),
+    );
+    package.insert("xl/styles.xml".into(),format!(r#"<styleSheet xmlns="{MAIN}"><cellXfs><xf numFmtId="14"/><xf numFmtId="9"/></cellXfs></styleSheet>"#));
+    let book = extract(package);
+    let sheet = &book.sheets[0];
+    assert_eq!(
+        sheet.cells[0]
+            .style
+            .as_ref()
+            .unwrap()
+            .effective_number_format
+            .as_ref()
+            .unwrap()
+            .source,
+        "column"
+    );
+    for (address, source) in [("A3", "column"), ("A4", "row")] {
+        assert_eq!(
+            sheet
+                .cell(address.parse().unwrap())
+                .unwrap()
+                .style
+                .as_ref()
+                .unwrap()
+                .effective_number_format
+                .as_ref()
+                .unwrap()
+                .source,
+            source
+        );
+    }
+    assert!(sheet.cell("B1".parse().unwrap()).unwrap().style.is_none());
+    assert!(sheet.cell("A2".parse().unwrap()).unwrap().style.is_none());
+    assert_eq!(
+        status(&book, "style_inheritance"),
+        CoverageStatus::PresentButUnsupported
+    );
+    let html = untack_core::tables::read_table_html(
+        &book,
+        "sheet:1",
+        "A1".parse().unwrap(),
+        &Default::default(),
+    )
+    .unwrap();
+    assert!(html.html.contains("2016-10-20"));
+}
+
+#[test]
+fn repeated_worksheet_column_groups_keep_metadata_and_saved_number_formats() {
+    let first = r#"<col min="1" max="1" style="1"/>"#;
+    let second = r#"<col min="2" max="2" hidden="1" style="2"/>"#;
+    let metadata_limit = Limits {
+        // Three cell formats, one row, and two column records.
+        max_metadata_items: 6,
+        ..Limits::default()
+    };
+    let low_limit = Limits {
+        max_metadata_items: 5,
+        ..metadata_limit.clone()
+    };
+
+    for (main, rel) in [(MAIN, REL), (STRICT_MAIN, STRICT_REL)] {
+        for columns in [
+            format!("<cols>{first}{second}</cols>"),
+            format!("<cols>{first}</cols><cols>{second}</cols>"),
+        ] {
+            let mut package = parts(&format!(
+                r#"{columns}<sheetData><row r="1"><c r="A1"><v>45292.5</v></c><c r="B1"><f>A1</f><v>45292.5</v></c></row></sheetData>"#,
+            ));
+            append(
+                &mut package,
+                "xl/_rels/workbook.xml.rels",
+                "</Relationships>",
+                &format!(r#"<Relationship Id="styles" Type="{REL}/styles" Target="styles.xml"/>"#),
+            );
+            package.insert("xl/styles.xml".into(), format!(
+                r#"<styleSheet xmlns="{MAIN}"><cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="22"/></cellXfs></styleSheet>"#,
+            ));
+            for xml in package.values_mut() {
+                *xml = xml.replace(MAIN, main).replace(REL, rel);
+            }
+
+            let source = bytes(package);
+            let evidence = extract_bytes(source.clone(), &metadata_limit).unwrap();
+            let saved =
+                untack_core::content::extract_saved_values_bytes(source.clone(), &metadata_limit)
+                    .unwrap();
+            for workbook in [&evidence, saved.workbook()] {
+                let sheet = &workbook.sheets[0];
+                let ranges: Vec<_> = sheet
+                    .columns
+                    .iter()
+                    .map(|col| (col.first, col.last, col.hidden, col.style_index))
+                    .collect();
+                assert_eq!(ranges, [(1, 1, false, Some(1)), (2, 2, true, Some(2))]);
+                let formats: Vec<_> = sheet
+                    .cells
+                    .iter()
+                    .map(|cell| {
+                        let format = cell
+                            .style
+                            .as_ref()
+                            .unwrap()
+                            .effective_number_format
+                            .as_ref()
+                            .unwrap();
+                        (format.source.as_str(), format.number_format_id)
+                    })
+                    .collect();
+                assert_eq!(formats, [("column", 14), ("column", 22)]);
+            }
+            let markdown =
+                untack_core::export::markdown(saved.workbook(), None, &Limits::default()).unwrap();
+            assert!(markdown.contains("2024-01-01|2024-01-01T12:00:00\n"));
+
+            for result in [
+                extract_bytes(source.clone(), &low_limit).map(|_| ()),
+                untack_core::content::extract_saved_values_bytes(source, &low_limit).map(|_| ()),
+            ] {
+                let error = result.unwrap_err();
+                let PackageError::Limit(limit) = error else {
+                    panic!("unexpected worksheet metadata budget error {error}");
+                };
+                assert_eq!(
+                    (limit.resource.as_str(), limit.limit, limit.actual),
+                    ("metadata items", 5, 6)
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn ooxml_style_records_consume_the_exact_metadata_allowance() {
+    let mut package = parts("<sheetData/>");
+    append(
+        &mut package,
+        "xl/_rels/workbook.xml.rels",
+        "</Relationships>",
+        &format!(r#"<Relationship Id="styles" Type="{REL}/styles" Target="styles.xml"/>"#),
+    );
+    package.insert("xl/styles.xml".into(), format!(
+        r#"<styleSheet xmlns="{MAIN}"><numFmts><numFmt numFmtId="164" formatCode="0.00"/></numFmts><cellXfs><xf numFmtId="164"/></cellXfs><cellStyleXfs><xf numFmtId="0"/></cellStyleXfs></styleSheet>"#,
+    ));
+    let source = bytes(package);
+    for allowance in 0..3 {
+        let limits = Limits {
+            max_metadata_items: allowance,
+            ..Limits::default()
+        };
+        let error = extract_bytes(source.clone(), &limits)
+            .err()
+            .expect("retained styles must use the metadata allowance");
+        let PackageError::Limit(limit) = error else {
+            panic!("unexpected style budget error {error}");
+        };
+        assert_eq!(limit.resource, "metadata items");
+        assert_eq!((limit.limit, limit.actual), (allowance, allowance + 1));
+    }
+    let limits = Limits {
+        max_metadata_items: 3,
+        ..Limits::default()
+    };
+    let book = extract_bytes(source, &limits).unwrap();
+    assert_eq!(book.styles.number_formats.len(), 1);
+    assert_eq!(book.styles.cell_formats.len(), 1);
+    assert_eq!(book.styles.cell_style_formats.len(), 1);
+}
+
+#[test]
+fn ooxml_retained_worksheet_records_consume_the_exact_metadata_allowance() {
+    let mut package = parts(
+        r#"<cols><col min="2" max="3" width="12"/></cols>
+        <sheetData><row r="1"><c r="A1"><v>42</v></c><c r="B1"/><c r="C1"/>
+          <c r="D1"/><c r="E1"/><c r="F1"/></row></sheetData>
+        <mergeCells count="1"><mergeCell ref="A2:B2"/></mergeCells>
+        <hyperlinks><hyperlink ref="A1" location="Evidence!A1" display="Open"/></hyperlinks>"#,
+    );
+    append(
+        &mut package,
+        "[Content_Types].xml",
+        "</Types>",
+        r#"<Override PartName="/xl/comments1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>"#,
+    );
+    package.insert(
+        "xl/worksheets/_rels/sheet1.xml.rels".into(),
+        format!(
+            r#"<Relationships xmlns="{PACKAGE_REL}"><Relationship Id="comments" Type="{REL}/comments" Target="../comments1.xml"/></Relationships>"#
+        ),
+    );
+    package.insert(
+        "xl/comments1.xml".into(),
+        format!(
+            r#"<comments xmlns="{MAIN}"><authors><author>Kim</author></authors><commentList>
+            <comment ref="A1" authorId="0"><text><t>Attached note</t></text></comment>
+            <comment ref="D9" authorId="0"><text><t>Unattached note</t></text></comment>
+            </commentList></comments>"#
+        ),
+    );
+    let source = bytes(package);
+    for allowance in 0..6 {
+        let limits = Limits {
+            max_metadata_items: allowance,
+            ..Limits::default()
+        };
+        for result in [
+            extract_bytes(source.clone(), &limits).map(|_| ()),
+            untack_core::content::extract_saved_values_bytes(source.clone(), &limits).map(|_| ()),
+        ] {
+            let error =
+                result.expect_err("retained worksheet records must use the metadata allowance");
+            let PackageError::Limit(limit) = error else {
+                panic!("unexpected worksheet metadata budget error {error}");
+            };
+            assert_eq!(limit.resource, "metadata items");
+            assert_eq!((limit.limit, limit.actual), (allowance, allowance + 1));
+        }
+    }
+
+    let limits = Limits {
+        max_metadata_items: 6,
+        ..Limits::default()
+    };
+    let canonical = extract_bytes(source.clone(), &limits).unwrap();
+    let saved = untack_core::content::extract_saved_values_bytes(source, &limits).unwrap();
+    assert_eq!(saved.report().omitted_blank_cells, 5);
+    for workbook in [&canonical, saved.workbook()] {
+        let sheet = &workbook.sheets[0];
+        assert_eq!(sheet.rows.len(), 1);
+        assert_eq!(sheet.columns.len(), 1);
+        assert_eq!(sheet.merges.len(), 1);
+        assert_eq!(sheet.hyperlinks.len(), 1);
+        assert_eq!(sheet.cells[0].comments[0].text, "Attached note");
+        assert_eq!(sheet.unattached_comments[0].comment.text, "Unattached note");
+    }
+}
+
+#[test]
+fn disabled_number_formats_follow_the_same_rule_for_cells_rows_and_columns() {
+    let mut package = parts(
+        r#"<cols><col min="2" max="2" style="1"/></cols>
+        <sheetData>
+          <row r="1"><c r="A1" s="1"><v>42663</v></c><c r="B1"><v>42663</v></c></row>
+          <row r="2" s="1" customFormat="1"><c r="A2"><v>42663</v></c><c r="B2" s="2"><v>42663</v></c></row>
+        </sheetData>"#,
+    );
+    append(
+        &mut package,
+        "xl/_rels/workbook.xml.rels",
+        "</Relationships>",
+        &format!(r#"<Relationship Id="styles" Type="{REL}/styles" Target="styles.xml"/>"#),
+    );
+    package.insert("xl/styles.xml".into(), format!(
+        r#"<styleSheet xmlns="{MAIN}">
+          <numFmts><numFmt numFmtId="0" formatCode="yyyy-mm-dd"/></numFmts>
+          <cellXfs><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="0"/><xf numFmtId="14" applyNumberFormat="1"/></cellXfs>
+        </styleSheet>"#,
+    ));
+    let book = extract(package);
+    let disabled = &book.styles.cell_formats[1];
+    assert_eq!(disabled.number_format_id, Some(14));
+    assert_eq!(disabled.apply_number_format, Some(false));
+    for (address, origin) in [("A2", "row"), ("B1", "column")] {
+        let format = book.sheets[0]
+            .cell(address.parse().unwrap())
+            .unwrap()
+            .style
+            .as_ref()
+            .unwrap()
+            .effective_number_format
+            .as_ref()
+            .unwrap();
+        assert_eq!(format.source, origin);
+        assert_eq!(format.number_format_id, 0, "{address}");
+    }
+    let html = untack_core::tables::read_table_html(
+        &book,
+        "sheet:1",
+        "A1:B2".parse().unwrap(),
+        &Default::default(),
+    )
+    .unwrap();
+    assert_eq!(html.presentation.normalized_date_cells, 1);
+    assert!(html.html.contains("2016-10-20"));
+}
+
+#[test]
+fn explicit_number_format_application_does_not_inherit_a_missing_direct_id() {
+    let mut package = parts(
+        r#"<cols><col min="1" max="1" style="0"/></cols><sheetData><row r="1"><c r="A1"><v>42663</v></c></row></sheetData>"#,
+    );
+    append(
+        &mut package,
+        "xl/_rels/workbook.xml.rels",
+        "</Relationships>",
+        &format!(r#"<Relationship Id="styles" Type="{REL}/styles" Target="styles.xml"/>"#),
+    );
+    package.insert("xl/styles.xml".into(),format!(r#"<styleSheet xmlns="{MAIN}"><cellStyleXfs><xf numFmtId="14"/></cellStyleXfs><cellXfs><xf xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>"#));
+    let book = extract(package);
+    let effective = book.sheets[0].cells[0]
+        .style
+        .as_ref()
+        .unwrap()
+        .effective_number_format
+        .as_ref()
+        .unwrap();
+    assert_eq!(effective.number_format_id, 0);
+    assert_eq!(effective.base_xf_id, None);
+}
+
+#[test]
+fn agent_context_omits_decoration_and_keeps_number_meaning_and_structure() {
+    let body = r#"<cols><col min="1" max="2" hidden="1"/></cols><sheetData><row r="1" hidden="1"><c r="A1" s="0"><v>45292</v></c><c r="B1"><f>A1+1</f><v>45293</v></c><c r="C1" t="inlineStr"><is><r><rPr><b/><color rgb="FF123456"/></rPr><t>한😀</t></r></is></c></row></sheetData><mergeCells><mergeCell ref="C1:D1"/></mergeCells><conditionalFormatting sqref="A1"><cfRule type="expression"><formula>A1&gt;0</formula><dxf><font><color rgb="FFABCDEF"/></font></dxf></cfRule></conditionalFormatting><dataValidations count="1"><dataValidation type="whole" sqref="B1"><formula1>0</formula1></dataValidation></dataValidations>"#;
+    let mut package = parts(body);
+    append(
+        &mut package,
+        "xl/_rels/workbook.xml.rels",
+        "</Relationships>",
+        &format!(r#"<Relationship Id="styles" Type="{REL}/styles" Target="styles.xml"/>"#),
+    );
+    package.insert("xl/styles.xml".into(), format!(r#"<styleSheet xmlns="{MAIN}"><fonts><font><name val="Unused Decorative Font"/></font></fonts><fills><fill><patternFill><fgColor rgb="FF123456"/></patternFill></fill></fills><cellXfs count="1"><xf numFmtId="14" fontId="0" fillId="0"/></cellXfs><dxfs><dxf><numFmt numFmtId="invalid"/><font/></dxf></dxfs></styleSheet>"#));
+    let original = bytes(package.clone());
+    let book = extract_bytes(original.clone(), &Limits::default()).unwrap();
+    use sha2::{Digest, Sha256};
+    assert_eq!(
+        book.source.sha256.as_str(),
+        hex::encode(Sha256::digest(&original))
+    );
+    assert_eq!(book.schema_version, "2.0.0");
+    let sheet = &book.sheets[0];
+    assert!(sheet.rows[0].hidden && sheet.columns[0].hidden);
+    assert_eq!(sheet.merges.len(), 1);
+    assert_eq!(
+        sheet.cells[0].style.as_ref().unwrap().number_format_id,
+        Some(14)
+    );
+    assert_eq!(sheet.cells[1].formula.as_ref().unwrap().text, "A1+1");
+    assert_eq!(
+        sheet.cells[2].stored.value,
+        Some(CellValue::String("한😀".into()))
+    );
+    assert_eq!(
+        sheet.data_validations.as_ref().unwrap().rules[0]
+            .formula1
+            .as_deref(),
+        Some("0")
+    );
+    let json = serde_json::to_string(&book).unwrap();
+    for omitted in [
+        "Unused Decorative Font",
+        "FF123456",
+        "FFABCDEF",
+        "conditional_formattings",
+        "differential_formats",
+        "differential_number_formats",
+        "fontId",
+        "fillId",
+    ] {
+        assert!(!json.contains(omitted), "unexpected decoration: {omitted}");
+    }
+    let clean = body.replace("<rPr><b/><color rgb=\"FF123456\"/></rPr>", "");
+    package.insert(
+        "xl/worksheets/sheet1.xml".into(),
+        format!(r#"<worksheet xmlns="{MAIN}">{clean}</worksheet>"#),
+    );
+    let undecorated = extract(package);
+    assert_eq!(book.sheets[0].cells, undecorated.sheets[0].cells);
+}
+
+#[test]
+fn row_column_display_sizes_are_omitted_without_losing_content_metadata() {
+    for main in [MAIN, STRICT_MAIN] {
+        let mut package = parts(
+            r#"<cols><col xmlns:f="urn:foreign" min="2" max="3" width="NaN" customWidth="bad" bestFit="bad" hidden="1" outlineLevel="2" collapsed="1" style="0" f:width="foreign-column"/></cols><sheetData><row xmlns:f="urn:foreign" r="4" ht="not-a-number" customHeight="bad" thickTop="1" thickBot="1" hidden="1" outlineLevel="3" collapsed="1" customFormat="1" s="0" f:ht="foreign-row"><c r="B4"><v>12</v></c></row></sheetData>"#,
+        );
+        append(
+            &mut package,
+            "xl/_rels/workbook.xml.rels",
+            "</Relationships>",
+            &format!(r#"<Relationship Id="styles" Type="{REL}/styles" Target="styles.xml"/>"#),
+        );
+        package.insert("xl/styles.xml".into(), format!(r#"<styleSheet xmlns="{MAIN}"><cellXfs count="1"><xf numFmtId="14"/></cellXfs></styleSheet>"#));
+        for text in package.values_mut() {
+            *text = text.replace(MAIN, main);
+        }
+        let workbook = extract(package);
+        let sheet = &workbook.sheets[0];
+        assert_eq!(sheet.cells.len(), 1);
+        assert_eq!(sheet.cells[0].address.to_string(), "B4");
+        assert_eq!(sheet.cells[0].stored.value, Some(CellValue::Number(12.0)));
+        let format = sheet.cells[0]
+            .style
+            .as_ref()
+            .unwrap()
+            .effective_number_format
+            .as_ref()
+            .unwrap();
+        assert_eq!(
+            (format.source.as_str(), format.number_format_id),
+            ("row", 14)
+        );
+        let row = &sheet.rows[0];
+        let col = &sheet.columns[0];
+        assert!(row.hidden && col.hidden);
+        assert_eq!((row.row, col.first, col.last), (4, 2, 3));
+        assert_eq!(row.attributes["outlineLevel"], "3");
+        assert_eq!(col.attributes["outlineLevel"], "2");
+        assert_eq!(row.attributes["{urn:foreign}ht"], "foreign-row");
+        assert_eq!(col.attributes["{urn:foreign}width"], "foreign-column");
+        for key in ["ht", "customHeight", "thickTop", "thickBot"] {
+            assert!(!row.attributes.contains_key(key));
+        }
+        for key in ["width", "customWidth", "bestFit"] {
+            assert!(!col.attributes.contains_key(key));
+        }
+        assert!(serde_json::to_value(row).unwrap().get("height").is_none());
+        assert!(serde_json::to_value(col).unwrap().get("width").is_none());
+        let extensions = serde_json::to_string(&workbook.extension_content).unwrap();
+        assert!(extensions.contains("foreign-row") && extensions.contains("foreign-column"));
+    }
+}
+
+#[test]
+fn escaped_formula_citations_count_against_the_decoded_text_budget() {
+    let input = include_bytes!("../../../fixtures/hancell/escapes-ooxml.cell");
+    let limits = Limits {
+        max_decoded_text_bytes: 6_600,
+        ..Limits::default()
+    };
+    assert!(matches!(
+        extract_bytes(input.to_vec(), &limits),
+        Err(PackageError::Limit(error)) if error.resource == "decoded model text bytes"
+    ));
+    let limits = Limits {
+        max_decoded_text_bytes: 7_400,
+        ..limits
+    };
+    let workbook = extract_bytes(input.to_vec(), &limits).unwrap();
+    assert_eq!(
+        workbook.sheets[0]
+            .cells
+            .iter()
+            .filter_map(|cell| cell.formula.as_ref())
+            .filter(|formula| formula.derived_expression.is_some())
+            .count(),
+        12
+    );
+}

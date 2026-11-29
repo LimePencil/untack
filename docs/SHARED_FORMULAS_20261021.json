@@ -1,0 +1,175 @@
+{
+  "scope": "OOXML shared-formula derivation; original formula evidence and saved-value Markdown remain intact.",
+  "baseline_commit": "450aa83430ceae784391e132eae38b6adf2a3a0c",
+  "implementation_commit": "65f4c2301e20cd990322af936bfdf4f1232fa883",
+  "binary_sha256": {
+    "baseline": "6248ead7bbd2b604a4f7248ab1ab19e97be8f87fe69c3b26bfe36b731f008617",
+    "current": "948e8eacc0d289888db75e1d3cff424562a21db76610ea60f5c2ba6a7483850c"
+  },
+  "public_validation": {
+    "rust_passed": 811,
+    "rust_ignored": 17,
+    "python_passed": 24,
+    "command": "python3 scripts/check_project.py",
+    "log_sha256": "38b1d9f52d0d3b393fed33039d4c7b41b009fcfc749b08f756b574a8ca83d2e3"
+  },
+  "full_model_comparison": {
+    "schema": "hancell.full-model-comparison.v1",
+    "binary_sha256": {
+      "baseline": "6248ead7bbd2b604a4f7248ab1ab19e97be8f87fe69c3b26bfe36b731f008617",
+      "current": "948e8eacc0d289888db75e1d3cff424562a21db76610ea60f5c2ba6a7483850c"
+    },
+    "manifest_sha256": "eed0fb8d6db382a8bf9a8151ef13b0d2b4a91b2fa0e5b7cb351d7f6562dd34b2",
+    "harness_sha256": "70d27fbaf96307fcaa1519161eed8fe95b8081110f6995c3b811d3db3812f6e2",
+    "limits": {
+      "max_output_bytes": 8589934592
+    },
+    "counts": {
+      "equal": 1314,
+      "changed": 67,
+      "failure": 0,
+      "locked": 2,
+      "rejected": 46
+    },
+    "records_sha256": "9eacad89b2986476ab36c4335b11d60f53393da7d5b90553db819dcae1a0c2e3",
+    "scope": "Exact complete extract response bytes, exit status, and original source hash. Equal partial models do not establish complete format support."
+  },
+  "independent_changed_model_verification": {
+    "method": "Check every changed complete model from original worksheet XML and an independent tokenizer/translator.",
+    "changed_paths": 67,
+    "unique_sources": 66,
+    "derived_followers": 23920,
+    "unique_source_derived_followers": 23911,
+    "mutation_controls_rejected": 134,
+    "script_sha256": "452b3ad3320a73e4e3393ad5dd73622eb1c24bb390d1ce77db74a8842ac02d6e",
+    "records_sha256": "228d2ef71d78763bae9b9532b5bac5cc4ce46cfc4ff0fe8aa3fa66c5e4c95a0b",
+    "openpyxl_translator_sha256": "66cf5a76a7d94c0ba8f09fd035ba8adef8d00e5485856734bd673a4c230362b2",
+    "binary_sha256": {
+      "baseline": "6248ead7bbd2b604a4f7248ab1ab19e97be8f87fe69c3b26bfe36b731f008617",
+      "current": "948e8eacc0d289888db75e1d3cff424562a21db76610ea60f5c2ba6a7483850c"
+    }
+  },
+  "encrypted_original_verification": {
+    "method": "Verify the entire original model against independent XML/OpenPyXL translation.",
+    "source_sha256": "32613e96db73590cb63c9194e5b1190ba7eb4552f4638afecd584dfd5931988f",
+    "master_definitions": 16,
+    "derived_followers": 196,
+    "whole_model_verified": true,
+    "mutation_controls_rejected": 10,
+    "openpyxl_version": "3.1.5",
+    "script_sha256": "db933f05736cd5a433b5f0760b308bbbf992a4d0e7d9791fb1186f379325e4e7",
+    "baseline_binary_sha256": "6248ead7bbd2b604a4f7248ab1ab19e97be8f87fe69c3b26bfe36b731f008617",
+    "current_binary_sha256": "948e8eacc0d289888db75e1d3cff424562a21db76610ea60f5c2ba6a7483850c",
+    "before_sha256": "df67bc668fcb0a862b3b8b4ebd06409d442a6a267cd4dcf2a441c930ef7da020",
+    "after_sha256": "65b225757b4509b202ed748b113c529ff307da03ee54a795a04d0e1219c7e7b8"
+  },
+  "authored_verification": {
+    "method": "Translate independently authored master formulas using OpenPyXL as a second implementation.",
+    "masters": 320,
+    "followers": 640,
+    "whole_model_verified": true,
+    "source_sha256": "09d40579d4cab49017ae032e50d897524eb2db11351be624bdce6487598c5398",
+    "script_sha256": "85bdc2201d99e202af561d42740717f7d62758b1cac091f2c52e1c8e160c56d8",
+    "current_binary_sha256": "948e8eacc0d289888db75e1d3cff424562a21db76610ea60f5c2ba6a7483850c"
+  },
+  "markdown_verification": {
+    "method": "Compare actual Markdown bytes against the last verified compact exports.",
+    "files": 576,
+    "byte_identical": 576,
+    "bytes": 8374418,
+    "markdown_token_delta": 0,
+    "current_binary_sha256": "948e8eacc0d289888db75e1d3cff424562a21db76610ea60f5c2ba6a7483850c",
+    "baseline_binary_sha256": "6248ead7bbd2b604a4f7248ab1ab19e97be8f87fe69c3b26bfe36b731f008617",
+    "results_sha256": "aca07485daca4aee306803f62612784f3b12cecad187401f39a60ea64c6c46fc",
+    "script_sha256": "e84aac4ec9da3c48c2c78792464d2b4f01a9c2ec1419a46d0ce769f281718aff"
+  },
+  "performance": {
+    "method": "Alternating complete extraction/export timings, including process startup and output serialization.",
+    "workloads": {
+      "shared_formula_heavy": {
+        "source_sha256": "e83661bb4fdc02893f547ba910ab85241957f068da506ec07a9efcb638677700",
+        "command": "extract",
+        "warmup_pairs": 4,
+        "alternating_pairs": 30,
+        "medians": {
+          "before": {
+            "milliseconds": 120.37289349973435,
+            "max_rss_kib": 37990.0
+          },
+          "after": {
+            "milliseconds": 152.24533100263216,
+            "max_rss_kib": 53174.0
+          }
+        }
+      },
+      "largest_markdown": {
+        "source_sha256": "15eeb07b93fb8d641284de91293957975e8623e1fcc5f70fa879cc11c42f1c48",
+        "command": "export",
+        "warmup_pairs": 3,
+        "alternating_pairs": 12,
+        "medians": {
+          "before": {
+            "milliseconds": 1236.9615220013657,
+            "max_rss_kib": 138844.0
+          },
+          "after": {
+            "milliseconds": 1248.204767005518,
+            "max_rss_kib": 138546.0
+          }
+        }
+      }
+    },
+    "script_sha256": "9a6a6a7b93423e4e15c3c4ab868ff73ded9042a0d819aa92dfbbe30adf10a10f",
+    "full_results_sha256": "44ab5cdad82cf00311e53bc2f7cfb772d0c4dc2e036cc972c2d456282f75ba86"
+  },
+  "cleanup": {
+    "development_build_files": 1415,
+    "development_build_size": "1.3GiB",
+    "python_cache_files": 1,
+    "python_cache_bytes": 10606
+  },
+  "cursor_binding": {
+    "derived_formulas": "shared_formulas_v1",
+    "metadata_order": "features_v17"
+  },
+  "private_artifacts": {
+    "verify_original.py": {
+      "path": "$HOME/hancell_parse/data/shared-formulas-20261021/verify_original.py",
+      "sha256": "db933f05736cd5a433b5f0760b308bbbf992a4d0e7d9791fb1186f379325e4e7"
+    },
+    "verify_authored.py": {
+      "path": "$HOME/hancell_parse/data/shared-formulas-20261021/verify_authored.py",
+      "sha256": "85bdc2201d99e202af561d42740717f7d62758b1cac091f2c52e1c8e160c56d8"
+    },
+    "verify_corpus.py": {
+      "path": "$HOME/hancell_parse/data/shared-formulas-20261021/verify_corpus.py",
+      "sha256": "452b3ad3320a73e4e3393ad5dd73622eb1c24bb390d1ce77db74a8842ac02d6e"
+    },
+    "verify_exports.py": {
+      "path": "$HOME/hancell_parse/data/shared-formulas-20261021/verify_exports.py",
+      "sha256": "e84aac4ec9da3c48c2c78792464d2b4f01a9c2ec1419a46d0ce769f281718aff"
+    },
+    "benchmark.py": {
+      "path": "$HOME/hancell_parse/data/shared-formulas-20261021/benchmark.py",
+      "sha256": "9a6a6a7b93423e4e15c3c4ab868ff73ded9042a0d819aa92dfbbe30adf10a10f"
+    },
+    "corpus-verification-records.json": {
+      "path": "$HOME/hancell_parse/data/shared-formulas-20261021/corpus-verification-records.json",
+      "sha256": "228d2ef71d78763bae9b9532b5bac5cc4ce46cfc4ff0fe8aa3fa66c5e4c95a0b"
+    },
+    "full-models/records.jsonl": {
+      "path": "$HOME/hancell_parse/data/shared-formulas-20261021/full-models/records.jsonl",
+      "sha256": "9eacad89b2986476ab36c4335b11d60f53393da7d5b90553db819dcae1a0c2e3"
+    },
+    "public-check.log": {
+      "path": "$HOME/hancell_parse/data/shared-formulas-20261021/public-check.log",
+      "sha256": "38b1d9f52d0d3b393fed33039d4c7b41b009fcfc749b08f756b574a8ca83d2e3"
+    }
+  },
+  "limits": [
+    "Structured references and unrecognized lexical syntax remain unresolved.",
+    "Ambiguous chained whole-axis ranges and out-of-grid translations remain unresolved.",
+    "No formula evaluation, cache freshness, or full formula-grammar validation.",
+    "Full canonical models grow with derivation evidence; clean exports remain unchanged."
+  ]
+}

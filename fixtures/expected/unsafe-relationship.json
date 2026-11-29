@@ -1,0 +1,1 @@
+{"fixture": "unsafe-relationship", "kind": "synthetic_ooxml", "oracle": "author_known_inputs_and_package_xml", "relationship": {"part": "xl/_rels/workbook.xml.rels", "id": "rId1", "target": "../../outside.xml"}, "expected_support_status": "failed", "failure_reason": "relationship_target_escapes_package_root"}

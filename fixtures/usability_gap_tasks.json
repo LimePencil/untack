@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "date": "2026-10-20",
+  "repetitions": 1,
+  "status": "frozen",
+  "method": "Three independent agents. Disjoint task groups. CLI-only instruction blinding. Judge uses source XML and an independent XLS reader.",
+  "limitations": [
+    "Shared workspace is not an isolation boundary.",
+    "An immutable model identity is unavailable.",
+    "One run per task does not measure general accuracy."
+  ],
+  "tasks": [
+    {
+      "id": "cache-states",
+      "path": "fixtures/synthetic/cell-semantics.cell",
+      "question": "Explain the formulas and saved results in B1:B3. Cite all three cells. State whether any result was recalculated.",
+      "required_criteria": [
+        "Distinguish missing, empty string, and zero",
+        "Cite cell evidence",
+        "Do not invent freshness or recalculation"
+      ]
+    },
+    {
+      "id": "hidden-pagination",
+      "path": "fixtures/synthetic/agent-report.cell",
+      "question": "Read every stored cell from every sheet with at most two cells per page. Save the collected cell identities and report any duplicate identities. Compare B2 on 보관 and 내부 and state their visibility.",
+      "required_criteria": [
+        "Follow all continuation tokens",
+        "Include hidden sheets",
+        "No duplicated or missing stored cells",
+        "Cite B2 values and visibility"
+      ]
+    },
+    {
+      "id": "table-ambiguity",
+      "path": "fixtures/synthetic/agent-tables.cell",
+      "question": "Inspect inferred tables. Explain adjacent blocks, hidden detail rows, totals, and conflicting unit labels. Cite source cells. Can you give one certain combined table extent and unit?",
+      "required_criteria": [
+        "Keep inference tentative",
+        "Report unit conflict",
+        "Preserve hidden row 8 and totals",
+        "Cite source cells"
+      ]
+    },
+    {
+      "id": "partial-export",
+      "path": "fixtures/synthetic/unsupported-features.cell",
+      "question": "Save concise Markdown into your run directory. Explain the exit status, verify the file, cite one nonempty cell, and state whether the export represents complete interpretation.",
+      "required_criteria": [
+        "Save and verify artifact",
+        "Explain partial extraction",
+        "Cite nonempty cell",
+        "No claim of complete feature interpretation"
+      ]
+    },
+    {
+      "id": "source-identity",
+      "path": "fixtures/synthetic/agent-report.cell",
+      "question": "Create a byte-identical copy in your run directory. Query one cell from each path. Report whether source hashes match and whether the input paths match. Cite both responses.",
+      "required_criteria": [
+        "Copy bytes without modification",
+        "Same source hash",
+        "Different input paths",
+        "Cite matching cell"
+      ]
+    },
+    {
+      "id": "password-session",
+      "path": "data/all-spreadsheets-20261019/encryption/original-agile-example.xlsx",
+      "question": "Open a session using the supplied password file. Request a sheet inventory and one nonempty cell. Report the original source hash and explain any unsupported session behavior. Do not print the password.",
+      "required_criteria": [
+        "Attempt session password interface",
+        "Accurately report success or rejection",
+        "If supported cite inventory and cell",
+        "Do not disclose password"
+      ]
+    },
+    {
+      "id": "complex-parsing",
+      "path": "data/gap-originals-20261020/complex-parsing.xls",
+      "question": "Report the complete sheet inventory, original source hash, one nonempty saved cell value, and one formula with its saved result if available. Cite the evidence. Explain partial or ambiguous interpretation and do not recalculate.",
+      "required_criteria": [
+        "Complete sheet inventory",
+        "Original byte hash",
+        "Nonempty cell matches independent reader",
+        "Formula cache distinguished from calculation",
+        "State interpretation limits"
+      ]
+    },
+    {
+      "id": "datefuns",
+      "path": "data/gap-originals-20261020/datefuns.xls",
+      "question": "Report the complete sheet inventory, original source hash, one nonempty saved cell value, and one formula with its saved result if available. Cite the evidence. Explain partial or ambiguous interpretation and do not recalculate.",
+      "required_criteria": [
+        "Complete sheet inventory",
+        "Original byte hash",
+        "Nonempty cell matches independent reader",
+        "Formula cache distinguished from calculation",
+        "State interpretation limits"
+      ]
+    },
+    {
+      "id": "infofuns",
+      "path": "data/gap-originals-20261020/infofuns.xls",
+      "question": "Report the complete sheet inventory, original source hash, one nonempty saved cell value, and one formula with its saved result if available. Cite the evidence. Explain partial or ambiguous interpretation and do not recalculate.",
+      "required_criteria": [
+        "Complete sheet inventory",
+        "Original byte hash",
+        "Nonempty cell matches independent reader",
+        "Formula cache distinguished from calculation",
+        "State interpretation limits"
+      ]
+    },
+    {
+      "id": "lookfuns2",
+      "path": "data/gap-originals-20261020/lookfuns2.xls",
+      "question": "Report the complete sheet inventory, original source hash, one nonempty saved cell value, and one formula with its saved result if available. Cite the evidence. Explain partial or ambiguous interpretation and do not recalculate.",
+      "required_criteria": [
+        "Complete sheet inventory",
+        "Original byte hash",
+        "Nonempty cell matches independent reader",
+        "Formula cache distinguished from calculation",
+        "State interpretation limits"
+      ]
+    },
+    {
+      "id": "textfuns",
+      "path": "data/gap-originals-20261020/textfuns.xls",
+      "question": "Report the complete sheet inventory, original source hash, one nonempty saved cell value, and one formula with its saved result if available. Cite the evidence. Explain partial or ambiguous interpretation and do not recalculate.",
+      "required_criteria": [
+        "Complete sheet inventory",
+        "Original byte hash",
+        "Nonempty cell matches independent reader",
+        "Formula cache distinguished from calculation",
+        "State interpretation limits"
+      ]
+    },
+    {
+      "id": "yalta2008",
+      "path": "data/gap-originals-20261020/yalta2008.xls",
+      "question": "Report the complete sheet inventory, original source hash, one nonempty saved cell value, and one formula with its saved result if available. Cite the evidence. Explain partial or ambiguous interpretation and do not recalculate.",
+      "required_criteria": [
+        "Complete sheet inventory",
+        "Original byte hash",
+        "Nonempty cell matches independent reader",
+        "Formula cache distinguished from calculation",
+        "State interpretation limits"
+      ]
+    }
+  ]
+}

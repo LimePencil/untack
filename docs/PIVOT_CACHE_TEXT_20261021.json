@@ -1,0 +1,568 @@
+{
+  "scope": "Publish exact pivot projection, model comparison, export and performance evidence.",
+  "baseline_commit": "74861ba5986650f76c8c842fafbb8b1ee53a73df",
+  "implementation_commit": "c018ef8463dc315ca8cacf9ee02dc042027c2dba",
+  "binary_sha256": {
+    "before": "9481616f5fd97db29c2a52eca58303c930baad32c089f5ee0be48e86561d56e2",
+    "after": "24420a2cefa98ee223ecaedfeb2996d93be8a83c7396a2b98b0aea2bbb4be68f"
+  },
+  "specification": "https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.spreadsheet.cachefield?view=openxml-3.0.1",
+  "full_model_comparison": {
+    "schema": "hancell.full-model-comparison.v1",
+    "binary_sha256": {
+      "baseline": "9481616f5fd97db29c2a52eca58303c930baad32c089f5ee0be48e86561d56e2",
+      "current": "24420a2cefa98ee223ecaedfeb2996d93be8a83c7396a2b98b0aea2bbb4be68f"
+    },
+    "manifest_sha256": "54d93fbe584f3f2e438b290d65309c094281944cf0e717bb6cb83909e8574c68",
+    "harness_sha256": "70d27fbaf96307fcaa1519161eed8fe95b8081110f6995c3b811d3db3812f6e2",
+    "limits": {
+      "max_output_bytes": 8589934592
+    },
+    "counts": {
+      "equal": 1452,
+      "changed": 1,
+      "failure": 0,
+      "locked": 3,
+      "rejected": 46
+    },
+    "records_sha256": "44e78e8c81bba0f6664f7443a7851fc1a7281f646bab234e1d88dcf0c02c2c9e",
+    "scope": "Exact complete extract response bytes, exit status, and original source hash. Equal partial models do not establish complete format support."
+  },
+  "verified_changed_models": 1,
+  "source_census": {
+    "attributes": 1,
+    "clear_paths": 1,
+    "manifest_sha256": "54d93fbe584f3f2e438b290d65309c094281944cf0e717bb6cb83909e8574c68",
+    "script_sha256": "504a2aaa6588cf9049bc5e0fe6655a41ee672de7a95a4c488235265d276d7883"
+  },
+  "witness_verification": {
+    "method": "Compare the complete changed model to an independently source-derived expected patch.",
+    "source_sha256": "74950e0887d5a7783283daa5c7c8bd8bc62d0086b8ddbd1d5f5d5e406a3bc1eb",
+    "cache_id": 1,
+    "field_index": 5,
+    "attributes_decoded": 1,
+    "all_other_model_data_identical": true,
+    "negative_controls_detected": [
+      "decoded_value",
+      "raw_name",
+      "raw_attribute",
+      "field_index",
+      "source_part",
+      "source_hash",
+      "source_cells",
+      "unrelated_diagnostic",
+      "coverage_parts"
+    ],
+    "binary_sha256": "24420a2cefa98ee223ecaedfeb2996d93be8a83c7396a2b98b0aea2bbb4be68f",
+    "before_sha256": "71459dc2a8a9f2be79bb03c6b5ce01b1d8c20b5a80587d4a220be212d940f44c",
+    "after_sha256": "ae86bcff659639791134647c52505421e31ea9a651d7a343037b34e56843ddd8",
+    "source_census_sha256": "a1b6b80e3eb50d8fd37ff6489acce745677627775cef4607a5634f5b03df8e0b",
+    "script_sha256": "288c34e43616900d0de2725891322b3184455eb9fb78dd117fe10b835d2086c8"
+  },
+  "clear_exports": {
+    "method": "Verify all retained clear exports byte-for-byte and source hashes against the prior release.",
+    "files": 648,
+    "all_byte_identical": true,
+    "bytes": 9179068,
+    "binary_sha256": "24420a2cefa98ee223ecaedfeb2996d93be8a83c7396a2b98b0aea2bbb4be68f",
+    "manifest_sha256": "d5c8bcd28f55694e03ebb30e3d6eb9df45e2ab07e73da8d04e9b1ea577a54cb6",
+    "script_sha256": "8e7340041c953a9d56b67137ebcd642ec75467d0399ed6bd9f1a9052c08c3747",
+    "results_sha256": "849fe2960d988b6ba54fb490cf5fec781a32e9c2dffe9e577700b46eb6d27d80"
+  },
+  "encrypted_exports": {
+    "method": "Verify byte-identical Markdown and receipt accounting for seven encrypted originals.",
+    "binary_sha256": {
+      "before": "9481616f5fd97db29c2a52eca58303c930baad32c089f5ee0be48e86561d56e2",
+      "after": "24420a2cefa98ee223ecaedfeb2996d93be8a83c7396a2b98b0aea2bbb4be68f"
+    },
+    "files": 7,
+    "byte_identical": 7,
+    "changed": 0,
+    "results": [
+      {
+        "source_sha256": "ec9a7eaf4969933fc8d71308e114e6504e40dcce4706fba1ea1a7be3131f325b",
+        "exit_code": 2,
+        "bytes_before": 25,
+        "bytes": 25,
+        "output_sha256": "e9060b0f1950d9a0d5366a5f32d25d1bd6c5d07e76f89d74e6fe78bf7b2c7f7b",
+        "changed": false
+      },
+      {
+        "source_sha256": "20bedf59942b86ead6f6fdf1dc4db5b474d8be9c09ee837f445a3131966ad90f",
+        "exit_code": 2,
+        "bytes_before": 113,
+        "bytes": 113,
+        "output_sha256": "6acfb808aa2bca233944d565e93ec9dc1dbba9c271710224b4546f23fd41ba83",
+        "changed": false
+      },
+      {
+        "source_sha256": "2f96ebb78c473cff7db826f4a3659368d3f874bf446af468b846f3f715360573",
+        "exit_code": 2,
+        "bytes_before": 3742,
+        "bytes": 3742,
+        "output_sha256": "8026af7a7b152fc2737ddbf449aaf9d07ee10ab8eb2222c3c7a19514676249e9",
+        "changed": false
+      },
+      {
+        "source_sha256": "3ad12a829132d9c157d213c623af9c534b1449c42e93ab39b17ca53c909ac412",
+        "exit_code": 2,
+        "bytes_before": 1084,
+        "bytes": 1084,
+        "output_sha256": "63ca90813a3ab3e5d2f9612ce003cfdcf22b9a3e03d9679c883686c2b99b21e8",
+        "changed": false
+      },
+      {
+        "source_sha256": "c61c8714ae9cb77251235606cbfc84e5d289c7ce6bef940da57dd2518f3c90fa",
+        "exit_code": 2,
+        "bytes_before": 20,
+        "bytes": 20,
+        "output_sha256": "83a663394e4cbe954ca7707fcc309a356b03fb0c90e572c36c4c93052e03eea3",
+        "changed": false
+      },
+      {
+        "source_sha256": "32613e96db73590cb63c9194e5b1190ba7eb4552f4638afecd584dfd5931988f",
+        "exit_code": 2,
+        "bytes_before": 43181,
+        "bytes": 43181,
+        "output_sha256": "5fa8517a58f9f3c790d6d2652dbd5b0730ed86ef1ff789d725b0e3c41cf0e5b4",
+        "changed": false
+      },
+      {
+        "source_sha256": "e58713895915de62efead6d99018245cc5490cddd2493c84508b4a67fb001581",
+        "exit_code": 0,
+        "bytes_before": 74,
+        "bytes": 74,
+        "output_sha256": "0acc7b09f1bc44c908aeffb3c6e83ed64410690955191214ad05f53c68cf0dd7",
+        "changed": false
+      }
+    ],
+    "script_sha256": "cbe5a42f07d46fafcb88862999a87bc349c5c1fea0257ede4c4b9591c068710e"
+  },
+  "performance": {
+    "method": "Alternating complete extraction/export timings, including process startup and output serialization.",
+    "binary_sha256": {
+      "before": "9481616f5fd97db29c2a52eca58303c930baad32c089f5ee0be48e86561d56e2",
+      "after": "24420a2cefa98ee223ecaedfeb2996d93be8a83c7396a2b98b0aea2bbb4be68f"
+    },
+    "workloads": {
+      "pivot_original": {
+        "source_sha256": "74950e0887d5a7783283daa5c7c8bd8bc62d0086b8ddbd1d5f5d5e406a3bc1eb",
+        "command": "extract",
+        "warmup_pairs": 4,
+        "alternating_pairs": 30,
+        "measurements": {
+          "before": [
+            {
+              "milliseconds": 8.288600001833402,
+              "max_rss_kib": 9460
+            },
+            {
+              "milliseconds": 8.25759999861475,
+              "max_rss_kib": 9124
+            },
+            {
+              "milliseconds": 7.237300000269897,
+              "max_rss_kib": 9236
+            },
+            {
+              "milliseconds": 7.373799991910346,
+              "max_rss_kib": 9412
+            },
+            {
+              "milliseconds": 7.181499997386709,
+              "max_rss_kib": 9312
+            },
+            {
+              "milliseconds": 7.11320000118576,
+              "max_rss_kib": 9124
+            },
+            {
+              "milliseconds": 7.45920000190381,
+              "max_rss_kib": 9124
+            },
+            {
+              "milliseconds": 7.566100000985898,
+              "max_rss_kib": 9316
+            },
+            {
+              "milliseconds": 7.4426010105526075,
+              "max_rss_kib": 9376
+            },
+            {
+              "milliseconds": 7.441399997333065,
+              "max_rss_kib": 9288
+            },
+            {
+              "milliseconds": 7.263501000124961,
+              "max_rss_kib": 9628
+            },
+            {
+              "milliseconds": 7.3740010120673105,
+              "max_rss_kib": 9204
+            },
+            {
+              "milliseconds": 7.244699998409487,
+              "max_rss_kib": 9568
+            },
+            {
+              "milliseconds": 7.183200999861583,
+              "max_rss_kib": 9504
+            },
+            {
+              "milliseconds": 7.075300003634766,
+              "max_rss_kib": 9224
+            },
+            {
+              "milliseconds": 7.2499999951105565,
+              "max_rss_kib": 9288
+            },
+            {
+              "milliseconds": 7.288299995707348,
+              "max_rss_kib": 9380
+            },
+            {
+              "milliseconds": 8.072899989201687,
+              "max_rss_kib": 9316
+            },
+            {
+              "milliseconds": 7.194499994511716,
+              "max_rss_kib": 9220
+            },
+            {
+              "milliseconds": 7.462599998689257,
+              "max_rss_kib": 9380
+            },
+            {
+              "milliseconds": 7.673499989323318,
+              "max_rss_kib": 9268
+            },
+            {
+              "milliseconds": 7.591400004457682,
+              "max_rss_kib": 9372
+            },
+            {
+              "milliseconds": 7.307600986678153,
+              "max_rss_kib": 9220
+            },
+            {
+              "milliseconds": 10.119501006556675,
+              "max_rss_kib": 9564
+            },
+            {
+              "milliseconds": 9.051400003954768,
+              "max_rss_kib": 9236
+            },
+            {
+              "milliseconds": 9.280001002480276,
+              "max_rss_kib": 9288
+            },
+            {
+              "milliseconds": 7.867699998314492,
+              "max_rss_kib": 9252
+            },
+            {
+              "milliseconds": 7.446900010108948,
+              "max_rss_kib": 9316
+            },
+            {
+              "milliseconds": 7.239700003992766,
+              "max_rss_kib": 9360
+            },
+            {
+              "milliseconds": 7.095499997376464,
+              "max_rss_kib": 9316
+            }
+          ],
+          "after": [
+            {
+              "milliseconds": 8.591599995270371,
+              "max_rss_kib": 8760
+            },
+            {
+              "milliseconds": 7.318001007661223,
+              "max_rss_kib": 9132
+            },
+            {
+              "milliseconds": 7.526300993049517,
+              "max_rss_kib": 8760
+            },
+            {
+              "milliseconds": 7.7477999875554815,
+              "max_rss_kib": 9136
+            },
+            {
+              "milliseconds": 7.341301010455936,
+              "max_rss_kib": 8956
+            },
+            {
+              "milliseconds": 7.35089999216143,
+              "max_rss_kib": 8956
+            },
+            {
+              "milliseconds": 8.072601005551405,
+              "max_rss_kib": 8688
+            },
+            {
+              "milliseconds": 7.248199995956384,
+              "max_rss_kib": 8760
+            },
+            {
+              "milliseconds": 8.088599992333911,
+              "max_rss_kib": 8892
+            },
+            {
+              "milliseconds": 7.421599992085248,
+              "max_rss_kib": 8688
+            },
+            {
+              "milliseconds": 7.825399996363558,
+              "max_rss_kib": 8940
+            },
+            {
+              "milliseconds": 7.416100008413196,
+              "max_rss_kib": 9128
+            },
+            {
+              "milliseconds": 7.784300003550015,
+              "max_rss_kib": 8764
+            },
+            {
+              "milliseconds": 7.886400009738281,
+              "max_rss_kib": 8956
+            },
+            {
+              "milliseconds": 7.469199990737252,
+              "max_rss_kib": 9128
+            },
+            {
+              "milliseconds": 8.359800995094702,
+              "max_rss_kib": 8956
+            },
+            {
+              "milliseconds": 7.465999995474704,
+              "max_rss_kib": 8956
+            },
+            {
+              "milliseconds": 7.456000996171497,
+              "max_rss_kib": 8828
+            },
+            {
+              "milliseconds": 7.790301009663381,
+              "max_rss_kib": 8956
+            },
+            {
+              "milliseconds": 7.07910000346601,
+              "max_rss_kib": 8956
+            },
+            {
+              "milliseconds": 7.695901003899053,
+              "max_rss_kib": 8760
+            },
+            {
+              "milliseconds": 7.727799995336682,
+              "max_rss_kib": 9124
+            },
+            {
+              "milliseconds": 7.784300003550015,
+              "max_rss_kib": 8688
+            },
+            {
+              "milliseconds": 7.558199999039061,
+              "max_rss_kib": 8764
+            },
+            {
+              "milliseconds": 7.806699999491684,
+              "max_rss_kib": 9132
+            },
+            {
+              "milliseconds": 7.41470001230482,
+              "max_rss_kib": 8760
+            },
+            {
+              "milliseconds": 7.920500007458031,
+              "max_rss_kib": 8764
+            },
+            {
+              "milliseconds": 7.755900995107368,
+              "max_rss_kib": 8648
+            },
+            {
+              "milliseconds": 7.918700997834094,
+              "max_rss_kib": 8948
+            },
+            {
+              "milliseconds": 7.547500004875474,
+              "max_rss_kib": 8956
+            }
+          ]
+        },
+        "medians": {
+          "before": {
+            "milliseconds": 7.407700504700188,
+            "max_rss_kib": 9314.0
+          },
+          "after": {
+            "milliseconds": 7.711850499617867,
+            "max_rss_kib": 8944.0
+          }
+        }
+      },
+      "largest_markdown": {
+        "source_sha256": "15eeb07b93fb8d641284de91293957975e8623e1fcc5f70fa879cc11c42f1c48",
+        "command": "export",
+        "warmup_pairs": 3,
+        "alternating_pairs": 12,
+        "measurements": {
+          "before": [
+            {
+              "milliseconds": 1242.5850349973189,
+              "max_rss_kib": 138716
+            },
+            {
+              "milliseconds": 1357.2983289923286,
+              "max_rss_kib": 138788
+            },
+            {
+              "milliseconds": 1281.2500330037437,
+              "max_rss_kib": 138996
+            },
+            {
+              "milliseconds": 1221.8402409926057,
+              "max_rss_kib": 138828
+            },
+            {
+              "milliseconds": 1375.002344007953,
+              "max_rss_kib": 138836
+            },
+            {
+              "milliseconds": 1273.3653410105035,
+              "max_rss_kib": 138960
+            },
+            {
+              "milliseconds": 1264.882524003042,
+              "max_rss_kib": 138848
+            },
+            {
+              "milliseconds": 1209.7842200018931,
+              "max_rss_kib": 138768
+            },
+            {
+              "milliseconds": 1226.6246199869784,
+              "max_rss_kib": 138780
+            },
+            {
+              "milliseconds": 1254.0483210032107,
+              "max_rss_kib": 138852
+            },
+            {
+              "milliseconds": 1220.286635987577,
+              "max_rss_kib": 138876
+            },
+            {
+              "milliseconds": 1235.7003369979793,
+              "max_rss_kib": 138648
+            }
+          ],
+          "after": [
+            {
+              "milliseconds": 1240.1415399945108,
+              "max_rss_kib": 138468
+            },
+            {
+              "milliseconds": 1332.341829998768,
+              "max_rss_kib": 138276
+            },
+            {
+              "milliseconds": 1255.5720349919284,
+              "max_rss_kib": 138332
+            },
+            {
+              "milliseconds": 1262.550341009046,
+              "max_rss_kib": 138588
+            },
+            {
+              "milliseconds": 1273.862639995059,
+              "max_rss_kib": 138588
+            },
+            {
+              "milliseconds": 1300.8693419978954,
+              "max_rss_kib": 138224
+            },
+            {
+              "milliseconds": 1252.3380399943562,
+              "max_rss_kib": 138388
+            },
+            {
+              "milliseconds": 1294.0817219932796,
+              "max_rss_kib": 138600
+            },
+            {
+              "milliseconds": 1272.088020996307,
+              "max_rss_kib": 138588
+            },
+            {
+              "milliseconds": 1253.8880289939698,
+              "max_rss_kib": 138148
+            },
+            {
+              "milliseconds": 1261.0802379931556,
+              "max_rss_kib": 138320
+            },
+            {
+              "milliseconds": 1252.2722379944753,
+              "max_rss_kib": 138320
+            }
+          ]
+        },
+        "medians": {
+          "before": {
+            "milliseconds": 1248.3166780002648,
+            "max_rss_kib": 138832.0
+          },
+          "after": {
+            "milliseconds": 1261.8152895011008,
+            "max_rss_kib": 138360.0
+          }
+        }
+      }
+    },
+    "script_sha256": "7a6f032e1fac0307a3bd8294f440996868afc4b7468fcc21066692e7a7aa24da"
+  },
+  "public_checks": {
+    "rust_passed": 825,
+    "rust_failed": 0,
+    "rust_ignored": 17,
+    "python_passed": 24,
+    "runner": "python3 scripts/check_project.py",
+    "linker": "$HOME/.local/bin/hancell-zig-cc"
+  },
+  "cleanup": "Removed 1205 files, 929.3MiB total",
+  "artifacts": {
+    "$HOME/hancell_parse/data/pivot-cache-text-20261021/source-census.json": "a1b6b80e3eb50d8fd37ff6489acce745677627775cef4607a5634f5b03df8e0b",
+    "$HOME/hancell_parse/data/pivot-cache-text-20261021/census.py": "504a2aaa6588cf9049bc5e0fe6655a41ee672de7a95a4c488235265d276d7883",
+    "$HOME/hancell_parse/data/pivot-cache-text-20261021/witness-before.json": "71459dc2a8a9f2be79bb03c6b5ce01b1d8c20b5a80587d4a220be212d940f44c",
+    "$HOME/hancell_parse/data/pivot-cache-text-20261021/witness-after.json": "ae86bcff659639791134647c52505421e31ea9a651d7a343037b34e56843ddd8",
+    "$HOME/hancell_parse/data/pivot-cache-text-20261021/witness-verification.json": "b10911555580dce693985c863c48fa6ed686b8e8b9367951a01c2bff5151e434",
+    "$HOME/hancell_parse/data/pivot-cache-text-20261021/verify_witness.py": "288c34e43616900d0de2725891322b3184455eb9fb78dd117fe10b835d2086c8",
+    "$HOME/hancell_parse/data/pivot-cache-text-20261021/full-models/summary.json": "cba33beb4d10075d82fa2b4f51471198fc2ac86b97e52ff5c04802a63c75d688",
+    "$HOME/hancell_parse/data/pivot-cache-text-20261021/full-models/records.jsonl": "44e78e8c81bba0f6664f7443a7851fc1a7281f646bab234e1d88dcf0c02c2c9e",
+    "$HOME/hancell_parse/data/pivot-cache-text-20261021/full-models.log": "9b0d12bc4f4a9df463f285e2faa478ee107840a08cb036c5cf36723c189bedb5",
+    "$HOME/hancell_parse/data/pivot-cache-text-20261021/verify_exports.py": "8e7340041c953a9d56b67137ebcd642ec75467d0399ed6bd9f1a9052c08c3747",
+    "$HOME/hancell_parse/data/pivot-cache-text-20261021/export-verification.json": "d8684adf4e640f6bdb095a08c11fdeee46d4b1789a1ee19bf3b53c13183370a3",
+    "$HOME/hancell_parse/data/pivot-cache-text-20261021/export-results.jsonl": "849fe2960d988b6ba54fb490cf5fec781a32e9c2dffe9e577700b46eb6d27d80",
+    "$HOME/hancell_parse/data/pivot-cache-text-20261021/verify_encrypted_exports.py": "cbe5a42f07d46fafcb88862999a87bc349c5c1fea0257ede4c4b9591c068710e",
+    "$HOME/hancell_parse/data/pivot-cache-text-20261021/encrypted-export-verification.json": "32030d1bea16c5dbe0fb02152ab06511cca17bffaaa5d92170c953b73b111387",
+    "$HOME/hancell_parse/data/pivot-cache-text-20261021/benchmark.py": "7a6f032e1fac0307a3bd8294f440996868afc4b7468fcc21066692e7a7aa24da",
+    "$HOME/hancell_parse/data/pivot-cache-text-20261021/performance.json": "501c60efd609cb171914f716dee00705ce6e53b1784e2ddf5f95f6dea93627bb",
+    "$HOME/hancell_parse/data/pivot-cache-text-20261021/affected-tests.log": "bc02f89ce060c618a4588c51c306b54e9da1cccc93c945ea440d342905c914f1",
+    "$HOME/hancell_parse/data/pivot-cache-text-20261021/public-checks.log": "5a16b5849a66f48d506d707aeb7eb3101bcb1a8e2038480484f7c8e2d1397c16",
+    "$HOME/hancell_parse/data/pivot-cache-text-20261021/cleanup.log": "1571c8ee8e56319cbb86ea1e05445f5c459127c3bc1086a0769f3ad1aaa30fec"
+  },
+  "limitations": [
+    "Only four verified cacheField string attributes are projected.",
+    "No pivot refresh, aggregation or formula evaluation.",
+    "Other metadata and unselected branches retain unsupported escape diagnostics.",
+    "Equal partial models do not establish complete format support.",
+    "Benchmarks are slower in this run; no speedup claimed."
+  ]
+}

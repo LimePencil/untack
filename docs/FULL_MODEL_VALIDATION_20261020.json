@@ -1,0 +1,21 @@
+{
+  "schema": "hancell.full-model-comparison.v1",
+  "binary_sha256": {
+    "baseline": "97ea073dae8bac22da833a840bb482b59def9962027529c13cf0f73d8aa1dc18",
+    "current": "39d25fcd2abbedec6706210c1eb52e8b3d95550b4f7991780566c7dad91dca04"
+  },
+  "manifest_sha256": "708c122005f98a46ac1bf777c8eaeaf5b7c14134173f5dcc039ee52cea30ea48",
+  "harness_sha256": "70d27fbaf96307fcaa1519161eed8fe95b8081110f6995c3b811d3db3812f6e2",
+  "limits": {
+    "max_output_bytes": 8589934592
+  },
+  "counts": {
+    "equal": 1266,
+    "changed": 0,
+    "failure": 0,
+    "locked": 2,
+    "rejected": 46
+  },
+  "records_sha256": "0f9f6dbdab12bbb4dbb694fd5114d41f08bf00a808f11cf15ab005cc26e0ca19",
+  "scope": "Exact complete extract response bytes, exit status, and original source hash. Equal partial models do not establish complete format support."
+}

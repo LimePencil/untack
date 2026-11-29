@@ -1,0 +1,366 @@
+{
+  "schema_version": 1,
+  "policy": "Originals remain under ignored data/. Public availability does not grant redistribution rights. The teaching page republishes an archive; its title does not establish the application build that saved each file. Archive chains pin every selected ZIP layer.",
+  "inputs": [
+    {
+      "id": "education-2014-aef1325a19df7beb",
+      "path": "$HOME/hancell_parse/data/education-native-20261021/originals/aef1325a19df7beb28696957ee87e40480c56840b5501682401604520822b352.cell",
+      "sha256": "aef1325a19df7beb28696957ee87e40480c56840b5501682401604520822b352",
+      "size_bytes": 36195,
+      "original_filename": "1장-업무보고서-완성.cell",
+      "url": "https://www.jwpark.kr/?act=procFileDownload&file_srl=114674&module=file&module_srl=648&sid=cb28b0e9459b6d77ec52f020c80f3e54",
+      "source_page": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "redistribution": "not cleared",
+      "kind": "education-2014",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "download_referer": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "archive_chain": [
+        {
+          "sha256": "2ed1176495fefbff756d517dda8e86b860f905ae473e64477f94a9c4096089be",
+          "member": "╟╤╝┐2014_┐╣┴ª└┌╖ß.zip"
+        },
+        {
+          "sha256": "8f89540323fd404cf8fdfefa542a3a70bb90233e348ccf85431b8ec982678b61",
+          "member": "1└σ-╛≈╣½║╕░φ╝¡-┐╧╝║.cell"
+        }
+      ]
+    },
+    {
+      "id": "education-2014-634333bc96118abf",
+      "path": "$HOME/hancell_parse/data/education-native-20261021/originals/634333bc96118abf86eb3e813147adbe56698b86ca9098d1b877c2c7a51fbab0.cell",
+      "sha256": "634333bc96118abf86eb3e813147adbe56698b86ca9098d1b877c2c7a51fbab0",
+      "size_bytes": 44745,
+      "original_filename": "2장.cell",
+      "url": "https://www.jwpark.kr/?act=procFileDownload&file_srl=114674&module=file&module_srl=648&sid=cb28b0e9459b6d77ec52f020c80f3e54",
+      "source_page": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "redistribution": "not cleared",
+      "kind": "education-2014",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "download_referer": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "archive_chain": [
+        {
+          "sha256": "2ed1176495fefbff756d517dda8e86b860f905ae473e64477f94a9c4096089be",
+          "member": "╟╤╝┐2014_┐╣┴ª└┌╖ß.zip"
+        },
+        {
+          "sha256": "8f89540323fd404cf8fdfefa542a3a70bb90233e348ccf85431b8ec982678b61",
+          "member": "2└σ.cell"
+        }
+      ]
+    },
+    {
+      "id": "education-2014-0f887ae46818e665",
+      "path": "$HOME/hancell_parse/data/education-native-20261021/originals/0f887ae46818e6658eba0d8dc34cef84d41b604f3b44f8ca0c651aa026c921a0.cell",
+      "sha256": "0f887ae46818e6658eba0d8dc34cef84d41b604f3b44f8ca0c651aa026c921a0",
+      "size_bytes": 48463,
+      "original_filename": "2장-완성.cell",
+      "url": "https://www.jwpark.kr/?act=procFileDownload&file_srl=114674&module=file&module_srl=648&sid=cb28b0e9459b6d77ec52f020c80f3e54",
+      "source_page": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "redistribution": "not cleared",
+      "kind": "education-2014",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "download_referer": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "archive_chain": [
+        {
+          "sha256": "2ed1176495fefbff756d517dda8e86b860f905ae473e64477f94a9c4096089be",
+          "member": "╟╤╝┐2014_┐╣┴ª└┌╖ß.zip"
+        },
+        {
+          "sha256": "8f89540323fd404cf8fdfefa542a3a70bb90233e348ccf85431b8ec982678b61",
+          "member": "2└σ-┐╧╝║.cell"
+        }
+      ]
+    },
+    {
+      "id": "education-2014-330cf3224c31212d",
+      "path": "$HOME/hancell_parse/data/education-native-20261021/originals/330cf3224c31212daa00ed00a8cb66770bb41053499df5b72021c42c10188535.cell",
+      "sha256": "330cf3224c31212daa00ed00a8cb66770bb41053499df5b72021c42c10188535",
+      "size_bytes": 47040,
+      "original_filename": "3장.cell",
+      "url": "https://www.jwpark.kr/?act=procFileDownload&file_srl=114674&module=file&module_srl=648&sid=cb28b0e9459b6d77ec52f020c80f3e54",
+      "source_page": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "redistribution": "not cleared",
+      "kind": "education-2014",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "download_referer": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "archive_chain": [
+        {
+          "sha256": "2ed1176495fefbff756d517dda8e86b860f905ae473e64477f94a9c4096089be",
+          "member": "╟╤╝┐2014_┐╣┴ª└┌╖ß.zip"
+        },
+        {
+          "sha256": "8f89540323fd404cf8fdfefa542a3a70bb90233e348ccf85431b8ec982678b61",
+          "member": "3└σ.cell"
+        }
+      ]
+    },
+    {
+      "id": "education-2014-eca95bfe3cc88454",
+      "path": "$HOME/hancell_parse/data/education-native-20261021/originals/eca95bfe3cc88454d21bda7cf7e9d0fe3b367a3f9a8b2f11bb8d9f5c92a05ac1.cell",
+      "sha256": "eca95bfe3cc88454d21bda7cf7e9d0fe3b367a3f9a8b2f11bb8d9f5c92a05ac1",
+      "size_bytes": 113423,
+      "original_filename": "3장-완성.cell",
+      "url": "https://www.jwpark.kr/?act=procFileDownload&file_srl=114674&module=file&module_srl=648&sid=cb28b0e9459b6d77ec52f020c80f3e54",
+      "source_page": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "redistribution": "not cleared",
+      "kind": "education-2014",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "download_referer": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "archive_chain": [
+        {
+          "sha256": "2ed1176495fefbff756d517dda8e86b860f905ae473e64477f94a9c4096089be",
+          "member": "╟╤╝┐2014_┐╣┴ª└┌╖ß.zip"
+        },
+        {
+          "sha256": "8f89540323fd404cf8fdfefa542a3a70bb90233e348ccf85431b8ec982678b61",
+          "member": "3└σ-┐╧╝║.cell"
+        }
+      ]
+    },
+    {
+      "id": "education-2014-1c0648f07f0a31e2",
+      "path": "$HOME/hancell_parse/data/education-native-20261021/originals/1c0648f07f0a31e2bb5bbe210bb6748e43af82e64f359be20776bb9248f9134a.cell",
+      "sha256": "1c0648f07f0a31e2bb5bbe210bb6748e43af82e64f359be20776bb9248f9134a",
+      "size_bytes": 18445,
+      "original_filename": "4장 완성.cell",
+      "url": "https://www.jwpark.kr/?act=procFileDownload&file_srl=114674&module=file&module_srl=648&sid=cb28b0e9459b6d77ec52f020c80f3e54",
+      "source_page": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "redistribution": "not cleared",
+      "kind": "education-2014",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "download_referer": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "archive_chain": [
+        {
+          "sha256": "2ed1176495fefbff756d517dda8e86b860f905ae473e64477f94a9c4096089be",
+          "member": "╟╤╝┐2014_┐╣┴ª└┌╖ß.zip"
+        },
+        {
+          "sha256": "8f89540323fd404cf8fdfefa542a3a70bb90233e348ccf85431b8ec982678b61",
+          "member": "4└σ ┐╧╝║.cell"
+        }
+      ]
+    },
+    {
+      "id": "education-2014-a3e2c982b745d78d",
+      "path": "$HOME/hancell_parse/data/education-native-20261021/originals/a3e2c982b745d78d84959f2465d1c4f2720cfff57bf448f2b4ae5d83b88d65a5.cell",
+      "sha256": "a3e2c982b745d78d84959f2465d1c4f2720cfff57bf448f2b4ae5d83b88d65a5",
+      "size_bytes": 15469,
+      "original_filename": "4장.cell",
+      "url": "https://www.jwpark.kr/?act=procFileDownload&file_srl=114674&module=file&module_srl=648&sid=cb28b0e9459b6d77ec52f020c80f3e54",
+      "source_page": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "redistribution": "not cleared",
+      "kind": "education-2014",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "download_referer": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "archive_chain": [
+        {
+          "sha256": "2ed1176495fefbff756d517dda8e86b860f905ae473e64477f94a9c4096089be",
+          "member": "╟╤╝┐2014_┐╣┴ª└┌╖ß.zip"
+        },
+        {
+          "sha256": "8f89540323fd404cf8fdfefa542a3a70bb90233e348ccf85431b8ec982678b61",
+          "member": "4└σ.cell"
+        }
+      ]
+    },
+    {
+      "id": "education-2014-f4477529ef183e85",
+      "path": "$HOME/hancell_parse/data/education-native-20261021/originals/f4477529ef183e8599686f0f57e73cdc06fbf70256391c368339620f5688025b.cell",
+      "sha256": "f4477529ef183e8599686f0f57e73cdc06fbf70256391c368339620f5688025b",
+      "size_bytes": 28855,
+      "original_filename": "5장.cell",
+      "url": "https://www.jwpark.kr/?act=procFileDownload&file_srl=114674&module=file&module_srl=648&sid=cb28b0e9459b6d77ec52f020c80f3e54",
+      "source_page": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "redistribution": "not cleared",
+      "kind": "education-2014",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "download_referer": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "archive_chain": [
+        {
+          "sha256": "2ed1176495fefbff756d517dda8e86b860f905ae473e64477f94a9c4096089be",
+          "member": "╟╤╝┐2014_┐╣┴ª└┌╖ß.zip"
+        },
+        {
+          "sha256": "8f89540323fd404cf8fdfefa542a3a70bb90233e348ccf85431b8ec982678b61",
+          "member": "5└σ.cell"
+        }
+      ]
+    },
+    {
+      "id": "education-2014-ea2a43cd12727bf4",
+      "path": "$HOME/hancell_parse/data/education-native-20261021/originals/ea2a43cd12727bf4795c4606a95fc88975d3998daee5f5cac1e8c8aa25e4e7b0.cell",
+      "sha256": "ea2a43cd12727bf4795c4606a95fc88975d3998daee5f5cac1e8c8aa25e4e7b0",
+      "size_bytes": 31829,
+      "original_filename": "5장완성.cell",
+      "url": "https://www.jwpark.kr/?act=procFileDownload&file_srl=114674&module=file&module_srl=648&sid=cb28b0e9459b6d77ec52f020c80f3e54",
+      "source_page": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "redistribution": "not cleared",
+      "kind": "education-2014",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "download_referer": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "archive_chain": [
+        {
+          "sha256": "2ed1176495fefbff756d517dda8e86b860f905ae473e64477f94a9c4096089be",
+          "member": "╟╤╝┐2014_┐╣┴ª└┌╖ß.zip"
+        },
+        {
+          "sha256": "8f89540323fd404cf8fdfefa542a3a70bb90233e348ccf85431b8ec982678b61",
+          "member": "5└σ┐╧╝║.cell"
+        }
+      ]
+    },
+    {
+      "id": "education-2014-8ee20205a650765f",
+      "path": "$HOME/hancell_parse/data/education-native-20261021/originals/8ee20205a650765f9320710f96079f305a54817dfcda8b6e1190c2769e64b531.cell",
+      "sha256": "8ee20205a650765f9320710f96079f305a54817dfcda8b6e1190c2769e64b531",
+      "size_bytes": 15755,
+      "original_filename": "6장.cell",
+      "url": "https://www.jwpark.kr/?act=procFileDownload&file_srl=114674&module=file&module_srl=648&sid=cb28b0e9459b6d77ec52f020c80f3e54",
+      "source_page": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "redistribution": "not cleared",
+      "kind": "education-2014",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "download_referer": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "archive_chain": [
+        {
+          "sha256": "2ed1176495fefbff756d517dda8e86b860f905ae473e64477f94a9c4096089be",
+          "member": "╟╤╝┐2014_┐╣┴ª└┌╖ß.zip"
+        },
+        {
+          "sha256": "8f89540323fd404cf8fdfefa542a3a70bb90233e348ccf85431b8ec982678b61",
+          "member": "6└σ.cell"
+        }
+      ]
+    },
+    {
+      "id": "education-2014-096602103069b5b2",
+      "path": "$HOME/hancell_parse/data/education-native-20261021/originals/096602103069b5b2fccc5f47762b3511638a72ddf91fd97421a05cda21da7425.cell",
+      "sha256": "096602103069b5b2fccc5f47762b3511638a72ddf91fd97421a05cda21da7425",
+      "size_bytes": 161380,
+      "original_filename": "6장-완성.cell",
+      "url": "https://www.jwpark.kr/?act=procFileDownload&file_srl=114674&module=file&module_srl=648&sid=cb28b0e9459b6d77ec52f020c80f3e54",
+      "source_page": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "redistribution": "not cleared",
+      "kind": "education-2014",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "download_referer": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "archive_chain": [
+        {
+          "sha256": "2ed1176495fefbff756d517dda8e86b860f905ae473e64477f94a9c4096089be",
+          "member": "╟╤╝┐2014_┐╣┴ª└┌╖ß.zip"
+        },
+        {
+          "sha256": "8f89540323fd404cf8fdfefa542a3a70bb90233e348ccf85431b8ec982678b61",
+          "member": "6└σ-┐╧╝║.cell"
+        }
+      ]
+    },
+    {
+      "id": "education-2014-753bb5252d8ab639",
+      "path": "$HOME/hancell_parse/data/education-native-20261021/originals/753bb5252d8ab639a8c0e9e9d6897fe059a2f88968f66801776eb63a7c603041.cell",
+      "sha256": "753bb5252d8ab639a8c0e9e9d6897fe059a2f88968f66801776eb63a7c603041",
+      "size_bytes": 47804,
+      "original_filename": "7장.cell",
+      "url": "https://www.jwpark.kr/?act=procFileDownload&file_srl=114674&module=file&module_srl=648&sid=cb28b0e9459b6d77ec52f020c80f3e54",
+      "source_page": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "redistribution": "not cleared",
+      "kind": "education-2014",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "download_referer": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "archive_chain": [
+        {
+          "sha256": "2ed1176495fefbff756d517dda8e86b860f905ae473e64477f94a9c4096089be",
+          "member": "╟╤╝┐2014_┐╣┴ª└┌╖ß.zip"
+        },
+        {
+          "sha256": "8f89540323fd404cf8fdfefa542a3a70bb90233e348ccf85431b8ec982678b61",
+          "member": "7└σ.cell"
+        }
+      ]
+    },
+    {
+      "id": "education-2014-ae2bf668bcc64c26",
+      "path": "$HOME/hancell_parse/data/education-native-20261021/originals/ae2bf668bcc64c266186812d790da6c141e74437f022bef72ed796ae6cb1e7f2.cell",
+      "sha256": "ae2bf668bcc64c266186812d790da6c141e74437f022bef72ed796ae6cb1e7f2",
+      "size_bytes": 10636,
+      "original_filename": "7장엑셀.cell",
+      "url": "https://www.jwpark.kr/?act=procFileDownload&file_srl=114674&module=file&module_srl=648&sid=cb28b0e9459b6d77ec52f020c80f3e54",
+      "source_page": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "redistribution": "not cleared",
+      "kind": "education-2014",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "download_referer": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "archive_chain": [
+        {
+          "sha256": "2ed1176495fefbff756d517dda8e86b860f905ae473e64477f94a9c4096089be",
+          "member": "╟╤╝┐2014_┐╣┴ª└┌╖ß.zip"
+        },
+        {
+          "sha256": "8f89540323fd404cf8fdfefa542a3a70bb90233e348ccf85431b8ec982678b61",
+          "member": "7└σ┐ó╝┐.cell"
+        }
+      ]
+    },
+    {
+      "id": "education-2014-946d452427dc1cfc",
+      "path": "$HOME/hancell_parse/data/education-native-20261021/originals/946d452427dc1cfc9fb8a4509b44789bedd79cd66ef9d92ac58470ffda3e1b07.cell",
+      "sha256": "946d452427dc1cfc9fb8a4509b44789bedd79cd66ef9d92ac58470ffda3e1b07",
+      "size_bytes": 48427,
+      "original_filename": "7장-완성.cell",
+      "url": "https://www.jwpark.kr/?act=procFileDownload&file_srl=114674&module=file&module_srl=648&sid=cb28b0e9459b6d77ec52f020c80f3e54",
+      "source_page": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "redistribution": "not cleared",
+      "kind": "education-2014",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "download_referer": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "archive_chain": [
+        {
+          "sha256": "2ed1176495fefbff756d517dda8e86b860f905ae473e64477f94a9c4096089be",
+          "member": "╟╤╝┐2014_┐╣┴ª└┌╖ß.zip"
+        },
+        {
+          "sha256": "8f89540323fd404cf8fdfefa542a3a70bb90233e348ccf85431b8ec982678b61",
+          "member": "7└σ-┐╧╝║.cell"
+        }
+      ]
+    },
+    {
+      "id": "education-2014-7ab49e9bfebae17e",
+      "path": "$HOME/hancell_parse/data/education-native-20261021/originals/7ab49e9bfebae17e8f0697d97f1dfba660f20586a771310cfd4b6daf7c1c6a9e.cell",
+      "sha256": "7ab49e9bfebae17e8f0697d97f1dfba660f20586a771310cfd4b6daf7c1c6a9e",
+      "size_bytes": 10851,
+      "original_filename": "1장-매출자료-완성.cell",
+      "url": "https://www.jwpark.kr/?act=procFileDownload&file_srl=114674&module=file&module_srl=648&sid=cb28b0e9459b6d77ec52f020c80f3e54",
+      "source_page": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "redistribution": "not cleared",
+      "kind": "education-2014",
+      "container": "ooxml",
+      "expected": "partial_workbook",
+      "download_referer": "https://www.jwpark.kr/ime_2009_lecture/52926",
+      "archive_chain": [
+        {
+          "sha256": "2ed1176495fefbff756d517dda8e86b860f905ae473e64477f94a9c4096089be",
+          "member": "╟╤╝┐2014_┐╣┴ª└┌╖ß.zip"
+        },
+        {
+          "sha256": "8f89540323fd404cf8fdfefa542a3a70bb90233e348ccf85431b8ec982678b61",
+          "member": "1└σ-╕┼├Γ└┌╖ß-┐╧╝║.cell"
+        }
+      ]
+    }
+  ]
+}

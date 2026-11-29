@@ -1,0 +1,186 @@
+{
+  "schema_version": 1,
+  "frozen_before_first_discovery_run": true,
+  "method": "Six original workbooks not used in the seven-region tuning set. Labels manually reviewed from original ZIP/XML. Headers exhaustive across each selected sheet; reference boundaries exclude surrounding titles and URLs. Purposive sample, not random. Never infer labels from parser suggestions.",
+  "workbooks": [
+    {
+      "id": "07397",
+      "sha256": "07397bdb6315497184f9b706b4d16b24418ce82cf9a80c357ff25535270072d1",
+      "path": "data/corpus/files/07397bdb6315497184f9b706b4d16b24418ce82cf9a80c357ff25535270072d1.cell",
+      "sheet": "속초시 문화재 보유현황",
+      "sheet_part": "xl/worksheets/sheet1.xml",
+      "regions": [
+        "B6:I32"
+      ],
+      "headers": [
+        "B6",
+        "C6",
+        "D6",
+        "E6",
+        "F6",
+        "G6",
+        "H6",
+        "I6"
+      ],
+      "sources": [
+        {
+          "source_page": "https://www.youngjin.com/reader/pds/pds.asp?search=%C7%D1%BC%BF",
+          "source_url": "https://ndisk2.youngjin.com/cd/9788931455205/cd1.zip",
+          "archive_member": "Chapter03/연습문제2_시작.cell",
+          "original_filename": "연습문제2_시작.cell"
+        }
+      ]
+    },
+    {
+      "id": "07728",
+      "sha256": "07728da7247e65c848856353132d622501d1843de25da22fc78aac7124c7814d",
+      "path": "data/corpus/files/07728da7247e65c848856353132d622501d1843de25da22fc78aac7124c7814d.cell",
+      "sheet": "학년별 권장도서",
+      "sheet_part": "xl/worksheets/sheet1.xml",
+      "regions": [
+        "B3:G9",
+        "B11:G77"
+      ],
+      "headers": [
+        "B3",
+        "C3",
+        "D3",
+        "B11",
+        "C11",
+        "D11",
+        "E11",
+        "F11",
+        "G11"
+      ],
+      "sources": [
+        {
+          "source_page": "https://www.youngjin.com/reader/pds/pds.asp?search=%C7%D1%BC%BF",
+          "source_url": "https://ndisk2.youngjin.com/cd/9788931455205/cd1.zip",
+          "archive_member": "Chapter20/연습문제2_시작.cell",
+          "original_filename": "연습문제2_시작.cell"
+        }
+      ]
+    },
+    {
+      "id": "0ab76",
+      "sha256": "0ab76e1bb926ba3e649f1c59b471230c5f241130197b50916463c47d82da0e89",
+      "path": "data/corpus/files/0ab76e1bb926ba3e649f1c59b471230c5f241130197b50916463c47d82da0e89.cell",
+      "sheet": "국가별 노벨상 ",
+      "sheet_part": "xl/worksheets/sheet1.xml",
+      "regions": [
+        "C4:E12",
+        "C14:L25"
+      ],
+      "headers": [
+        "C4",
+        "D4",
+        "D5",
+        "D6",
+        "D7",
+        "D8",
+        "D9",
+        "D10",
+        "D11",
+        "D12",
+        "C14",
+        "D14",
+        "E14",
+        "F14",
+        "G14",
+        "H14",
+        "I14",
+        "J14",
+        "K14",
+        "L14"
+      ],
+      "sources": [
+        {
+          "source_page": "https://www.youngjin.com/reader/pds/pds.asp?search=%C7%D1%BC%BF",
+          "source_url": "https://ndisk2.youngjin.com/cd/9788931455205/cd1.zip",
+          "archive_member": "Chapter14/연습문제1_완성.cell",
+          "original_filename": "연습문제1_완성.cell"
+        }
+      ]
+    },
+    {
+      "id": "1bbe6",
+      "sha256": "1bbe6de4114adf33fbe74f07e0e30c1c1a534f86cfad8a68bc8aa918dc407a5f",
+      "path": "data/corpus/files/1bbe6de4114adf33fbe74f07e0e30c1c1a534f86cfad8a68bc8aa918dc407a5f.cell",
+      "sheet": "한국공항공사_항공용어 해설('16)",
+      "sheet_part": "xl/worksheets/sheet1.xml",
+      "regions": [
+        "B4:D156"
+      ],
+      "headers": [
+        "B4",
+        "D4"
+      ],
+      "sources": [
+        {
+          "source_page": "https://www.youngjin.com/reader/pds/pds.asp?search=%C7%D1%BC%BF",
+          "source_url": "https://ndisk2.youngjin.com/cd/9788931455205/cd1.zip",
+          "archive_member": "Chapter03/연습문제1_시작.cell",
+          "original_filename": "연습문제1_시작.cell"
+        }
+      ]
+    },
+    {
+      "id": "73b51",
+      "sha256": "73b510155b8a3886029b328f5c543e944388908e4831839fceeb86867c02bc3d",
+      "path": "data/corpus/files/73b510155b8a3886029b328f5c543e944388908e4831839fceeb86867c02bc3d.cell",
+      "sheet": "구급차+현황+(2002-2013년)",
+      "sheet_part": "xl/worksheets/sheet1.xml",
+      "regions": [
+        "B6:K19"
+      ],
+      "headers": [
+        "B6",
+        "C6",
+        "D6",
+        "F6",
+        "H6",
+        "I6",
+        "J6",
+        "K6",
+        "D7",
+        "E7",
+        "F7",
+        "G7"
+      ],
+      "sources": [
+        {
+          "source_page": "https://www.youngjin.com/reader/pds/pds.asp?search=%C7%D1%BC%BF",
+          "source_url": "https://ndisk2.youngjin.com/cd/9788931455205/cd1.zip",
+          "archive_member": "Chapter04/연습문제2_시작.cell",
+          "original_filename": "연습문제2_시작.cell"
+        }
+      ]
+    },
+    {
+      "id": "225fc",
+      "sha256": "225fc7092549807644397799f0d8a712ef5eedbc78d83bb26dc7302213b0eed8",
+      "path": "data/corpus/files/225fc7092549807644397799f0d8a712ef5eedbc78d83bb26dc7302213b0eed8.cell",
+      "sheet": "출판정보",
+      "sheet_part": "xl/worksheets/sheet1.xml",
+      "regions": [
+        "B5:G29"
+      ],
+      "headers": [
+        "B5",
+        "C5",
+        "D5",
+        "E5",
+        "F5",
+        "G5"
+      ],
+      "sources": [
+        {
+          "source_page": "https://www.youngjin.com/reader/pds/pds.asp?search=%C7%D1%BC%BF",
+          "source_url": "https://ndisk2.youngjin.com/cd/9788931455205/cd1.zip",
+          "archive_member": "Chapter09/연습문제1_완성.cell",
+          "original_filename": "연습문제1_완성.cell"
+        }
+      ]
+    }
+  ]
+}

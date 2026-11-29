@@ -1,0 +1,639 @@
+{
+  "schema_version": 1,
+  "date": "2026-10-19",
+  "status": "implemented_and_validated_with_current_agent_evaluation_completed",
+  "base_commit": "fb8b1935b57c11dcd29b968d687976084a35f6f8",
+  "binary_sha256": "f4ff209e6cb082a9242189af5f9b984fc813eaf403fad3cd9e1dc5ce7bc079ab",
+  "production_source_identity": {
+    "production_sources_sha256": "61cabcb2ed9d27b5f3e3f134b0d855839d7ef53815d65aca1a6a05442a8e4a3e",
+    "files_sha256": {
+      "Cargo.lock": "f85987b7fe13f8daa669730b9f0ded95d125f9137569d5b87d7b8d0940e37164",
+      "Cargo.toml": "c207e1e150af451060930fbce637cab4b534122f37f6098579d289b5bf68db28",
+      "crates/hancell-cli/Cargo.toml": "c5c4698b8437cc7917901fc7a5e5ab1051c453b497225a864aff8c38050127b0",
+      "crates/hancell-cli/src/main.rs": "334df8a7b600b4f3483a6ad5cfa56ec908020ded6f5915c786b7a15850ecff4a",
+      "crates/hancell-cli/src/output.rs": "963830737afb44ad9f022fc8eed39e83de801050c5862e15547b56cfe0c48fdd",
+      "crates/hancell-cli/src/session.rs": "b7100ac1e59e2d35173e0994e0dedbeac8fa0842b4bb74ac635204e75622b8e7",
+      "crates/hancell-cli/src/sheets.rs": "26e474f1f076c3f1e81ca0c06d9b70c1f2fd862fa6696ac993432fe8354397dc",
+      "crates/hancell-core/Cargo.toml": "6866111b24c140758e8b9b92876165bebad7995a7fd1b82d2b3fde44b35c1e4c",
+      "crates/hancell-core/src/address.rs": "c792ed75a4b7cefee02a83eea30351aba0ed46a9089b4ad89dfcf590195074d3",
+      "crates/hancell-core/src/content.rs": "6444bf7e1fe37df85de4cea057af10bfdc002c1af2524c77576b5e3f36c01960",
+      "crates/hancell-core/src/date_display.rs": "f48dade8ea3f08ef0697b73ccd3f29cb744819b9d09f51a11d0172fe00caa61d",
+      "crates/hancell-core/src/drawing_text.rs": "693476f56d1fb9fd9be28a5bd11df2c761e1d7b86e55f9e16656db26a344a405",
+      "crates/hancell-core/src/export.rs": "1b56fb3c1357a6b0fa47b2a9eab3f6e78ebee4efbe038122f2807c9ae27cad68",
+      "crates/hancell-core/src/extract.rs": "7681a3355d50ea965f8f321f0f3f0e739f36eed379f093192c89a4168fa64fbf",
+      "crates/hancell-core/src/formula_metadata.rs": "ae684bc98807d96a461d0ba44db1a66db9a567e2a089c1e8f531385eb70b1f5e",
+      "crates/hancell-core/src/legacy/cfb.rs": "ab73c382a2c7b4177e972ceb45fb7829b558d1a7afeffdfd96c665cef53dd49e",
+      "crates/hancell-core/src/legacy/drawing_text.rs": "89dafb880c74078aa1cf24670d0871832a06538463342c2ff0519911fa357d23",
+      "crates/hancell-core/src/legacy/formula.rs": "1362791c5d003232782558a3334cad3a756ed948522da40d94de1659ca1b34bb",
+      "crates/hancell-core/src/legacy/mod.rs": "78fff1850db10d92b6fd15cd9f6fa26a348b629fe83ad4b84984f8cd6a6ac535",
+      "crates/hancell-core/src/legacy/record.rs": "acf6c0b16db40c26a36779e300ba5377c0d872a1314013807fb860c86f8b73d2",
+      "crates/hancell-core/src/legacy/strings.rs": "74cf67f0108915635d439f6c7e2028461190d90ea3573aa3555cc55fc405be0c",
+      "crates/hancell-core/src/lib.rs": "555b6b2c379f9888b99c7ea956f5f99beedafcc906ef131e408cf181a2324240",
+      "crates/hancell-core/src/limits.rs": "943080b40cd5fe819772105c2e49a955c259c38a84763363058e8c030e6229f7",
+      "crates/hancell-core/src/model.rs": "aeff7bd12635d158fd3f6350d70701b2dab20c77ae0ee3ef9d10270eebd2d83b",
+      "crates/hancell-core/src/package.rs": "39944e977eb62759b67c906e72692e92a65dd2e5d6349f795123eb613cb6cfd0",
+      "crates/hancell-core/src/query.rs": "7ea9cd540e5ef6e42d5952f7033f819cbbd27887808c482c6d29d1ed3c959715",
+      "crates/hancell-core/src/tables.rs": "9f49d42ba76e383538502ab9d7ad2cd57ec8cedbce5cdf8b22ed34121051e83b",
+      "crates/hancell-core/src/xml.rs": "ab19dfb83502ae874b5bb2bc68c205e24728b9dabc27307dd66cbdb12c6212d4",
+      "crates/hancell-core/src/xstring.rs": "b274206f093ef700e886d9576e4510ecffcf91189bfcfecf38127fc1c6a7bd2b"
+    },
+    "validator_sha256": "698cae9551e0ce44bd08d3c267dc204c4cc1a29bf8b44f52266e9d1ed66dc158"
+  },
+  "public_checks": {
+    "status": "passed",
+    "rust_passed": 317,
+    "private_rust_ignored": 2,
+    "python_unittest_passed": 12,
+    "evaluation_grader_checks": 19,
+    "fixture_regeneration": "byte_identical",
+    "fresh_source_only_checkout": {
+      "path": "/tmp/hancell-public-checkout-18rmbhgc",
+      "copied_files": 220,
+      "private_data_present": false,
+      "original_user_exports_copied": false,
+      "exit_code": 0
+    },
+    "fuzz_workspace_format": "passed"
+  },
+  "private_checks": {
+    "status": "passed",
+    "ignored_rust_explicitly_passed": 2,
+    "modern_original_xml_oracle": {
+      "method": "direct_original_package_xml",
+      "verified_fixture_count": 21,
+      "checked_facts": 526,
+      "verified_fixtures": [
+        "agent-report",
+        "agent-tables",
+        "cell-semantics",
+        "date1904",
+        "duplicate-part",
+        "hancell-styles",
+        "limit-entries",
+        "limit-text",
+        "malformed-xml",
+        "missing-worksheet",
+        "sparse-bounds",
+        "unsafe-relationship",
+        "unsupported-features",
+        "non-ooxml",
+        "sadari",
+        "random-name-picker",
+        "2048",
+        "heritage-date",
+        "government-contract",
+        "government-field-trip",
+        "olympic-errors"
+      ],
+      "unavailable_genuine_inputs_not_run": []
+    },
+    "release_checked_facts": {
+      "oracle": 1,
+      "provenance": 2,
+      "parser": 791,
+      "transport": 242,
+      "parity": 38,
+      "interpretation": 14,
+      "stress": 140,
+      "citations": 3502,
+      "workflow": 73,
+      "table": 153,
+      "corpus": 696,
+      "installation": 7
+    },
+    "scripted_workflows": 16,
+    "stress_scenarios": 13,
+    "failures": [],
+    "canonical_corpus": {
+      "status": "completed",
+      "expected_files": 174,
+      "files": 174,
+      "outcomes": {
+        "partial": 174
+      },
+      "total_elapsed_ms": 13401.99,
+      "max_peak_rss_kib": 582996,
+      "median_elapsed_ms": 10.724,
+      "failed_files": []
+    },
+    "clean_installation": {
+      "status": "passed",
+      "fresh_target": true,
+      "offline_registry_cache": true,
+      "target_bytes_before_cleanup": 147656601,
+      "temporary_target_removed": true,
+      "installed_binary_sha256": "71d317030f8cc5fb7600645486897168781880e4f474aeaf18cf96bf77ba4658",
+      "retained_installed_binary": "$HOME/hancell_parse/data/project-followup-20261019/release-final/installed-hancell"
+    }
+  },
+  "legacy": {
+    "original_documents": 4,
+    "source_evidence": [
+      {
+        "input_sha256": "16e1a8d7fc9724c30461f7b8074c00efdce04e4eba502d669a6b34e9f6a1d82b",
+        "cells_proven_against_original_workbook_stream": 538,
+        "formula_cache_and_token_bytes_proven": 28,
+        "derived_expressions_with_same_cell_source": 28
+      },
+      {
+        "input_sha256": "c0763e7e7b8dc241c4928ce3d8e008074083b7d6ec770bdada96f0983cb74e43",
+        "cells_proven_against_original_workbook_stream": 571,
+        "formula_cache_and_token_bytes_proven": 56,
+        "derived_expressions_with_same_cell_source": 50
+      },
+      {
+        "input_sha256": "7f5384be50c4b96ff5b2fed6d08993a0972a367972ff3f7743834629b91c5876",
+        "cells_proven_against_original_workbook_stream": 571,
+        "formula_cache_and_token_bytes_proven": 56,
+        "derived_expressions_with_same_cell_source": 50
+      },
+      {
+        "input_sha256": "fd446c1a00e9a6df5a2d79bb6df5e744e76df3efea95e96785e3f65746748dbb",
+        "cells_proven_against_original_workbook_stream": 3177,
+        "formula_cache_and_token_bytes_proven": 1586,
+        "derived_expressions_with_same_cell_source": 1586
+      }
+    ],
+    "published_content_oracles": {
+      "oracle_rows": 250,
+      "unique_published_values": 1000,
+      "comparisons": [
+        {
+          "observation_kind": "production extraction",
+          "checks": 2000,
+          "passed": 2000,
+          "failures": 0
+        },
+        {
+          "observation_kind": "ITQ production extraction",
+          "checks": 4,
+          "passed": 4,
+          "failures": 0
+        }
+      ]
+    },
+    "nxl_derived_expressions_per_original": {
+      "before": 4,
+      "after": 50,
+      "total": 56
+    },
+    "remaining_nxl_expressions_per_original": {
+      "unusable_defined_name_spelling": 5,
+      "unverified_attribute": 1
+    },
+    "continued_biff8_string_evidence": "authored controls only; no retained genuine original exercises this branch",
+    "other_remaining_boundaries": [
+      "Cell8 SST/STRING continuation",
+      "RSTRING",
+      "unknown versions and encryption",
+      "unverified legacy comment/link/name/shared-array semantics",
+      "unrecognized formula tokens"
+    ]
+  },
+  "modern_export_parity": {
+    "files": 174,
+    "successful_exports": 174,
+    "total_markdown_bytes": 10746860,
+    "exit_codes": {
+      "2": 174
+    },
+    "identical_exports": 174,
+    "identical_exit_codes": 174,
+    "reference_files": 174
+  },
+  "additional_table_set": {
+    "selection": "purposive six original workbooks, eight regions; headers exhaustive on selected sheets",
+    "labels_sha256": "0afabdc27de62bffd6fa1a4cb05239fb10cedff995e2fd6eb846a2bd9c1c603f",
+    "before": {
+      "workbooks": 6,
+      "regions": 8,
+      "expected_headers": 57,
+      "correct_headers": 45,
+      "predicted_headers": 45,
+      "false_headers": 0
+    },
+    "after": {
+      "workbooks": 6,
+      "regions": 8,
+      "expected_headers": 57,
+      "correct_headers": 57,
+      "predicted_headers": 57,
+      "false_headers": 0
+    },
+    "after_interpretation": "Adapted regression result: observed misses informed implementation. Not untouched holdout accuracy.",
+    "exact_rectangle_matches": 6,
+    "mean_rectangle_iou": 0.9358870967741936,
+    "reference_cells": 1493,
+    "included_reference_cells": 1493,
+    "extra_cells": 2,
+    "regions": [
+      {
+        "id": "07397",
+        "expected_headers": 8,
+        "correct_headers": 8,
+        "predicted_headers": 8,
+        "missed_headers": [],
+        "false_headers": [],
+        "regions": [
+          {
+            "reference": "B6:I32",
+            "best_candidate": "B6:I32",
+            "rectangle_iou": 1.0,
+            "reference_cells": 197,
+            "included_cells": 197,
+            "extra_cells": 0
+          }
+        ]
+      },
+      {
+        "id": "07728",
+        "expected_headers": 9,
+        "correct_headers": 9,
+        "predicted_headers": 9,
+        "missed_headers": [],
+        "false_headers": [],
+        "regions": [
+          {
+            "reference": "B3:G9",
+            "best_candidate": "B3:D9",
+            "rectangle_iou": 0.5,
+            "reference_cells": 15,
+            "included_cells": 15,
+            "extra_cells": 0
+          },
+          {
+            "reference": "B11:G77",
+            "best_candidate": "B11:G77",
+            "rectangle_iou": 1.0,
+            "reference_cells": 402,
+            "included_cells": 402,
+            "extra_cells": 0
+          }
+        ]
+      },
+      {
+        "id": "0ab76",
+        "expected_headers": 20,
+        "correct_headers": 20,
+        "predicted_headers": 20,
+        "missed_headers": [],
+        "false_headers": [],
+        "regions": [
+          {
+            "reference": "C4:E12",
+            "best_candidate": "C4:E12",
+            "rectangle_iou": 1.0,
+            "reference_cells": 20,
+            "included_cells": 20,
+            "extra_cells": 0
+          },
+          {
+            "reference": "C14:L25",
+            "best_candidate": "C14:L25",
+            "rectangle_iou": 1.0,
+            "reference_cells": 120,
+            "included_cells": 120,
+            "extra_cells": 0
+          }
+        ]
+      },
+      {
+        "id": "1bbe6",
+        "expected_headers": 2,
+        "correct_headers": 2,
+        "predicted_headers": 2,
+        "missed_headers": [],
+        "false_headers": [],
+        "regions": [
+          {
+            "reference": "B4:D156",
+            "best_candidate": "B2:D156",
+            "rectangle_iou": 0.9870967741935484,
+            "reference_cells": 457,
+            "included_cells": 457,
+            "extra_cells": 2
+          }
+        ]
+      },
+      {
+        "id": "73b51",
+        "expected_headers": 12,
+        "correct_headers": 12,
+        "predicted_headers": 12,
+        "missed_headers": [],
+        "false_headers": [],
+        "regions": [
+          {
+            "reference": "B6:K19",
+            "best_candidate": "B6:K19",
+            "rectangle_iou": 1.0,
+            "reference_cells": 132,
+            "included_cells": 132,
+            "extra_cells": 0
+          }
+        ]
+      },
+      {
+        "id": "225fc",
+        "expected_headers": 6,
+        "correct_headers": 6,
+        "predicted_headers": 6,
+        "missed_headers": [],
+        "false_headers": [],
+        "regions": [
+          {
+            "reference": "B5:G29",
+            "best_candidate": "B5:G29",
+            "rectangle_iou": 1.0,
+            "reference_cells": 150,
+            "included_cells": 150,
+            "extra_cells": 0
+          }
+        ]
+      }
+    ]
+  },
+  "original_table_regression": {
+    "method": "Seven original-XML-labeled regions from three genuine workbooks; scripted discovery, no agent or native rendering oracle. Candidate cell recall measures inclusion, not exact table boundaries. Header precision is scored only inside exhaustive labeled regions; supporting-data citations are excluded from header predictions.",
+    "reference_cells": 207,
+    "cells_in_candidates": 207,
+    "reference_headers": 66,
+    "headers_found": 66,
+    "predicted_headers_in_scope": 66,
+    "false_headers_in_scope": 0
+  },
+  "session_benchmark": {
+    "method": "one warm-up plus alternating sequential paired runs; GNU time child RSS; full five-query stdout byte parity; warm filesystem cache",
+    "binary_sha256": "f4ff209e6cb082a9242189af5f9b984fc813eaf403fad3cd9e1dc5ce7bc079ab",
+    "input_sha256": "8ced3ab77562cb1c41ef6e0f0186fb81067536ded7ab9b83d07c4633e50519a4",
+    "queries": 5,
+    "samples": [
+      {
+        "session": {
+          "seconds": 4.380987754964735,
+          "peak_rss_kib": 585592,
+          "exit_code": 2
+        },
+        "separate": {
+          "seconds": 20.130532761046197,
+          "peak_rss_kib": 585740,
+          "processes": [
+            {
+              "seconds": 4.082243137003388,
+              "peak_rss_kib": 582780,
+              "exit_code": 2
+            },
+            {
+              "seconds": 4.278569210029673,
+              "peak_rss_kib": 582852,
+              "exit_code": 2
+            },
+            {
+              "seconds": 3.8653107070131227,
+              "peak_rss_kib": 582916,
+              "exit_code": 2
+            },
+            {
+              "seconds": 4.04002670198679,
+              "peak_rss_kib": 585528,
+              "exit_code": 2
+            },
+            {
+              "seconds": 3.8643830050132237,
+              "peak_rss_kib": 585740,
+              "exit_code": 2
+            }
+          ]
+        },
+        "output_sha256": "4ed3da8124e4fa9dc45d205b644c8ae17ea6d31ca251e7e4041838331595c8e2",
+        "output_bytes": 92561
+      },
+      {
+        "separate": {
+          "seconds": 20.84554908698192,
+          "peak_rss_kib": 585772,
+          "processes": [
+            {
+              "seconds": 4.074350910028443,
+              "peak_rss_kib": 582748,
+              "exit_code": 2
+            },
+            {
+              "seconds": 4.333117895992473,
+              "peak_rss_kib": 582016,
+              "exit_code": 2
+            },
+            {
+              "seconds": 4.0340833779773675,
+              "peak_rss_kib": 582692,
+              "exit_code": 2
+            },
+            {
+              "seconds": 4.0708629929577,
+              "peak_rss_kib": 585772,
+              "exit_code": 2
+            },
+            {
+              "seconds": 4.333133910025936,
+              "peak_rss_kib": 585592,
+              "exit_code": 2
+            }
+          ]
+        },
+        "session": {
+          "seconds": 4.360743866011035,
+          "peak_rss_kib": 585828,
+          "exit_code": 2
+        },
+        "output_sha256": "4ed3da8124e4fa9dc45d205b644c8ae17ea6d31ca251e7e4041838331595c8e2",
+        "output_bytes": 92561
+      },
+      {
+        "session": {
+          "seconds": 4.042123439023271,
+          "peak_rss_kib": 585768,
+          "exit_code": 2
+        },
+        "separate": {
+          "seconds": 20.47505524312146,
+          "peak_rss_kib": 585828,
+          "processes": [
+            {
+              "seconds": 4.025088474038057,
+              "peak_rss_kib": 582876,
+              "exit_code": 2
+            },
+            {
+              "seconds": 4.438727289030794,
+              "peak_rss_kib": 582644,
+              "exit_code": 2
+            },
+            {
+              "seconds": 3.956431780010462,
+              "peak_rss_kib": 582640,
+              "exit_code": 2
+            },
+            {
+              "seconds": 3.9872680760454386,
+              "peak_rss_kib": 585544,
+              "exit_code": 2
+            },
+            {
+              "seconds": 4.0675396239967085,
+              "peak_rss_kib": 585828,
+              "exit_code": 2
+            }
+          ]
+        },
+        "output_sha256": "4ed3da8124e4fa9dc45d205b644c8ae17ea6d31ca251e7e4041838331595c8e2",
+        "output_bytes": 92561
+      }
+    ],
+    "median_seconds": {
+      "separate": 20.47505524312146,
+      "session": 4.360743866011035
+    },
+    "median_peak_rss_kib": {
+      "separate": 585772,
+      "session": 585768
+    },
+    "speedup_ratio": 4.695312513699847,
+    "memory_conclusion": "No reduction in canonical snapshot memory; this avoids repeated parsing."
+  },
+  "fuzz": {
+    "status": "passed",
+    "runs": 2142451,
+    "elapsed_seconds": 61,
+    "coverage_counters": 7091,
+    "coverage_features": 15737,
+    "peak_rss_mb": 36,
+    "crash_artifacts": 0,
+    "input_seeds": "14 authored modern and 3 authored legacy files, plus mutations retained from the earlier campaign",
+    "coverage_guided": true,
+    "address_sanitizer": false,
+    "target_binary_sha256": "30d20ad2a4128f733f3e18ad73d87a9c84a3635303252020d3ec5c86e969d633",
+    "source_note": "Final production sources; fuzz target received formatting-only changes after this run.",
+    "limits": {
+      "max_input_bytes": 131072,
+      "timeout_seconds": 5,
+      "rss_limit_mb": 1024
+    },
+    "scope": "Short coverage-guided campaign, not exhaustive safety evidence."
+  },
+  "current_agent_evaluation": {
+    "status": "completed_passed_with_documented_procedural_deviation",
+    "runs": 12,
+    "task_count": 6,
+    "repetitions": 2,
+    "binary_sha256": "f4ff209e6cb082a9242189af5f9b984fc813eaf403fad3cd9e1dc5ce7bc079ab",
+    "factual_passes": 12,
+    "factual_pass_fraction": 1.0,
+    "valid_citations": 69,
+    "total_citations": 69,
+    "valid_citation_fraction": 1.0,
+    "invented_missing_results": 0,
+    "procedural_deviations": 1,
+    "factual_and_citation_gate_passed": true,
+    "report": "docs/CURRENT_AGENT_EVALUATION.json",
+    "historical_scores": "unchanged",
+    "limitations": [
+      "Six purposively selected tasks, two repetitions each; not representative accuracy across arbitrary workbooks.",
+      "Fresh contexts inherited session model/settings; resolved immutable model identifier unavailable.",
+      "Instruction-based blinding in a shared workspace, not filesystem-enforced isolation.",
+      "Primary implementing agent performed semantic review; no independent judge.",
+      "Per-criterion review record was written after submissions; task questions and gate thresholds were frozen beforehand.",
+      "One initial help command used the wrong logging directory; preserved and included as a procedural deviation.",
+      "Historical evaluation scores remain unchanged; this is not a controlled same-model comparison."
+    ]
+  },
+  "validation_setup_correction": {
+    "failed_attempt": "release-fixtures/results.json",
+    "cause": "Validator infers profile from binary parent directory; frozen archive path selected debug build.",
+    "resolution": "Reran all modes against standard target/release/hancell after confirming byte identity with frozen hancell.final. No production change or failed fixture was suppressed."
+  },
+  "preserved_user_files": {
+    "heritage.md": "031d49890e5bd5a151ec83970af52192ec53c2e70eda6cb7db6ff57b4b28211b",
+    "largest-workbook.html": "300dd4c1aed8c5c89aa4175c98f2f115f94081e13c26170a9e6db76d276d4e7d",
+    "largest-workbook.md": "caadca275fbf0fcf583a1692aac8f4041ee4573ead819f438bb697cf59f0d030",
+    "report.html": "43972ba41318b9b56d17948e4135500e127f35cef31da8d14f0ba660e9226e74",
+    "workbook.json": "68ec295fd8ff05022dbfbf135e12ef459f4121e8c7707e3f0453165b92d1f85f"
+  },
+  "evidence_artifacts": [
+    {
+      "path": "data/project-followup-20261019/public-checks.log",
+      "sha256": "9f0c47c2eccaf764572f3157391bdbc0baa5b13860ef64623c00c1a6b1c1faf8"
+    },
+    {
+      "path": "data/project-followup-20261019/private-tests.log",
+      "sha256": "41dda84d678e79154517e4da8f9534194c6199afe98963002bdba09cad5fced7"
+    },
+    {
+      "path": "data/project-followup-20261019/fresh-checkout.log",
+      "sha256": "c962536822e6a77a1155050884e84b0208b135a1c8ab7539c17c4d0263d17f59"
+    },
+    {
+      "path": "data/project-followup-20261019/fresh-checkout.json",
+      "sha256": "d81aeaa32af0f63706362a187a19331ed36f068c00a827e5f47cfbc86858584a"
+    },
+    {
+      "path": "data/project-followup-20261019/release-final/results.json",
+      "sha256": "cd38b0b51c6816b8205987ce922824b1d6d93d73314186083570427b86850b14"
+    },
+    {
+      "path": "data/project-followup-20261019/legacy-final/validation.json",
+      "sha256": "ffa1e24704727c6af521c910d123a2c22e4b4d3bb8b9c05c270b7eb4048d2b98"
+    },
+    {
+      "path": "data/project-followup-20261019/exports-final/manifest.json",
+      "sha256": "00d605adb585102de5eb48f3372b8a35206d7baaa1b8e60f4d838993b222e4f3"
+    },
+    {
+      "path": "data/project-followup-20261019/tables-baseline-final/results.json",
+      "sha256": "a63f7562de2d56a0741065e3bee03a3cb22aa25407b4281931116c479b08561f"
+    },
+    {
+      "path": "data/project-followup-20261019/tables-final/results.json",
+      "sha256": "52586c5439415399e0bd2e61ea075227117d4a87616a695c6e5cbcfa29d117b2"
+    },
+    {
+      "path": "data/project-followup-20261019/tables-original-seven/results.json",
+      "sha256": "0c16ee1d59521d369f3c9066eacb663a8d4cf572e4e2713382656c1ab36eee3c"
+    },
+    {
+      "path": "data/project-followup-20261019/session-benchmark.json",
+      "sha256": "b0a4cee5c4eee2c5bc8cfa6a8fc16eedacf57463138a629550e76778b9bb45a0"
+    },
+    {
+      "path": "data/project-followup-20261019/fuzz-final.log",
+      "sha256": "259a912c3e35001dfa79eada2800455e1f0b31df462fabdab6b35f02c2321495"
+    },
+    {
+      "path": "data/project-followup-20261019/agent-evaluation-final/run_plan.json",
+      "sha256": "e4da5ca0a575cda7a9f72c935a397b264d2a76936520c32bcf983e630e311827"
+    },
+    {
+      "path": "docs/CURRENT_AGENT_EVALUATION.json",
+      "sha256": "6eb88806d5fdd7641d30a6cb911acfb022d53be6847f39869d6afffb0fbac769"
+    },
+    {
+      "path": "data/project-followup-20261019/agent-evaluation-final/results.json",
+      "sha256": "6eb88806d5fdd7641d30a6cb911acfb022d53be6847f39869d6afffb0fbac769"
+    },
+    {
+      "path": "data/project-followup-20261019/agent-evaluation-final/source-review.json",
+      "sha256": "1ef494087f26fc1b43f536e6108208bb7b3da1bb3631d38251e0384a26a36f7f"
+    },
+    {
+      "path": "data/project-followup-20261019/agent-evaluation-final/manual-review.json",
+      "sha256": "b47e973eadd7ae2e9c76ed3b6405aa86fa8bfb8e85a3c77cefdbbf5e70ea8431"
+    },
+    {
+      "path": "data/project-followup-20261019/agent-evaluation-final/execution.json",
+      "sha256": "0c18e7b5f533d3abd69481a2200fbfffaf58b974c0f322d50657eba9958ad2e8"
+    },
+    {
+      "path": "data/project-followup-20261019/agent-evaluation-final/verify_artifacts.py",
+      "sha256": "335669b7ed3b653db21ed113eec7296580d3c33150d8c93cba469b4738652d57"
+    }
+  ]
+}

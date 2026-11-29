@@ -1,0 +1,284 @@
+{
+  "schema": "hancell.compact-table-boundaries.v1",
+  "date": "2026-10-21",
+  "baseline_commit": "9801563d62d86518514ef7fa2e478182bebb4637",
+  "issue": "Private issue #48",
+  "primary_specification": "https://github.github.com/gfm/#tables-extension-",
+  "prototypes": {
+    "files": 576,
+    "variants": {
+      "trailing": {
+        "changed": 528,
+        "failures": [],
+        "bytes_saved": 17700,
+        "tokens_saved": {
+          "cl100k_base": 1634,
+          "o200k_base": 1672
+        },
+        "token_increases": {
+          "cl100k_base": 0,
+          "o200k_base": 0
+        }
+      },
+      "both": {
+        "changed": 528,
+        "failures": [],
+        "bytes_saved": 73360,
+        "tokens_saved": {
+          "cl100k_base": 57148,
+          "o200k_base": 57221
+        },
+        "token_increases": {
+          "cl100k_base": 0,
+          "o200k_base": 0
+        }
+      },
+      "compact": {
+        "changed": 528,
+        "failures": [],
+        "bytes_saved": 169856,
+        "tokens_saved": {
+          "cl100k_base": 63640,
+          "o200k_base": 63555
+        },
+        "token_increases": {
+          "cl100k_base": 0,
+          "o200k_base": 0
+        }
+      }
+    }
+  },
+  "original_exports": {
+    "method": "Verify actual compact table boundaries/suffixes, rendered HTML parity and token deltas.",
+    "files": 576,
+    "changed_files": 528,
+    "byte_identical": 48,
+    "bytes": {
+      "before": 8576168,
+      "after": 8406312
+    },
+    "tokens": {
+      "cl100k_base": {
+        "before": 4396261,
+        "after": 4332621
+      },
+      "o200k_base": {
+        "before": 3515298,
+        "after": 3451743
+      }
+    },
+    "token_increases": {
+      "cl100k_base": 0,
+      "o200k_base": 0
+    },
+    "both_rendered_html_byte_identical": true,
+    "binary_sha256": {
+      "before": "030bd073293ecfac40c240abfd2c1ca91c3a2b25bef9059e4413251619def318",
+      "after": "06659b6ed8d3e56f1c7e6d2a48ad32c6859a8934815b775ff440c0c8bb9095ff"
+    },
+    "results_sha256": "7aaf940c657faa1907f2cbe70978468d7e64ca86c00ed34c22ae1de82ea2720f",
+    "script_sha256": "59c70e29720d198ffe75129f267eb96d2c94ce51aaa58e412e4040ecd023a028",
+    "prototype_sha256": "503edfe4af361e1de08fb1f8a35afee74047cb2c33c5b3476f9c14193647a1fc"
+  },
+  "generated_boundaries": {
+    "method": "Recover independently authored first/last cell values in both Markdown renderers.",
+    "distinct_test_values": 9339,
+    "rendered_rows": 9460,
+    "tested_edge_positions": 18798,
+    "both_renderers_recover_all_values": true,
+    "both_rendered_html_byte_identical": true,
+    "negative_controls_per_renderer": 4,
+    "binary_sha256": {
+      "before": "030bd073293ecfac40c240abfd2c1ca91c3a2b25bef9059e4413251619def318",
+      "after": "06659b6ed8d3e56f1c7e6d2a48ad32c6859a8934815b775ff440c0c8bb9095ff"
+    },
+    "fixture_sha256": "a0a1495ee53e6067de656c264cfa0dea2e95e2e1a45eaa54fe3b83103f236799",
+    "script_sha256": "0d38e0478f7417e68252d5275f66ddc73f6f83c410248498a8e49eb32aa82042"
+  },
+  "generated_sparse_grid": {
+    "method": "Recover authored sparse and headerless table cells with independent Markdown renderers.",
+    "sheets": 2,
+    "source_rows": 402,
+    "rendered_rows": 403,
+    "columns": 40,
+    "empty_cells": 14415,
+    "both_renderers_recover_all_source_positions": true,
+    "both_rendered_html_byte_identical": true,
+    "negative_controls_per_renderer": 5,
+    "binary_sha256": {
+      "before": "030bd073293ecfac40c240abfd2c1ca91c3a2b25bef9059e4413251619def318",
+      "after": "06659b6ed8d3e56f1c7e6d2a48ad32c6859a8934815b775ff440c0c8bb9095ff"
+    },
+    "markdown_bytes": {
+      "before": 28976,
+      "after": 23314
+    },
+    "fixture_sha256": "72f5481b25082176c0d3066b8d5013cb52ac7138af3327e57a843a21c2e4e000",
+    "script_sha256": "acb79dbfa8db07f6de490cd51e9ee5fa473107c237aaed0389395cd4485071dd"
+  },
+  "generated_wide": {
+    "method": "An authored 1,000-column header followed by 1,000 one-value rows.",
+    "source_sha256": "d183c9f92b709224c3078b0818ec3cb5986ebee88f74abe64a776f5d1956c69a",
+    "columns": 1000,
+    "body_rows": 1000,
+    "implicit_trailing_cells": 999000,
+    "output_bytes": {
+      "before": 1011907,
+      "after": 11903
+    },
+    "exit_code": 2,
+    "both_outputs_match_independent_expected_rows": true,
+    "binary_sha256": {
+      "before": "030bd073293ecfac40c240abfd2c1ca91c3a2b25bef9059e4413251619def318",
+      "after": "06659b6ed8d3e56f1c7e6d2a48ad32c6859a8934815b775ff440c0c8bb9095ff"
+    },
+    "script_sha256": "00b85c2ef4c88c0fe04ac689ad1cbf7a03a092599676757bcabcbc8e30b7722a"
+  },
+  "corpus": {
+    "paths": 1429,
+    "unique_sha256": 1420
+  },
+  "full_models": {
+    "schema": "hancell.full-model-comparison.v1",
+    "binary_sha256": {
+      "baseline": "030bd073293ecfac40c240abfd2c1ca91c3a2b25bef9059e4413251619def318",
+      "current": "06659b6ed8d3e56f1c7e6d2a48ad32c6859a8934815b775ff440c0c8bb9095ff"
+    },
+    "manifest_sha256": "eed0fb8d6db382a8bf9a8151ef13b0d2b4a91b2fa0e5b7cb351d7f6562dd34b2",
+    "harness_sha256": "70d27fbaf96307fcaa1519161eed8fe95b8081110f6995c3b811d3db3812f6e2",
+    "limits": {
+      "max_output_bytes": 8589934592
+    },
+    "counts": {
+      "equal": 1381,
+      "changed": 0,
+      "failure": 0,
+      "locked": 2,
+      "rejected": 46
+    },
+    "records_sha256": "ab2794274c81c9a28a99dfa3d9cfed9d2023024c2aad785eba81fd2c375a3eb9",
+    "scope": "Exact complete extract response bytes, exit status, and original source hash. Equal partial models do not establish complete format support."
+  },
+  "performance": {
+    "method": "Alternating before/after full Markdown export timings on large/sparse originals and an authored wide sparse table.",
+    "metric": "Wall time including process startup and complete stdout export to /dev/null; GNU time peak RSS.",
+    "binary_sha256": {
+      "before": "030bd073293ecfac40c240abfd2c1ca91c3a2b25bef9059e4413251619def318",
+      "after": "06659b6ed8d3e56f1c7e6d2a48ad32c6859a8934815b775ff440c0c8bb9095ff"
+    },
+    "workloads": {
+      "largest_export": {
+        "source_sha256": "15eeb07b93fb8d641284de91293957975e8623e1fcc5f70fa879cc11c42f1c48",
+        "input_bytes": 1594090,
+        "output_bytes": {
+          "before": 3090379,
+          "after": 3041164
+        },
+        "warmup_pairs": 3,
+        "alternating_pairs": 12,
+        "medians": {
+          "before": {
+            "milliseconds": 1225.1905300072394,
+            "max_rss_kib": 138632.0
+          },
+          "after": {
+            "milliseconds": 1245.8626840016223,
+            "max_rss_kib": 138564.0
+          }
+        }
+      },
+      "sparse_original": {
+        "source_sha256": "1b69d5d1e781b9e4872c475e69979d8d325601a570da1b2d7578546314873bcb",
+        "input_bytes": 128172,
+        "output_bytes": {
+          "before": 40389,
+          "after": 37930
+        },
+        "warmup_pairs": 5,
+        "alternating_pairs": 60,
+        "medians": {
+          "before": {
+            "milliseconds": 78.13039999746252,
+            "max_rss_kib": 17326.0
+          },
+          "after": {
+            "milliseconds": 79.49740000185557,
+            "max_rss_kib": 17218.0
+          }
+        }
+      },
+      "authored_wide": {
+        "source_sha256": "d183c9f92b709224c3078b0818ec3cb5986ebee88f74abe64a776f5d1956c69a",
+        "input_bytes": 132097,
+        "output_bytes": {
+          "before": 1011907,
+          "after": 11903
+        },
+        "warmup_pairs": 3,
+        "alternating_pairs": 30,
+        "medians": {
+          "before": {
+            "milliseconds": 32.07134999684058,
+            "max_rss_kib": 14626.0
+          },
+          "after": {
+            "milliseconds": 11.858999998366926,
+            "max_rss_kib": 13832.0
+          }
+        }
+      }
+    },
+    "script_sha256": "36f485fc8eb462fae0832693eb399da923790dee95965e028092ed0136e5ea1e"
+  },
+  "public_checks": {
+    "rust_passed": 770,
+    "rust_ignored": 17,
+    "python_passed": 24,
+    "formatting": true,
+    "fixtures": true,
+    "documentation_links": true
+  },
+  "cleanup": {
+    "cargo_clean": "Removed 1187 files, 852.1MiB total",
+    "preserved": "Release and baseline executables, original sources, generated controls and validation artifacts.",
+    "release_sha256": "06659b6ed8d3e56f1c7e6d2a48ad32c6859a8934815b775ff440c0c8bb9095ff"
+  },
+  "source_sha256": {
+    "crates/hancell-core/src/export.rs": "c5aa2c08ede87b060f82e16eca0c2436f4e3a177b8af64e213cee6eac143a9ea",
+    "crates/hancell-core/tests/content_export.rs": "e147f9b3b63309e0c5b4a8a79cdf59247f5145231063e96bf23a5ea7be96392d"
+  },
+  "retained_local_artifacts": {
+    "$HOME/hancell_parse/data/outer-pipes-20261021/prototype.py": "503edfe4af361e1de08fb1f8a35afee74047cb2c33c5b3476f9c14193647a1fc",
+    "$HOME/hancell_parse/data/outer-pipes-20261021/prototype.json": "e16594dec77aa1c5a36c54ba0c1bdfbaa83ea717f53ad44606b50ebfbb640eb5",
+    "$HOME/hancell_parse/data/outer-pipes-20261021/boundary-only-prototype.json": "8d75b0e8273c3fde5365468435862c390a07813519f23602420435a5eb5b5685",
+    "$HOME/hancell_parse/data/outer-pipes-20261021/check_boundaries.py": "0d38e0478f7417e68252d5275f66ddc73f6f83c410248498a8e49eb32aa82042",
+    "$HOME/hancell_parse/data/outer-pipes-20261021/boundary-verification.json": "3a3a10f52ad1d86dbf70adecf8110c5532e110692671c31e090754cdd47381b0",
+    "$HOME/hancell_parse/data/outer-pipes-20261021/boundaries.xml": "a0a1495ee53e6067de656c264cfa0dea2e95e2e1a45eaa54fe3b83103f236799",
+    "$HOME/hancell_parse/data/outer-pipes-20261021/check_grid.py": "acb79dbfa8db07f6de490cd51e9ee5fa473107c237aaed0389395cd4485071dd",
+    "$HOME/hancell_parse/data/outer-pipes-20261021/grid-verification.json": "b5b686f52f4d1ef0dc02870391dd4d454b0495ad67b88221ae629ba2e290a2a1",
+    "$HOME/hancell_parse/data/outer-pipes-20261021/grid.xml": "72f5481b25082176c0d3066b8d5013cb52ac7138af3327e57a843a21c2e4e000",
+    "$HOME/hancell_parse/data/outer-pipes-20261021/wide_fixture.py": "00b85c2ef4c88c0fe04ac689ad1cbf7a03a092599676757bcabcbc8e30b7722a",
+    "$HOME/hancell_parse/data/outer-pipes-20261021/wide-verification.json": "e436f0e2134777af91dd20a2d38aed125ef1010f736e6c5793bbc8a22230a1d8",
+    "$HOME/hancell_parse/data/outer-pipes-20261021/wide.xml": "d183c9f92b709224c3078b0818ec3cb5986ebee88f74abe64a776f5d1956c69a",
+    "$HOME/hancell_parse/data/outer-pipes-20261021/verify_exports.py": "59c70e29720d198ffe75129f267eb96d2c94ce51aaa58e412e4040ecd023a028",
+    "$HOME/hancell_parse/data/outer-pipes-20261021/export-results.jsonl": "7aaf940c657faa1907f2cbe70978468d7e64ca86c00ed34c22ae1de82ea2720f",
+    "$HOME/hancell_parse/data/outer-pipes-20261021/export-verification.json": "361a7f1f82e9c6de291842c632f7cde492c84ee5af93c39fd74169300365b2ab",
+    "$HOME/hancell_parse/data/outer-pipes-20261021/full-models/summary.json": "d1329024ab6b374c82935090144268801e5b702e87c771024eb68a2108eabae4",
+    "$HOME/hancell_parse/data/outer-pipes-20261021/full-models/records.jsonl": "ab2794274c81c9a28a99dfa3d9cfed9d2023024c2aad785eba81fd2c375a3eb9",
+    "$HOME/hancell_parse/data/outer-pipes-20261021/benchmark.py": "36f485fc8eb462fae0832693eb399da923790dee95965e028092ed0136e5ea1e",
+    "$HOME/hancell_parse/data/outer-pipes-20261021/performance.json": "96dbfb5b1a28664841737a04a32de58755f89201e2f961741664b2fdc7aaeb5e",
+    "$HOME/hancell_parse/data/outer-pipes-20261021/public-checks.log": "401b40ad56e3beff11d7e052fb6e7274530d84cffbd5f57e317576b4d15e9e0a",
+    "$HOME/hancell_parse/data/outer-pipes-20261021/affected-tests.log": "aa111f25e7d728cddfe723de3582ef844db3b03d015c69631428efc976f99d81",
+    "$HOME/hancell_parse/data/outer-pipes-20261021/build.log": "817947e8050a54b50141f76356a9d53c8befc14358b89b7bef40048aedf379be",
+    "$HOME/hancell_parse/data/outer-pipes-20261021/cleanup.json": "a800b143f0f325f3de1b4acf93927b6e10b52db590522f0ea3ef19b0b6ea16c2"
+  },
+  "boundaries": [
+    "Content export presentation only; canonical models, query semantics and cursors are unchanged.",
+    "Requires GFM table parsing: header width supplies omitted trailing empty body cells. Interior empty positions and at least one structural pipe per row remain explicit.",
+    "Source whitespace, escaping, headers, prose and HTML merge groups retain their prior behavior.",
+    "The two Markdown implementations preserve byte-identical HTML across all 576 original exports; this does not establish arbitrary-renderer compatibility.",
+    "Token savings are specific to the measured encodings/corpus. The authored wide table is not an original witness.",
+    "Original timing medians increased about 1.7% locally; the authored wide sparse case improves about 63%. No general speed improvement claimed.",
+    "No additional native format support, visual fidelity or agent-task accuracy claim."
+  ]
+}

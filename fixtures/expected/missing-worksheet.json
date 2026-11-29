@@ -1,0 +1,1 @@
+{"fixture": "missing-worksheet", "kind": "synthetic_ooxml", "oracle": "author_known_inputs_and_package_xml", "package": {"parts_absent": ["xl/worksheets/sheet1.xml"]}, "expected_support_status": "failed", "failure_reason": "workbook_relationship_points_to_missing_worksheet"}

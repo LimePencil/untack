@@ -1,0 +1,7 @@
+{
+  "fixture": "unsupported-features", "oracle": "author_known_inputs_and_package_xml", "kind": "synthetic_ooxml",
+  "package": {"parts_present": ["xl/vbaProject.bin", "xl/vbsProject.bin", "xl/drawings/drawing1.xml", "xl/charts/chart1.xml", "xl/externalLinks/externalLink1.xml"]},
+  "sheets": [{"name": "기능", "sheet_id": "1", "visibility": "hidden", "part": "xl/worksheets/sheet1.xml", "cells": {"A1": {"text": "저장된 값"}}}],
+  "expected_unsupported_coverage": ["macros", "drawings", "charts", "external_references"],
+  "binary_markers_are_executable_macros": false, "expected_support_status": "partial"
+}

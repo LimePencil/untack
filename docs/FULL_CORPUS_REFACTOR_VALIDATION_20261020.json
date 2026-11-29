@@ -1,0 +1,49 @@
+{
+  "schema": "hancell.full-corpus-refactor-validation.v1",
+  "date": "2026-10-20",
+  "branch": "refactor/structure-and-documentation",
+  "tested_commit": "ad5a3a3ca2a7bbd02f60d6c0161eb0aed463d6b9",
+  "binary_sha256": "41d7533e0eac3c8878555f586a050fdd21c908715a12a0a87f29876cf10ddb7c",
+  "historical_binary_sha256": "97ea073dae8bac22da833a840bb482b59def9962027529c13cf0f73d8aa1dc18",
+  "manifest_sha256": "708c122005f98a46ac1bf777c8eaeaf5b7c14134173f5dcc039ee52cea30ea48",
+  "baseline_report_sha256": "9a1aaf602767dbfd1d28726ea43e49de4ced1eef00f747db5131bde82ad0f374",
+  "scope": "Complete historical acceptance corpus: unchanged original inputs, canonical extraction through sheets, bounded complete sheet inventory and source identity; not full-model field equality or recalculation.",
+  "acceptance_definition": "Exit 0 or 2 with complete hancell.sheets.v1 response and original input SHA256. Partial semantic coverage is accepted.",
+  "summary": {
+    "paths": 1314,
+    "unique_sha256": 1305,
+    "valid_including_passwords": 1268,
+    "password_paths": 9,
+    "excluded_malformed": 41,
+    "excluded_prohibited_dtd": 4,
+    "out_of_scope_non_workbook": 1,
+    "default_accepted_paths": 1259,
+    "known_password_attempts": 7,
+    "known_password_accepted": 7,
+    "readable_valid_paths": 1266,
+    "accepted_readable_valid_paths": 1266,
+    "failed_readable_valid_paths": [],
+    "unknown_password_locked_valid_paths": [
+      "prior-xls/51832.xls",
+      "prior-xlsx/calamine/pass_protected.xlsx"
+    ],
+    "acceptance_changes": [],
+    "changed_sheet_inventories": [],
+    "excluded_unexpectedly_accepted": [],
+    "source_hash_mismatches": []
+  },
+  "complete_inventory_json_differences": 0,
+  "all_original_hashes_verified_before_and_after": true,
+  "known_password_evidence": "Six upstream test-source credentials; seventh verified by original XOR key/verifier and independent plaintext digest against historical oracle. Values remain in private files; recovery evidence is local.",
+  "local_artifact_sha256": {
+    "data/full-corpus-refactor-20261020/report.json": "0b446623430678c0b0db254ce996493930ca114250dc1bef1d914bd59ab9c622",
+    "data/full-corpus-refactor-20261020/summary.json": "b42bf032041f7f108c1bebdf32ea1a6155a2f8ce6c4bd7ca571e8e1913de7612",
+    "data/full-corpus-refactor-20261020/receipt.json": "e5a53526f106b6861d87caba6615586571a7cbd593a92190f7b74b88f72aa39d",
+    "data/full-corpus-refactor-20261020/run.py": "9c85a58917fa0d4ede2ea24821655a20980ac1617867d7cd89c3c874ee5c0131",
+    "data/full-corpus-refactor-20261020/password-sources.json": "a47da96e5015fb1043165cf7120fa1e9d928b6450b0a2ab91c7d8b04f2d9007d",
+    "data/full-corpus-refactor-20261020/default-records.jsonl": "f1c8a074e55af7c9aedf7f937b072ef6413492134fcf7aef45e779fb96a50de0",
+    "data/full-corpus-refactor-20261020/default.log": "3532451f244c42e0599254980d5085a53c2a95240bc605fe736ee36421327537",
+    "data/full-corpus-refactor-20261020/final.log": "b42bf032041f7f108c1bebdf32ea1a6155a2f8ce6c4bd7ca571e8e1913de7612"
+  },
+  "attempt_helper_sha256": "0db524e9a3753f9147c05de6534e9fb3a7eda13ffa80579566cfe1e37ba6184c"
+}

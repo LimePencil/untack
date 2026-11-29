@@ -1,0 +1,16 @@
+[package]
+name = "untack-wasm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "WASI Markdown export for Untack"
+
+[lib]
+name = "untack_markdown"
+crate-type = ["cdylib"]
+
+[target.wasm32-wasip1.dependencies]
+untack-core = { path = "../untack-core" }

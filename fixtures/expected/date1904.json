@@ -1,0 +1,10 @@
+{
+  "fixture": "date1904", "oracle": "author_known_inputs_and_package_xml", "kind": "synthetic_ooxml",
+  "workbook": {"date1904_attribute": "true", "date_system": "1904"},
+  "sheets": [{"name": "날짜", "sheet_id": "1", "visibility": "visible", "part": "xl/worksheets/sheet1.xml", "declared_dimension": "A1:A4", "observed_dimension": "A1:A4", "cells": {
+    "A1": {"attributes": {"s": "1"}, "v": {"state": "present", "text": "0"}, "number_format_id": 14, "calendar_date": "1904-01-01"},
+    "A2": {"attributes": {"s": "1"}, "v": {"state": "present", "text": "1"}, "number_format_id": 14, "calendar_date": "1904-01-02"},
+    "A3": {"attributes": {"s": "1"}, "v": {"state": "present", "text": "0.5"}, "number_format_id": 14, "calendar_date": "1904-01-01", "fractional_day": 0.5},
+    "A4": {"attributes": {"s": "1"}, "v": {"state": "present", "text": "60"}, "number_format_id": 14, "calendar_date": "1904-03-01"}
+  }}]
+}

@@ -1,0 +1,137 @@
+{
+  "date": "2026-10-20",
+  "scope": "Preserve bare list-marker text and simplify safe Markdown escaping/spacing",
+  "baseline_commit": "8ec0fe9fc9554b5fdbfd6b009eed4545a634e706",
+  "production_source_sha256": {
+    "crates/hancell-core/src/export.rs": "105cf656a979a245f7ac0007bb00c9bd7d52be32f6572e1c2614d2f5c8c26bd4"
+  },
+  "binary_sha256": {
+    "before": "b12fccde8fcc4be04024144a5803cdfa2dee8e6413122f6e0683a8b59a06613b",
+    "after": "bd4a89b9cf7761bef87777579bd73bf40b20ad760b8241375376f8d09034e3f1"
+  },
+  "public_checks": {
+    "command": "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=$HOME/.local/bin/hancell-zig-cc python3 scripts/check_project.py",
+    "rust_passed": 723,
+    "rust_ignored_private": 17,
+    "python_passed": 22,
+    "formatting_fixtures_and_maintained_links": "passed",
+    "log_sha256": "c14b2c2f0141e038bf7d251820ea0c7571eaf9b5a4fdc1f0e6ab1d6fa6cb6e86"
+  },
+  "original_export_comparison": {
+    "source_files": 461,
+    "all_gfm_html_byte_identical": true,
+    "cmarkgfm_version": "2025.10.22",
+    "changed_exports": 380,
+    "all_ordered_rendered_content_equal": true,
+    "all_table_geometry_valid": true,
+    "binary_sha256": {
+      "before": "b12fccde8fcc4be04024144a5803cdfa2dee8e6413122f6e0683a8b59a06613b",
+      "after": "bd4a89b9cf7761bef87777579bd73bf40b20ad760b8241375376f8d09034e3f1"
+    },
+    "manifest_sha256": "1b4234dbb52de2815a78d634c72d53b692cdf75e718c3db8a9c19d3a1015a13d",
+    "script_sha256": "ab46ef9ab4d2536dd2e591a76baed00b837cea31a4a75fbc793cb85cec591483",
+    "results_sha256": "277eb96328e9fc0acf03308bc846f0fdd6b78bcbc904f76ab9d6b3b80c94eb17",
+    "totals": {
+      "before": {
+        "bytes": 9982907,
+        "tokens": {
+          "cl100k_base": 5073697,
+          "o200k_base": 4180349
+        },
+        "html_tables": 414
+      },
+      "after": {
+        "bytes": 9981874,
+        "tokens": {
+          "cl100k_base": 5073607,
+          "o200k_base": 4180263
+        },
+        "html_tables": 414
+      }
+    },
+    "token_increases": {
+      "cl100k_base": 9,
+      "o200k_base": 17
+    }
+  },
+  "source_derived_literals": {
+    "unique_strings": 18400,
+    "contexts": 3,
+    "expected_content_items": 73605,
+    "negative_controls_detected": 3,
+    "binary_sha256": {
+      "before": "b12fccde8fcc4be04024144a5803cdfa2dee8e6413122f6e0683a8b59a06613b",
+      "after": "bd4a89b9cf7761bef87777579bd73bf40b20ad760b8241375376f8d09034e3f1"
+    },
+    "fixture_sha256": "185b647b80c0a64bc5a86e60240e1fa37b8a7a5626773a7a66ce41a0cc32d6a9",
+    "script_sha256": "d3d2e8ace0b74c099be6aba0d7a324841cd2b9eea2174bea3fb30f27d08a4d71",
+    "results": {
+      "before": {
+        "output_bytes": 1531558,
+        "output_sha256": "3677f1062d4139d6176d05ca62b2c8272f9a2e4f832d1b2ac08de7c7b7af58e9",
+        "parsers": {
+          "gfm": {
+            "source_text_equal": false,
+            "unexpected_tags": 32,
+            "values": 73589
+          },
+          "commonmark_tables": {
+            "source_text_equal": false,
+            "unexpected_tags": 32,
+            "values": 73589
+          }
+        }
+      },
+      "after": {
+        "output_bytes": 1503817,
+        "output_sha256": "f219f13d91cf4be02c8471facff05a2ed6e7df2e7dc92830287fdc754912d80c",
+        "parsers": {
+          "gfm": {
+            "source_text_equal": true,
+            "unexpected_tags": 0,
+            "values": 73605
+          },
+          "commonmark_tables": {
+            "source_text_equal": true,
+            "unexpected_tags": 0,
+            "values": 73605
+          }
+        }
+      }
+    }
+  },
+  "benchmark": {
+    "source_sha256": "15eeb07b93fb8d641284de91293957975e8623e1fcc5f70fa879cc11c42f1c48",
+    "binary_sha256": {
+      "before": "b12fccde8fcc4be04024144a5803cdfa2dee8e6413122f6e0683a8b59a06613b",
+      "after": "bd4a89b9cf7761bef87777579bd73bf40b20ad760b8241375376f8d09034e3f1"
+    },
+    "warmup_pairs": 3,
+    "alternating_pairs": 12,
+    "metric": "full export to stdout discarded by /dev/null, including process startup; max RSS from GNU time",
+    "medians": {
+      "before": {
+        "milliseconds": 1228.855609002494,
+        "max_rss_kib": 139140.0
+      },
+      "after": {
+        "milliseconds": 1231.638978002593,
+        "max_rss_kib": 138860.0
+      }
+    },
+    "script_sha256": "d5d2c0bb03b4010cc76fff4b88724900c789ae866c15c4e1f066c45999d0512d"
+  },
+  "benchmark_records_sha256": "9d3c9832d40c9b24533e37410478f6cd9cd39571c6e00e20d4bc0dca7f96d9e0",
+  "research_dependencies": {
+    "cmarkgfm": "2025.10.22",
+    "markdown-it-py": "4.0.0",
+    "tiktoken": "0.12.0"
+  },
+  "limits": [
+    "Visible-text checks normalize line endings and trim outer whitespace",
+    "Authored punctuation checks establish the bare-marker regression; no original in the export corpus demonstrates it",
+    "Approximately 0.002% aggregate token reduction; some files increase",
+    "No change to HTML table count or claim of agent-answer improvement",
+    "Private inputs and generated exports are not redistributed"
+  ]
+}

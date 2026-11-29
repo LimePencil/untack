@@ -1,0 +1,214 @@
+{
+  "snapshot_date": "2026-10-15",
+  "production_commit": "3c57aa9",
+  "validator_commit": "66c46fc",
+  "binary_sha256": "da5008fcf6cd7a021d70e039f34895fac73825f5377fe749e39dd194491aa942",
+  "installed_path": "$HOME/.local/bin/hancell",
+  "source_files": {
+    "Cargo.lock": "f85987b7fe13f8daa669730b9f0ded95d125f9137569d5b87d7b8d0940e37164",
+    "Cargo.toml": "c207e1e150af451060930fbce637cab4b534122f37f6098579d289b5bf68db28",
+    "crates/hancell-cli/Cargo.toml": "c5c4698b8437cc7917901fc7a5e5ab1051c453b497225a864aff8c38050127b0",
+    "crates/hancell-cli/src/main.rs": "03e85f9379531ffac5641ca53a8a488c126b00fb48c33d7573b82ee11d341cb8",
+    "crates/hancell-cli/src/output.rs": "a15b61e84d1b4e2c0761e913c2647bfab065e6c37d3726587937f5158416e309",
+    "crates/hancell-cli/src/sheets.rs": "26e474f1f076c3f1e81ca0c06d9b70c1f2fd862fa6696ac993432fe8354397dc",
+    "crates/hancell-core/Cargo.toml": "18d251278295abe6ab46e0f661fa28645e72f6e9680672d5252607b94b81273c",
+    "crates/hancell-core/src/address.rs": "c792ed75a4b7cefee02a83eea30351aba0ed46a9089b4ad89dfcf590195074d3",
+    "crates/hancell-core/src/extract.rs": "7dd7c65ea5499c3ac4bdb22de2ebd367e87c5d97ffe03bb28a39eb653df21796",
+    "crates/hancell-core/src/lib.rs": "a638245bce6686b7b44b5ff56901aeb443e70ec82fc61462e7a5e0493a1a4944",
+    "crates/hancell-core/src/limits.rs": "7896e2817b2188d7338e85f21afe8894e4a79aa2b4d809a02d5375632f60ccaf",
+    "crates/hancell-core/src/model.rs": "bc03c9c66cbfb43003910c6c570fb93b374108e0888c0b2258d47c65b9f6f5c7",
+    "crates/hancell-core/src/package.rs": "4debc2991f7f6b374343b6d6ec4098522faf8a8f46f2087c79a0d70fe51c7b9f",
+    "crates/hancell-core/src/query.rs": "a27f39500320340c9960d7ca5bb199654ad3877a3a9136e5fd11dba4e77011ec",
+    "crates/hancell-core/src/tables.rs": "1554563cc6cf9b734ee08b6915db0e8876aba18d41ed7b58f9cb54aa4d0455be",
+    "crates/hancell-core/src/xml.rs": "c7c9bd335348e004221f1a3edfeac6c7168be2d5653d144edeea2f4823f7b2ce",
+    "rust-toolchain.toml": "03a010f7a8d097613e5d366deb1fb0873d9a1749ef26231343b456507062ba67"
+  },
+  "workspace_tests": {
+    "passed": 163,
+    "failed": 0,
+    "ignored_private_input_tests": 2,
+    "format_check": "passed",
+    "log": "data/improvement-validation/workspace-tests.log",
+    "log_sha256": "f38a9d02229262033d521ae0ba7e1babbce4c61ab2cb8bc7fa28609b8059b781",
+    "final_summary_copyedit_targeted_tests": 6
+  },
+  "fixture_validation": {
+    "result": "data/improvement-validation/corpus/fixtures-current/results.json",
+    "validator_sha256": "395d43bbe7e4a02e1d38790d965319f898e509c70c5ec22239d6c0c48a0c1fa4",
+    "independent_xml_oracle": {
+      "method": "direct_original_package_xml",
+      "verified_fixture_count": 21,
+      "checked_facts": 526,
+      "verified_fixtures": [
+        "agent-report",
+        "agent-tables",
+        "cell-semantics",
+        "date1904",
+        "duplicate-part",
+        "hancell-styles",
+        "limit-entries",
+        "limit-text",
+        "malformed-xml",
+        "missing-worksheet",
+        "sparse-bounds",
+        "unsafe-relationship",
+        "unsupported-features",
+        "non-ooxml",
+        "sadari",
+        "random-name-picker",
+        "2048",
+        "heritage-date",
+        "government-contract",
+        "government-field-trip",
+        "olympic-errors"
+      ],
+      "unavailable_genuine_inputs_not_run": []
+    },
+    "checked_facts": {
+      "oracle": 1,
+      "provenance": 2,
+      "parser": 791,
+      "transport": 242,
+      "parity": 38,
+      "interpretation": 14,
+      "stress": 140,
+      "citations": 4140,
+      "workflow": 73,
+      "table": 153
+    },
+    "fixtures": 21,
+    "workflows": 16,
+    "stress_scenarios": 13,
+    "table_comparison": [
+      {
+        "task": "T01",
+        "baseline_tool_calls": 3,
+        "baseline_response_bytes": 51843,
+        "intervention_tool_calls": 2,
+        "intervention_response_bytes": 27232,
+        "original_cell_retention": "all_verified",
+        "source_reference_resolvability": "all_verified",
+        "model_agent_quality": "not_measured"
+      },
+      {
+        "task": "T02",
+        "baseline_tool_calls": 3,
+        "baseline_response_bytes": 60170,
+        "intervention_tool_calls": 2,
+        "intervention_response_bytes": 27232,
+        "original_cell_retention": "all_verified",
+        "source_reference_resolvability": "all_verified",
+        "model_agent_quality": "not_measured"
+      },
+      {
+        "task": "T03",
+        "baseline_tool_calls": 3,
+        "baseline_response_bytes": 60170,
+        "intervention_tool_calls": 2,
+        "intervention_response_bytes": 27232,
+        "original_cell_retention": "all_verified",
+        "source_reference_resolvability": "all_verified",
+        "model_agent_quality": "not_measured"
+      }
+    ]
+  },
+  "corpus_validation": {
+    "result": "data/improvement-validation/corpus/full/results.json",
+    "validator_sha256": "b8b667faf5380b4465957ebae96c5db68ae1f0fa9fa39247c12f8715ec9656cf",
+    "checked_facts": {
+      "provenance": 2,
+      "corpus": 696
+    },
+    "status": "completed",
+    "expected_files": 174,
+    "files": 174,
+    "outcomes": {
+      "partial": 174
+    },
+    "total_elapsed_ms": 24240.341,
+    "max_peak_rss_kib": 1303108,
+    "median_elapsed_ms": 10.795,
+    "failed_files": [],
+    "total_stored_cells": 4252735,
+    "total_sheets_from_independent_inventory": 581,
+    "largest_file": {
+      "sha256": "8ced3ab77562cb1c41ef6e0f0186fb81067536ded7ab9b83d07c4633e50519a4",
+      "file_bytes": 5932536,
+      "elapsed_ms": 9351.265,
+      "peak_rss_kib": 1303108,
+      "exit_code": 0,
+      "outcome": "partial",
+      "cells": 2121306,
+      "coverage": {
+        "extracted": 10,
+        "not_present": 11,
+        "present_but_unsupported": 7
+      },
+      "diagnostic_codes": {
+        "declared_count_mismatch": 1,
+        "unsupported_macros": 1,
+        "unsupported_drawings": 1,
+        "unsupported_extensions": 1,
+        "unsupported_conditional_formatting": 1,
+        "unsupported_data_validation": 1,
+        "unsupported_rich_text_formatting": 1,
+        "unsupported_style_inheritance": 1
+      }
+    }
+  },
+  "preserved_initial_validator_failure": {
+    "result": "data/improvement-validation/corpus/fixtures/results.json",
+    "status": "failed_stale_inspect_request",
+    "reason": "Existing validator requested inspect --text-limit 65536 without an explicit max_preview_chars override; fresh fixture run supplies a 65536 preview cap while preserving original preview contents."
+  },
+  "query_measurement": {
+    "fixture": "100000 visible rows and cells",
+    "samples_per_binary_policy": 3,
+    "processing_cap_millis": 1000,
+    "measurement": "Complete CLI wall time; cooperative extraction/query budgets, not an OS process timeout",
+    "baseline_binary_sha256": "db8c109a744a43d295a5db029913abf31480a81b10d64e3c6bd179787d360eff",
+    "baseline_include_hidden_median_seconds": 0.718763,
+    "baseline_exclude_hidden_median_seconds": 19.053753,
+    "candidate_include_hidden_median_seconds": 0.695011,
+    "candidate_exclude_hidden_median_seconds": 0.673682,
+    "baseline_exclude_hidden_outcome": "All three requests failed with processing_limit and exit 1",
+    "all_other_outcomes": "All three requests returned valid truncated pages with exit 2 and total_items=100036",
+    "include_hidden_json_identical": true,
+    "hidden_policy_checks_passed": true,
+    "report": "data/improvement-validation/report.txt",
+    "reproduction": "data/improvement-validation/reproduction.json",
+    "limitation": "No throughput ratio compares failed baseline requests to successful candidate requests; this is a local synthetic measurement."
+  },
+  "installed_handoff": {
+    "commands_passed": 28,
+    "original_xml_formula_results_checked": 15,
+    "original_merges_checked": 4,
+    "coordinate_sources_checked": 154,
+    "default_output_budgets_passed": true,
+    "report": "data/improvement-validation/handoff/installed-saved-values.json",
+    "exports": {
+      "heritage-values.html": {
+        "path": "data/improvement-validation/heritage-values.html",
+        "bytes": 66181,
+        "sha256": "b40d15c270b90361cded62a99372986c7a35f392c523568b71a70ad775b1763b"
+      },
+      "heritage-values.md": {
+        "path": "data/improvement-validation/heritage-values.md",
+        "bytes": 10206,
+        "sha256": "4af5addeaf84db98fad1358d13ef85fc8e4da63ccf4efbfb6efd04c470b49162"
+      }
+    }
+  },
+  "cleanup": {
+    "removed_files": 1257,
+    "removed_mib": 388.2,
+    "target_directory_absent": true
+  },
+  "scope": [
+    "Saved-values rendering uses stored results only; formulas are not recalculated and freshness remains recorded, normally unknown.",
+    "All 174 corpus inputs remain partial; matching inventory counts do not verify every cell semantic.",
+    "The historical 39-run blind model evaluation was not repeated for these changes.",
+    "Fixture and corpus phases use the recorded distinct validator hashes; their production sources, rlibs and binary are identical.",
+    "Local Linux installation verified; fresh isolated installation and other operating systems were not revalidated in this follow-up."
+  ]
+}

@@ -1,0 +1,172 @@
+{
+  "date": "2026-11-22",
+  "direct_sources": [
+    {
+      "url": "https://raw.githubusercontent.com/hnkim2901-glitch/hancell-converter/3f83bd1bd529129aa17cd34f45d092ff6f4393a1/test.cell",
+      "sha256": "dcb5bdd29811ba36b1cfe6ae8cee2c09139c981f98e051536054f610cbd3063d",
+      "classification": "ooxml"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/hyuunnn/Hancell_keyboard-walk-generator/ae112faecf5230532f8a7ed27d20cbae3c6653da/keyboard_walk_generator.cell",
+      "sha256": "8d882f8010ea86e5b048c8bf60face13e30f16acf398386385be4d211b1bdd3e",
+      "classification": "ooxml"
+    },
+    {
+      "url": "https://www.goe.go.kr/resource/old/BBSMSTR_000000000144/BBS_202211150544428480.cell",
+      "sha256": "17d96910a901b4826dd328c3d1f6390f6bc92451b5a10c2202315b9106b7a8a9",
+      "classification": "encrypted_cfb"
+    },
+    {
+      "url": "https://www.goe.go.kr/resource/old/BBSMSTR_000000000144/BBS_202411131046172721.cell",
+      "sha256": "0d88a13eaf6b273ce147ad8862cbd96fb225e25973e423160017cda17f3bf43a",
+      "classification": "encrypted_cfb"
+    },
+    {
+      "url": "https://help.hancom.com/hoffice/multi/ko_kr/cell/formula-funtion/_sample/Date_Time.cell",
+      "sha256": "1ce006493374148641df729a606f0072fe5cedcb9eabe25654d45e3ceb03b2f3",
+      "classification": "ooxml"
+    },
+    {
+      "url": "https://help.hancom.com/hoffice/multi/ko_kr/cell/formula-funtion/_sample/Financial.cell",
+      "sha256": "48414de1ca16db901ee0a299915addd6724eed21d0aa730d548f3c7a81dbb058",
+      "classification": "ooxml"
+    },
+    {
+      "url": "https://help.hancom.com/hoffice/multi/ko_kr/cell/formula-funtion/_sample/Find.cell",
+      "sha256": "781e64c7364dc862bad1bb5da509ef870df47eb1f857287c162799ff328a7518",
+      "classification": "ooxml"
+    },
+    {
+      "url": "https://help.hancom.com/hoffice/multi/ko_kr/cell/formula-funtion/_sample/Information.cell",
+      "sha256": "faa44708a5780834fdf3cc206c53084a074bda2e8e8e45a50c4411f14a6f3764",
+      "classification": "ooxml"
+    },
+    {
+      "url": "https://help.hancom.com/hoffice/multi/ko_kr/cell/formula-funtion/_sample/Logical.cell",
+      "sha256": "2d92bdcf987581eea586daf71e013c8096ef1667ff3c5857d740eedb77fbaef3",
+      "classification": "ooxml"
+    },
+    {
+      "url": "https://help.hancom.com/hoffice/multi/ko_kr/cell/formula-funtion/_sample/Math.cell",
+      "sha256": "77cc025115e7e9ffc018eb556a5565d5d1a694ddab5036128e24a040c90a8799",
+      "classification": "ooxml"
+    },
+    {
+      "url": "https://help.hancom.com/hoffice/multi/ko_kr/cell/formula-funtion/_sample/Statistics.cell",
+      "sha256": "3b8a14d3ec5c052260af3601a689340d98eb5f9259693588ade36584f48e7e29",
+      "classification": "ooxml"
+    },
+    {
+      "url": "https://help.hancom.com/hoffice/multi/ko_kr/cell/formula-funtion/_sample/Text.cell",
+      "sha256": "7d7a52f33b0e3ee3b02856ed0b62c2069efedcd71518f7eec8ec084e9204acde",
+      "classification": "ooxml"
+    },
+    {
+      "url": "https://www.moel.go.kr/local/seongnam/common/downloadFile.do?file_seq=20250901749&bbs_seq=20250900972&bbs_id=LOCAL5",
+      "sha256": "61390a4c1cbe209639c4d67700f48a1fed78c6a820227ab0627abe9b01df2a4e",
+      "classification": "ooxml"
+    },
+    {
+      "url": "https://www.moel.go.kr/local/seongnam/common/downloadFile.do?file_seq=20260400543&bbs_seq=20260400320&bbs_id=LOCAL5",
+      "sha256": "874f35e3091f12f322405357a603d66fc38179da99ad1fea80b9a9d999071c75",
+      "classification": "ooxml"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/edwardkim/rhwp/981ce66b4183b13c1a3b5907e04a8969c8c42034/samples/%ED%95%9C%EC%85%80OLE.hwp",
+      "container_sha256": "fdc595a2f5f99f97653b91e57b4c74090391495ce5f84ef2e60308ea4b8e9da3",
+      "member": "BinData/BIN0001.OLE",
+      "member_sha256": "7d31c7c4097c1e91c09b3aca9db2566c3bf80c445db0a0864bfc08e807998a9c",
+      "member_inflated_sha256": "1439551804d2db74725454bd4b6087a48fabd3a79596a117c4d5dbb2f4cab9fd",
+      "embedded_object_sha256": "89bbfc925c9a557580347344a67b963f5045dd94f8900875ee256697ace076da",
+      "workbook_stream_sha256": "a0f1287394f8e373bee1225b979d6a7f88c80a2becfbdd574ceec03d6601b501",
+      "classification": "cell8"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/edwardkim/rhwp/981ce66b4183b13c1a3b5907e04a8969c8c42034/samples/%ED%95%9C%EC%85%80OLE.hwpx",
+      "container_sha256": "e9d1b0b79021f47743f56e1e162c0226fbc4e83865d4443cb9e0ce8af3e4cc8a",
+      "member": "BinData/ole1.ole",
+      "member_sha256": "1be56dd929cad5f47ab6c23099fb4144584c45791f3a0f786cb4df430a2992d9",
+      "member_inflated_sha256": "1be56dd929cad5f47ab6c23099fb4144584c45791f3a0f786cb4df430a2992d9",
+      "embedded_object_sha256": "4b2c17c1961bd4eff896d8beecb8710662e52f1f3e453da3683d60adb3cfdbe7",
+      "workbook_stream_sha256": "a0f1287394f8e373bee1225b979d6a7f88c80a2becfbdd574ceec03d6601b501",
+      "classification": "cell8"
+    }
+  ],
+  "archives": [
+    {
+      "url": "http://www.asotup.co.kr/api/resources/cmvt9abqz00ujj1egqkqoc5za/download",
+      "sha256": "c7fea333f3bf0295c0a0d5c164feae45c836c98ad071330b249661e82432b2b3",
+      "spreadsheet_members": 157
+    },
+    {
+      "url": "http://www.asotup.co.kr/api/resources/cmvt7ap8800k1j1eggi1gw1jy/download",
+      "sha256": "f9443dadd8e016f9a80e7e68859e5b07d6537e1ec3972713e17f8c060bd59686",
+      "spreadsheet_members": 116
+    },
+    {
+      "url": "http://www.asotup.co.kr/api/resources/cmvtacgvp010dj1egz0690ept/download",
+      "sha256": "c3f64116dcf7849f83221981caa82a759f816050d2340b7556b814218a8b1306",
+      "spreadsheet_members": 129
+    }
+  ],
+  "itq_2013": {
+    "workbooks": [
+      {
+        "url": "https://t1.daumcdn.net/cfile/tistory/237DEE4F515E292304",
+        "sha256": "16e1a8d7fc9724c30461f7b8074c00efdce04e4eba502d669a6b34e9f6a1d82b",
+        "workbook_stream_sha256": "8a3ed6dd1a259c99b423061f405d55d13aad99a9c3bc667170fe49f56a1764ed",
+        "classification": "cell8",
+        "formula_records": 28,
+        "repeat_records": 0,
+        "repeat_source_formula_rows": 0
+      },
+      {
+        "url": "https://t1.daumcdn.net/cfile/tistory/0307573D51B5A58814",
+        "sha256": "16e1a8d7fc9724c30461f7b8074c00efdce04e4eba502d669a6b34e9f6a1d82b",
+        "workbook_stream_sha256": "8a3ed6dd1a259c99b423061f405d55d13aad99a9c3bc667170fe49f56a1764ed",
+        "classification": "cell8",
+        "formula_records": 28,
+        "repeat_records": 0,
+        "repeat_source_formula_rows": 0
+      },
+      {
+        "url": "https://t1.daumcdn.net/cfile/tistory/0350114A51B5AACB06",
+        "sha256": "d07b961307340681b24d373d1071bf4389416fd4e453fa0e1ebf318090415eec",
+        "workbook_stream_sha256": "ec1dad353e1d0efc2f16e92fc6d4624f5cd32178f5d9f6ed8ef83fdffc7e4320",
+        "classification": "cell8",
+        "formula_records": 0,
+        "repeat_records": 3,
+        "repeat_source_formula_rows": 0
+      }
+    ],
+    "guide_archives": {
+      "urls": [
+        "https://t1.daumcdn.net/cfile/tistory/14488E4A515E296331",
+        "https://t1.daumcdn.net/cfile/tistory/2258343D51B5A57627"
+      ],
+      "sha256": "467361499068201122781eea0d4b61954b6786c39390c312d5ba676d16391485",
+      "members": 1,
+      "member_format": "PDF",
+      "embedded_files": 0
+    }
+  },
+  "training_materials": {
+    "page": "https://www.jwpark.kr/ime_2009_lecture/52926",
+    "office_2014_samples": {
+      "url": "https://www.jwpark.kr/?module=file&act=procFileDownload&file_srl=114674&sid=cb28b0e9459b6d77ec52f020c80f3e54&module_srl=648",
+      "sha256": "2ed1176495fefbff756d517dda8e86b860f905ae473e64477f94a9c4096089be",
+      "spreadsheet_members": 17,
+      "distinct_spreadsheet_hashes": 17,
+      "formats": {
+        "ooxml": 15,
+        "biff8": 2,
+        "cell8": 0
+      }
+    },
+    "hancell_2010_textbook": {
+      "url": "https://www.jwpark.kr/?module=file&act=procFileDownload&file_srl=114671&sid=ae29c583d968bedc4367cb5ac45876ee&module_srl=648",
+      "sha256": "c32bb7d1db627b25295817d4d421d1ef286450fc1a119b7a951cfee4c17dd48d",
+      "embedded_files": 0
+    }
+  }
+}

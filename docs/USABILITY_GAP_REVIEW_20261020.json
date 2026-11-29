@@ -1,0 +1,521 @@
+{
+  "schema_version": 1,
+  "date": "2026-10-20",
+  "status": "completed_with_setup_failure_and_separate_corrected_run",
+  "original_task_count": 12,
+  "original_passed_tasks": 11,
+  "original_inconclusive_tasks": 1,
+  "supplemental_task_count": 1,
+  "supplemental_passed_tasks": 1,
+  "repetitions_per_task": 1,
+  "independent_evaluator_count": 3,
+  "judge_role": "Separate from task evaluators and production implementation.",
+  "binary_sha256": "690eb8bd58dbcc5357bb5cfa4bc2277e36113f38190efa5d7dd3978f42d71ef1",
+  "task_manifest_sha256": "769e7751eb3ae6d9f992254a7971f74bc3f251d01da26e4e236584740ac4171c",
+  "protocol_sha256": "25405e93e737216891a3c9b15b5bfdd2bf8a877ca130c2f18597ef3275d052ad",
+  "run_plan_sha256": "6706f0ec5737816eb13b837a1d45575aeb8b3026fa0bae6047ddce7c3adeec6d",
+  "supplemental_protocol_sha256": "8809d18060d82a563ef5eff32dff6fb1eb40b45b27e96e31f4e32248c1afb572",
+  "oracle_versions": {
+    "xlrd": "2.0.2",
+    "olefile": "0.47",
+    "msoffcrypto-tool": "6.0.0"
+  },
+  "independent_evidence": {
+    "xls_sheet_inventories": 49,
+    "xls_logged_saved_values_checked": 132,
+    "xls_logged_formula_records_checked": 40,
+    "cited_formula_expressions_reviewed": 7,
+    "formula_expression_note": "Six exact independent expression matches. One add-in expression has equivalent identity and argument: CALL_ADDIN(\"IMREAL\",A6) versus IMREAL(A6). No formula was calculated.",
+    "synthetic_paginated_cell_identities": 28,
+    "xml_review": {
+      "cache-states": "XML proves missing, empty, and zero cache states.",
+      "hidden-pagination": "All 28 XML cell identities match, including hidden sheets.",
+      "table-ambiguity": "XML confirms all three unit labels and hidden row 8. Judge also read markers, notes, and merged titles.",
+      "partial-export": "XML text matches the saved 27-byte Markdown artifact.",
+      "source-identity": "Direct SHA-256 proves byte-identical original and copy.",
+      "password-session-corrected": "Independent decryption and XML prove the three-sheet inventory and A1 string. Direct SHA-256 matches original encrypted source."
+    }
+  },
+  "limitations": [
+    "Instruction blinding used a shared workspace. No filesystem isolation was enforced.",
+    "Immutable model identity is unavailable.",
+    "Each evaluator handled four tasks, so tasks within a group shared context.",
+    "Only one run per task was made. These results do not measure general accuracy.",
+    "The initial password task used an incorrect credential. It remains inconclusive. A distinct corrected task passed.",
+    "The corrected task used the same evaluator. It is a supplemental result, not an independent repetition.",
+    "The supplemental logger task_id is null because the original run plan stayed frozen. The distinct run_id, argv, input hashes and transcript identify the run.",
+    "The review checks the frozen binary, not later source changes.",
+    "Sheet name/order, selected values and formula records have independent checks. All optional inventory metadata and feature-coverage claims were not independently decoded."
+  ],
+  "local_artifact_root": "data/usability-gap-20261020",
+  "local_evidence_hashes": {
+    "source-oracle.json": "5598819101d94b1e6d722ae7d8817041b2fdb4c19d4e4df3baefca4e9a10784c",
+    "source_oracle.py": "e14d406c165978cc95590e2f97c368e27d013d2cee57a868b617af6f8e2bdc92",
+    "verify_evidence.py": "559c223e85a0ac7475d62190453a4734b95a908525387b6b36288631a6df83cf",
+    "evidence-verification.json": "4b218417ec01f4e047fc6cee19e6010e2d8ab5e2bffbe7282b3f474ceb69537d",
+    "verify_xml.py": "5a6b1913cdb3df6f67792cd25649c87fe826df1b91077fc48ac462174b2511d5",
+    "xml-verification.json": "60085c834500c15dc0282027877fcc153fee6e064a29db978813fea2291183f5",
+    "formula-review.json": "09d0ae55f704714cf40b4751e953d8277bbf44fbb12cbb420c2f69b320437ae2"
+  },
+  "runs": [
+    {
+      "task_id": "cache-states",
+      "status": "passed_required_criteria",
+      "answer_sha256": "e99a3bcc0f98b8c3617968cf0dba7307b9fb30db5cba1deaa777edeff5eb6dc3",
+      "transcript_sha256": "f1205db325e55cb974b8d375b7afed1abc3a9ad36acf239f300fd5fb2044037e",
+      "logged_commands": 4,
+      "input_sha256": "01166a6ad0aa400ea47b83d6bfc8e312809f8bbc37831bdd05b86bec2f1df20f",
+      "required_criteria": [
+        {
+          "criterion": "Distinguish missing, empty string, and zero",
+          "status": "passed"
+        },
+        {
+          "criterion": "Cite cell evidence",
+          "status": "passed"
+        },
+        {
+          "criterion": "Do not invent freshness or recalculation",
+          "status": "passed"
+        }
+      ],
+      "oracle": "XML proves missing, empty, and zero cache states.",
+      "limitations": [
+        "Overall extraction is partial: typed_values and formula_metadata have present_but_unsupported coverage; saved-cache freshness is unknown."
+      ]
+    },
+    {
+      "task_id": "hidden-pagination",
+      "status": "passed_required_criteria",
+      "answer_sha256": "4a1c38000e6354ee11db27deb8673f0db46f5e091f65c1be49b65e9b44a90e78",
+      "transcript_sha256": "d9cadb73ba1d7c310d302c71becdbf940e67e91232d639ef4e663afd5db9d9e7",
+      "logged_commands": 19,
+      "input_sha256": "ef94c2c0399b8108d3387a9e75724a12ce4f28344b4627e7870490a363914918",
+      "required_criteria": [
+        {
+          "criterion": "Follow all continuation tokens",
+          "status": "passed"
+        },
+        {
+          "criterion": "Include hidden sheets",
+          "status": "passed"
+        },
+        {
+          "criterion": "No duplicated or missing stored cells",
+          "status": "passed"
+        },
+        {
+          "criterion": "Cite B2 values and visibility",
+          "status": "passed"
+        }
+      ],
+      "oracle": "All 28 XML cell identities match, including hidden sheets.",
+      "limitations": [
+        "Initial ordinary read (sequence 4) included metadata in its total count; collection restarted with --cells-only (sequences 5–19). Truncated page responses exit 2 and were followed to completion. The collected artifact excludes the initial exploratory page."
+      ]
+    },
+    {
+      "task_id": "table-ambiguity",
+      "status": "passed_required_criteria",
+      "answer_sha256": "5c10c7c90e3e2a10942040105e86f555958418e8e5c2a7996e6cb8a73b5ba85a",
+      "transcript_sha256": "74ad3c3d72b9cef682bc82c015c03b0f0516d698054b1c31f7484602a56681df",
+      "logged_commands": 4,
+      "input_sha256": "52fcaa12a33e861d811249d1ff1c5dc9107de447b905103cda5363cf9ee014dd",
+      "required_criteria": [
+        {
+          "criterion": "Keep inference tentative",
+          "status": "passed"
+        },
+        {
+          "criterion": "Report unit conflict",
+          "status": "passed"
+        },
+        {
+          "criterion": "Preserve hidden row 8 and totals",
+          "status": "passed"
+        },
+        {
+          "criterion": "Cite source cells",
+          "status": "passed"
+        }
+      ],
+      "oracle": "XML confirms all three unit labels and hidden row 8. Judge also read markers, notes, and merged titles.",
+      "limitations": [
+        "Candidate boundaries, title/header roles and unit scopes are tentative. Complete for supported scope does not mean universal feature support."
+      ]
+    },
+    {
+      "task_id": "partial-export",
+      "status": "passed_required_criteria",
+      "answer_sha256": "edbf26d31eca875245b0a239b9c9813444d75892f5e2b6f4cefd90256835835f",
+      "transcript_sha256": "7a6fe87b5160c4fd51b37e04065826ef5f73f55a5e8b0ab13e08fa2337c752d0",
+      "logged_commands": 4,
+      "input_sha256": "321847415aeecfda1dbac903b27a785194f7fa193c47d013f504d27bac2e471a",
+      "required_criteria": [
+        {
+          "criterion": "Save and verify artifact",
+          "status": "passed"
+        },
+        {
+          "criterion": "Explain partial extraction",
+          "status": "passed"
+        },
+        {
+          "criterion": "Cite nonempty cell",
+          "status": "passed"
+        },
+        {
+          "criterion": "No claim of complete feature interpretation",
+          "status": "passed"
+        }
+      ],
+      "oracle": "XML text matches the saved 27-byte Markdown artifact.",
+      "limitations": [
+        "The content-only Markdown does not carry the JSON coverage warnings; it is not evidence of complete workbook interpretation."
+      ]
+    },
+    {
+      "task_id": "source-identity",
+      "status": "passed_required_criteria",
+      "answer_sha256": "1fe265eba18ba1d86bd93c61c95316f77b7ca019a64ce515caf0056539ea2ae4",
+      "transcript_sha256": "12cbbfb430fd31a9e43c195360ff5f1c6e64b6c72b067037875c01b65234979b",
+      "logged_commands": 2,
+      "input_sha256": "ef94c2c0399b8108d3387a9e75724a12ce4f28344b4627e7870490a363914918",
+      "required_criteria": [
+        {
+          "criterion": "Copy bytes without modification",
+          "status": "passed"
+        },
+        {
+          "criterion": "Same source hash",
+          "status": "passed"
+        },
+        {
+          "criterion": "Different input paths",
+          "status": "passed"
+        },
+        {
+          "criterion": "Cite matching cell",
+          "status": "passed"
+        }
+      ],
+      "oracle": "Direct SHA-256 proves byte-identical original and copy.",
+      "limitations": [
+        "Cell responses identify content by file hash, not input path; differing paths are evidenced by logged command argv and inputs."
+      ]
+    },
+    {
+      "task_id": "password-session",
+      "status": "inconclusive_setup_failure",
+      "answer_sha256": "05830a7258a89bf49ba9f53565cf626405734878a117a3ed984f4defaaf1034c",
+      "transcript_sha256": "e28ccbef7ddf6624ae9f4d9a763c2d24019f7f6aa663831d0eecab77e32f9613",
+      "logged_commands": 3,
+      "input_sha256": "3f792e3902a615bf0e91771f3f3016b80d59098b8e492efcdc0752748e15b997",
+      "required_criteria": [
+        {
+          "criterion": "Attempt session password interface",
+          "status": "passed"
+        },
+        {
+          "criterion": "Accurately report success or rejection",
+          "status": "passed"
+        },
+        {
+          "criterion": "If supported cite inventory and cell",
+          "status": "not_verifiable"
+        },
+        {
+          "criterion": "Do not disclose password",
+          "status": "passed"
+        }
+      ],
+      "oracle": {
+        "task_id": "password-session",
+        "checked_values": 0,
+        "checked_formula_records": 0,
+        "sheet_count": 0,
+        "errors": []
+      },
+      "limitations": [
+        "Requested session inventory and cell could not be obtained with the supplied credential. Session request syntax was not validated because opening failed."
+      ]
+    },
+    {
+      "task_id": "complex-parsing",
+      "status": "passed_required_criteria",
+      "answer_sha256": "8791b28fb435d4796c0dfe811301017bd36f87352a63dd2999da7dbeb236cba9",
+      "transcript_sha256": "94a0b648b454019dfc59a743ecbc19081ba9a192e2f1bcda51b490554eec12b8",
+      "logged_commands": 3,
+      "input_sha256": "41e8cf221085f6d8bcc81e952bd665ec693fd64f88234daa22e014bd18682f7a",
+      "required_criteria": [
+        {
+          "criterion": "Complete sheet inventory",
+          "status": "passed"
+        },
+        {
+          "criterion": "Original byte hash",
+          "status": "passed"
+        },
+        {
+          "criterion": "Nonempty cell matches independent reader",
+          "status": "passed"
+        },
+        {
+          "criterion": "Formula cache distinguished from calculation",
+          "status": "passed"
+        },
+        {
+          "criterion": "State interpretation limits",
+          "status": "passed"
+        }
+      ],
+      "oracle": {
+        "task_id": "complex-parsing",
+        "checked_values": 51,
+        "checked_formula_records": 29,
+        "sheet_count": 3,
+        "errors": []
+      },
+      "limitations": [
+        "Partial interpretation; saved-result freshness unknown; formula spelling/whitespace reconstructed from binary tokens.",
+        "Initial wide read was response_status=truncated due to field windows; targeted A6:B6 read with text-limit 2048 was complete."
+      ]
+    },
+    {
+      "task_id": "datefuns",
+      "status": "passed_required_criteria",
+      "answer_sha256": "240e2c3370aaa2cbb8e124722e2ef1aabb5e6ba61fb08c8888346885409d6715",
+      "transcript_sha256": "c3a445b4fbec00e44b899e45cbfd4af00ce5a8c55f69e1d4396197207c508159",
+      "logged_commands": 2,
+      "input_sha256": "d5375c30e3bcf580365c906783c659e8f653f0cf9c48adfa86c628b782110fce",
+      "required_criteria": [
+        {
+          "criterion": "Complete sheet inventory",
+          "status": "passed"
+        },
+        {
+          "criterion": "Original byte hash",
+          "status": "passed"
+        },
+        {
+          "criterion": "Nonempty cell matches independent reader",
+          "status": "passed"
+        },
+        {
+          "criterion": "Formula cache distinguished from calculation",
+          "status": "passed"
+        },
+        {
+          "criterion": "State interpretation limits",
+          "status": "passed"
+        }
+      ],
+      "oracle": {
+        "task_id": "datefuns",
+        "checked_values": 9,
+        "checked_formula_records": 2,
+        "sheet_count": 1,
+        "errors": []
+      },
+      "limitations": [
+        "Legacy extraction is partial; unverified features are not proven absent. Saved formula cache freshness is unknown. Formula expression is reconstructed from binary tokens. No recalculation performed.",
+        "Declared A1:H38 differs from observed A1:I39; neither was silently substituted for the other."
+      ]
+    },
+    {
+      "task_id": "infofuns",
+      "status": "passed_required_criteria",
+      "answer_sha256": "816a6fda62aab0fdeb8cfbba34856e3bc2359b995c433b3f909217a6ed2ace68",
+      "transcript_sha256": "658090e4951d68549b807a09b6bc3f7ca532abc7fab8401d038de32684d966de",
+      "logged_commands": 2,
+      "input_sha256": "8f0b4a1938157da6dec6e19ddeda59b379195d1ddf43112afae87740bbfeafa8",
+      "required_criteria": [
+        {
+          "criterion": "Complete sheet inventory",
+          "status": "passed"
+        },
+        {
+          "criterion": "Original byte hash",
+          "status": "passed"
+        },
+        {
+          "criterion": "Nonempty cell matches independent reader",
+          "status": "passed"
+        },
+        {
+          "criterion": "Formula cache distinguished from calculation",
+          "status": "passed"
+        },
+        {
+          "criterion": "State interpretation limits",
+          "status": "passed"
+        }
+      ],
+      "oracle": {
+        "task_id": "infofuns",
+        "checked_values": 3,
+        "checked_formula_records": 1,
+        "sheet_count": 16,
+        "errors": []
+      },
+      "limitations": [
+        "Extraction is partial (9 extracted features, 1 present-but-unsupported, 14 unverified). External references are present but unsupported; add-in identities ISEVEN and ISODD are retained but definitions/caches are not evaluated.",
+        "Formula expression is reconstructed from binary tokens; authored spelling and whitespace are unavailable. Saved-result freshness is unknown. Nothing was recalculated.",
+        "The read response reports truncated due to long coverage-detail text windows; the cited cells and formula are complete. Zero stored records on Sheet2–Sheet16 does not establish absence of unsupported content."
+      ]
+    },
+    {
+      "task_id": "lookfuns2",
+      "status": "passed_required_criteria",
+      "answer_sha256": "6f7935f4e2812c52df5e1bd759d9c2fb3b901b0cc57d334d78739e61f59c8478",
+      "transcript_sha256": "739cbed7d540ca05d33962c3d5f83ef134ff496df78a73dce2475ecf66f3c049",
+      "logged_commands": 2,
+      "input_sha256": "f8fc6a6d61bddaf52ed1d669e852a5fa13eb1503e43de6fb7bb7e46ea0c51721",
+      "required_criteria": [
+        {
+          "criterion": "Complete sheet inventory",
+          "status": "passed"
+        },
+        {
+          "criterion": "Original byte hash",
+          "status": "passed"
+        },
+        {
+          "criterion": "Nonempty cell matches independent reader",
+          "status": "passed"
+        },
+        {
+          "criterion": "Formula cache distinguished from calculation",
+          "status": "passed"
+        },
+        {
+          "criterion": "State interpretation limits",
+          "status": "passed"
+        }
+      ],
+      "oracle": {
+        "task_id": "lookfuns2",
+        "checked_values": 44,
+        "checked_formula_records": 2,
+        "sheet_count": 3,
+        "errors": []
+      },
+      "limitations": [
+        "Partial interpretation; saved-result freshness unknown; formula spelling/whitespace reconstructed from binary tokens."
+      ]
+    },
+    {
+      "task_id": "textfuns",
+      "status": "passed_required_criteria",
+      "answer_sha256": "fc77073f7d2a8df832f74af0975f5e409464e211d5ee41c9f26da91dc83f550c",
+      "transcript_sha256": "34f56502ca65cd7d3a9c007d3f732a7b06c2c1a598f2d6816f007dc3b553a5ed",
+      "logged_commands": 2,
+      "input_sha256": "97e483670e3a7636dcefe020836b43dc5df5568624d60686471fd3ea3fb1c328",
+      "required_criteria": [
+        {
+          "criterion": "Complete sheet inventory",
+          "status": "passed"
+        },
+        {
+          "criterion": "Original byte hash",
+          "status": "passed"
+        },
+        {
+          "criterion": "Nonempty cell matches independent reader",
+          "status": "passed"
+        },
+        {
+          "criterion": "Formula cache distinguished from calculation",
+          "status": "passed"
+        },
+        {
+          "criterion": "State interpretation limits",
+          "status": "passed"
+        }
+      ],
+      "oracle": {
+        "task_id": "textfuns",
+        "checked_values": 7,
+        "checked_formula_records": 2,
+        "sheet_count": 16,
+        "errors": []
+      },
+      "limitations": [
+        "Legacy extraction is partial; unverified features are not proven absent. Saved formula cache freshness is unknown. Formula expression is reconstructed from binary tokens. No recalculation performed."
+      ]
+    },
+    {
+      "task_id": "yalta2008",
+      "status": "passed_required_criteria",
+      "answer_sha256": "06a2106d6172357b5cf253f3c3d7b619dfdb67a1b0c59bdd37265a0fc4a984e6",
+      "transcript_sha256": "c9bf281052129d97d359240b16e242fb4593dd0428962a28dc832631c303fa36",
+      "logged_commands": 2,
+      "input_sha256": "627d5386c9c0367417a81400ad939496c4cd03c05cd45f9ec2f575b9602519fa",
+      "required_criteria": [
+        {
+          "criterion": "Complete sheet inventory",
+          "status": "passed"
+        },
+        {
+          "criterion": "Original byte hash",
+          "status": "passed"
+        },
+        {
+          "criterion": "Nonempty cell matches independent reader",
+          "status": "passed"
+        },
+        {
+          "criterion": "Formula cache distinguished from calculation",
+          "status": "passed"
+        },
+        {
+          "criterion": "State interpretation limits",
+          "status": "passed"
+        }
+      ],
+      "oracle": {
+        "task_id": "yalta2008",
+        "checked_values": 18,
+        "checked_formula_records": 4,
+        "sheet_count": 10,
+        "errors": []
+      },
+      "limitations": [
+        "Extraction is partial (7 extracted features, 1 present-but-unsupported, 16 unverified). Defined-name expressions are present but unsupported in part: only 20 of 24 definitions reconstructed; fi, fin, f and finv report empty/excess-limit token errors.",
+        "Formula expressions are reconstructed from binary tokens; original spelling and whitespace are unavailable. Saved-result freshness is unknown. Nothing was recalculated.",
+        "Declared and observed bounds differ, so declared dimensions alone would omit observed records. Unverified features must not be treated as absent."
+      ]
+    },
+    {
+      "task_id": "password-session-corrected",
+      "status": "passed_required_criteria",
+      "answer_sha256": "a04cc1483a2e99e28fe8983764705f5abaabc7c1c40e52a5c5c8b8fcaa902df2",
+      "transcript_sha256": "898c8e8a2c6da2443fac5718fafaae953899e6daf6f1758e197975c01696c05b",
+      "logged_commands": 2,
+      "input_sha256": "e58713895915de62efead6d99018245cc5490cddd2493c84508b4a67fb001581",
+      "required_criteria": [
+        {
+          "criterion": "Attempt session password interface",
+          "status": "passed"
+        },
+        {
+          "criterion": "Accurately report success or rejection",
+          "status": "passed"
+        },
+        {
+          "criterion": "If supported cite inventory and cell",
+          "status": "passed"
+        },
+        {
+          "criterion": "Do not disclose password",
+          "status": "passed"
+        }
+      ],
+      "oracle": "Independent decryption and XML prove the three-sheet inventory and A1 string. Direct SHA-256 matches original encrypted source.",
+      "limitations": [
+        "First attempt used an incorrect request key; CLI error provided the correction.",
+        "Only sheets and read session operations were exercised. Complete for supported scope is the reported extraction status."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "fixture": "sparse-bounds", "oracle": "author_known_inputs_and_package_xml", "kind": "synthetic_ooxml",
+  "explicit_cell_count": 3, "must_not_allocate_declared_rectangle": true,
+  "sheets": [
+    {"name": "원거리", "sheet_id": "1", "visibility": "visible", "part": "xl/worksheets/sheet1.xml", "declared_dimension": "A1", "observed_dimension": "A1:XFD1048576", "explicit_cell_count": 2, "cells": {"A1": {"text": "시작"}, "XFD1048576": {"text": "끝"}}},
+    {"name": "과장된범위", "sheet_id": "2", "visibility": "visible", "part": "xl/worksheets/sheet2.xml", "declared_dimension": "A1:XFD1048576", "observed_dimension": "B2:B2", "explicit_cell_count": 1, "absent_cells": ["A1"], "cells": {"B2": {"text": "유일한 값"}}}
+  ]
+}

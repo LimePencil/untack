@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "declared_on": "2026-10-19",
+  "repetitions": 2,
+  "model_policy": "inherit session settings; no immutable model snapshot exposed",
+  "factual_pass_minimum": 0.9,
+  "citation_fraction_minimum": 1.0,
+  "invented_missing_results_maximum": 0,
+  "status": "not_run",
+  "method": "Fresh independent context per question/repetition; CLI-only instruction blinding. Give agents only assigned question, input path, logger instructions and answer template. Preserve all answers, including failures. This is a new feature-focused protocol, not a same-model comparison with the frozen 39 runs.",
+  "tasks": [
+    {
+      "id": "hidden",
+      "path": "fixtures/synthetic/agent-report.cell",
+      "question": "Compare the B2 saved values on 보관 and 내부, state their visibility, and cite each cell."
+    },
+    {
+      "id": "caches",
+      "path": "fixtures/synthetic/cell-semantics.cell",
+      "question": "Explain the differences between the formulas and saved results in B1:B3. Do not recalculate anything; cite the evidence."
+    },
+    {
+      "id": "presentation",
+      "path": "data/corpus/files/01f95dd4c12bd0eb8c892b99b84178661cf8c561ff827014c5ad3038896fb7ac.cell",
+      "question": "Export 대한민국 문화유산 C2:I9 as saved-values HTML into your run directory. Report whether the save succeeded, explain its exit status, and give the displayed dates, original serials, and original formula plus saved result at E7. Cite the cells and distinguish saved results from fresh calculation."
+    },
+    {
+      "id": "content",
+      "path": "data/corpus/files/3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84.cell",
+      "question": "Save concise Markdown for this workbook into your run directory. Explain whether its contents are complete workbook interpretation and whether formulas were recalculated. Verify that the file was saved, and cite one nonempty cell using evidence commands."
+    },
+    {
+      "id": "legacy",
+      "path": "data/legacy-research/public/c0763e7e7b8dc241c4928ce3d8e008074083b7d6ec770bdada96f0983cb74e43.nxl",
+      "question": "Inspect the sheet VXXXXXXX and explain C1: its visibility, saved result, readable expression, and whether that expression is original stored infix text or reconstructed. Cite the cell and do not execute anything in the workbook."
+    },
+    {
+      "id": "continued",
+      "path": "fixtures/legacy/continued-string.nxl",
+      "question": "Report B2 and B3 saved values and readable formulas, distinguish the derived expressions from original formula spelling, and state cache freshness. Cite both cells."
+    }
+  ]
+}

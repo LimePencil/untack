@@ -1,0 +1,192 @@
+{
+  "schema": "hancell.block-export.v1",
+  "date": "2026-10-20",
+  "base_commit": "91b5fad13e7c84c2d0183f5f1af11e00bdffaf4b",
+  "scope": "content_export_only",
+  "tokenizers": {
+    "package": "tiktoken",
+    "version": "0.12.0",
+    "encodings": [
+      "cl100k_base",
+      "o200k_base"
+    ]
+  },
+  "renderer": {
+    "package": "markdown-it-py",
+    "version": "4.0.0",
+    "preset": "commonmark",
+    "enabled": [
+      "table"
+    ]
+  },
+  "public_checks": {
+    "command": "python3 scripts/check_project.py",
+    "rust_passed": 710,
+    "rust_ignored": 17,
+    "python_passed": 22,
+    "fixtures": "passed",
+    "formatting": "passed",
+    "maintained_document_links": "passed"
+  },
+  "original_comparison": {
+    "source_files": 461,
+    "changed_exports": 322,
+    "all_ordered_rendered_content_equal": true,
+    "all_table_geometry_valid": true,
+    "binary_sha256": {
+      "before": "8027b3dc92b486d136f56c1d867a840f3949e5e9bbb863875601de5a22508598",
+      "after": "69fe9d903ac7949a5433017323848b8240bd9a1236b5952a1f34b151c672589c"
+    },
+    "manifest_sha256": "1b4234dbb52de2815a78d634c72d53b692cdf75e718c3db8a9c19d3a1015a13d",
+    "script_sha256": "1c23e13473ef877ac0d6ca43af23ae04382d29c533a709aa447e7aaa22a96265",
+    "results_sha256": "915d0c39fb4c3fee12c688688759c52c474a418ba3623255000d1fa783bd6a93",
+    "totals": {
+      "before": {
+        "bytes": 10079035,
+        "tokens": {
+          "cl100k_base": 5118745,
+          "o200k_base": 4225520
+        },
+        "html_tables": 485
+      },
+      "after": {
+        "bytes": 9982907,
+        "tokens": {
+          "cl100k_base": 5073697,
+          "o200k_base": 4180349
+        },
+        "html_tables": 414
+      }
+    },
+    "token_increases": {
+      "cl100k_base": 12,
+      "o200k_base": 12
+    }
+  },
+  "school_workbook": {
+    "sha256": "8ced3ab77562cb1c41ef6e0f0186fb81067536ded7ab9b83d07c4633e50519a4",
+    "before": {
+      "exit_status": 2,
+      "bytes": 46639,
+      "sha256": "4ef64e195ce3dcb28492fd19a78e549251b318fbaf8609fe887e8de3971eae44",
+      "html_tables": 89,
+      "tokens": {
+        "cl100k_base": 21027,
+        "o200k_base": 17220
+      },
+      "export_seconds": 3.26347
+    },
+    "after": {
+      "exit_status": 2,
+      "bytes": 39184,
+      "sha256": "943e843743f4a313ea6e2471aafe20481c3dd8ee0e12c625eaf6b2008c10b1a9",
+      "html_tables": 43,
+      "tokens": {
+        "cl100k_base": 17593,
+        "o200k_base": 13759
+      },
+      "export_seconds": 3.22756
+    }
+  },
+  "independent_xml_grid_check": {
+    "source_sha256": "8ced3ab77562cb1c41ef6e0f0186fb81067536ded7ab9b83d07c4633e50519a4",
+    "output_sha256": "943e843743f4a313ea6e2471aafe20481c3dd8ee0e12c625eaf6b2008c10b1a9",
+    "script_sha256": "0f177d590c577687ee15b977d44272ad75f0cab5eedbd8819b9cdfe70b62db62",
+    "all_source_grid_checks_passed": true,
+    "populated_cells": 1022,
+    "negative_controls_rejected": 56
+  },
+  "school_benchmark": {
+    "alternating_trials_per_binary": 6,
+    "medians": {
+      "before": {
+        "seconds": 3.315,
+        "peak_rss_kib": 46664.0
+      },
+      "after": {
+        "seconds": 3.36,
+        "peak_rss_kib": 46064.0
+      }
+    }
+  },
+  "authored_sparse_check": {
+    "input_kind": "authored_not_original",
+    "source_sha256": "a0ea01a90f9e48d3ab66547498964f2634e2df0506cced8913c6b5c02c2c76e0",
+    "script_sha256": "5d21ab3208b19c682b7a8666ed787dfc92e223cef4e488b3fa24ba5694698c6e",
+    "outputs": {
+      "before": {
+        "bytes": 3012014,
+        "sha256": "e6e6694a921dace190d567b60d1ef0d1d2bd1fe4d1a96cfec0d3f1f27501258b"
+      },
+      "after": {
+        "bytes": 4009,
+        "sha256": "ad052031abacc501c150a9b3d2b9458932a59a2cc9d1f00028a4ee3d4831271f"
+      }
+    },
+    "exact_limit_passed": true,
+    "one_byte_short_preserves_destination": true,
+    "medians": {
+      "before": {
+        "seconds": 0.046946950005803956,
+        "peak_rss_kib": 11946.0
+      },
+      "after": {
+        "seconds": 0.013825849997374462,
+        "peak_rss_kib": 8510.0
+      }
+    }
+  },
+  "evidence_limits": [
+    "Rendered text comparison normalizes outer whitespace.",
+    "Block-local columns intentionally do not preserve cross-block alignment.",
+    "Presentation breaks do not assert independent semantic tables.",
+    "Original XML geometry was independently checked for the school workbook; all 461 exports were checked against prior rendered content and for valid table geometry.",
+    "Native-format interpretation and canonical extraction are unchanged."
+  ],
+  "local_artifacts": [
+    {
+      "path": "data/block-export-20261020/compare.py",
+      "sha256": "1c23e13473ef877ac0d6ca43af23ae04382d29c533a709aa447e7aaa22a96265"
+    },
+    {
+      "path": "data/block-export-20261020/results.jsonl",
+      "sha256": "915d0c39fb4c3fee12c688688759c52c474a418ba3623255000d1fa783bd6a93"
+    },
+    {
+      "path": "data/block-export-20261020/summary.json",
+      "sha256": "fe8d8af71b39f33286fff919a52bdf6783af9a8651bfe703ea0f6a47b4221010"
+    },
+    {
+      "path": "data/block-export-20261020/audit_school.py",
+      "sha256": "0f177d590c577687ee15b977d44272ad75f0cab5eedbd8819b9cdfe70b62db62"
+    },
+    {
+      "path": "data/block-export-20261020/school-grid-audit.json",
+      "sha256": "60ed0d1663c4b25fb4ec6c68ccdcfaa94f83535aa7fe0899bc4a8cfc301a1b72"
+    },
+    {
+      "path": "data/block-export-20261020/benchmark.py",
+      "sha256": "c1235099ea265093b80566e2d3e728f734ad39cea84d186cc625bf0bc8bf005d"
+    },
+    {
+      "path": "data/block-export-20261020/benchmark.json",
+      "sha256": "60904f0c4f424e2f42b8d6f7ecbb10801aec0a86fee450e42368c48fed8e29eb"
+    },
+    {
+      "path": "data/block-export-20261020/sparse_check.py",
+      "sha256": "5d21ab3208b19c682b7a8666ed787dfc92e223cef4e488b3fa24ba5694698c6e"
+    },
+    {
+      "path": "data/block-export-20261020/sparse-check.json",
+      "sha256": "b0b73c2fd75d4ba354d852b558707c295e1a784f437e307c96071be75256a2ce"
+    },
+    {
+      "path": "data/block-export-20261020/public-checks.log",
+      "sha256": "6361818a9bf8f57d17ef16e0bda1ae5665d6d505ff0af059d3e9f2033ef7ffae"
+    },
+    {
+      "path": "data/sparse-export-20261020/original-manifest.json",
+      "sha256": "1b4234dbb52de2815a78d634c72d53b692cdf75e718c3db8a9c19d3a1015a13d"
+    }
+  ]
+}

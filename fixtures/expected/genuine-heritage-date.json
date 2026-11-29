@@ -1,0 +1,13 @@
+{
+  "fixture": "heritage-date", "kind": "genuine_hancell", "oracle": "manually_checked_original_package_xml", "sha256": "01f95dd4c12bd0eb8c892b99b84178661cf8c561ff827014c5ad3038896fb7ac",
+  "workbook": {"date1904_attribute": "0", "date_system": "1900"},
+  "sheets": [{"name": "대한민국 문화유산", "sheet_id": "1", "visibility": "visible", "part": "xl/worksheets/sheet1.xml", "cells": {
+    "C5": {"text": "대한민국정부수립선포일"},
+    "E5": {"attributes": {"s": "8"}, "v": {"state": "present", "text": "17760"}, "number_format_id": 14, "calendar_date": "1948-08-15"},
+    "C6": {"text": "기준일"}, "E6": {"v": {"state": "present", "text": "42663"}},
+    "E7": {"formula": {"text": "E6-E5", "attributes": {}}, "v": {"state": "present", "text": "24903"}},
+    "E8": {"formula": {"text": "YEAR(E6)-YEAR(E5)", "attributes": {}}, "v": {"state": "present", "text": "68"}}
+  }}],
+  "styles": {"part": "xl/styles.xml", "selected_style_num_fmt_ids": {"8": 14}, "choice_and_fallback_selected_ids_agree": true},
+  "independent_arithmetic": {"42663_minus_17760": 24903}, "formula_cache_freshness": "unknown"
+}

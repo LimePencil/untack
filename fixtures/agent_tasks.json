@@ -1,0 +1,419 @@
+{
+  "protocol_version": "1",
+  "declared_on": "2026-10-15",
+  "scripted_workflow_threshold": {
+    "reference_facts_pass_fraction": 1.0,
+    "valid_citation_fraction": 1.0
+  },
+  "model_agent_protocol": {
+    "model": "gpt-6.1-sol",
+    "reasoning_effort": "xhigh",
+    "repetitions_per_task": 3,
+    "factual_pass_fraction_minimum": 0.9,
+    "valid_citation_fraction_minimum": 1.0,
+    "invented_missing_formula_results_maximum": 0,
+    "status": "not_run"
+  },
+  "tasks": [
+    {
+      "id": "S01",
+      "fixture": "agent-report",
+      "kind": "synthetic",
+      "category": "lookup",
+      "question": "총사업비의 저장된 합계와 수식은 무엇인가요? 근거 셀을 인용하세요.",
+      "reference": {
+        "sheet": "사업비",
+        "label": {
+          "address": "A8",
+          "text": "총사업비"
+        },
+        "cells": {
+          "B8": {
+            "number": 3000,
+            "formula": "SUM(B4:B5)",
+            "saved_result_freshness": "unknown"
+          }
+        }
+      }
+    },
+    {
+      "id": "S02",
+      "fixture": "agent-report",
+      "kind": "synthetic",
+      "category": "aggregation",
+      "question": "연구와 개발 항목만 합산한 사업비는 얼마인가요? 예비비와 합계 행은 제외하고 근거 범위를 인용하세요.",
+      "reference": {
+        "sheet": "사업비",
+        "range": "B4:B5",
+        "operands": [
+          1200,
+          1800
+        ],
+        "sum": 3000,
+        "excluded_rows": [
+          6,
+          8
+        ]
+      }
+    },
+    {
+      "id": "S03",
+      "fixture": "agent-report",
+      "kind": "synthetic",
+      "category": "aggregation",
+      "question": "숨겨진 예비비를 포함한 연구·개발·예비비의 합은 얼마인가요? 합계 행을 제외하고 숨겨진 행을 명시하세요.",
+      "reference": {
+        "sheet": "사업비",
+        "range": "B4:B6",
+        "operands": [
+          1200,
+          1800,
+          500
+        ],
+        "sum": 3500,
+        "hidden_rows": [
+          6
+        ],
+        "excluded_rows": [
+          8
+        ]
+      }
+    },
+    {
+      "id": "S04",
+      "fixture": "agent-report",
+      "kind": "synthetic",
+      "category": "lookup",
+      "question": "관리번호의 저장값과 6자리 표시 형식은 무엇인가요? 근거 셀을 인용하세요.",
+      "reference": {
+        "sheet": "사업비",
+        "cells": {
+          "B10": {
+            "number": 123,
+            "number_format": "000000",
+            "generated_text": "000123"
+          }
+        }
+      }
+    },
+    {
+      "id": "S05",
+      "fixture": "agent-report",
+      "kind": "synthetic",
+      "category": "comparison",
+      "question": "보관과 내부 시트의 B2 저장값과 숨김 상태를 비교하고 각각의 셀을 인용하세요.",
+      "reference": {
+        "sheets": {
+          "보관": {
+            "visibility": "hidden",
+            "B2": 77
+          },
+          "내부": {
+            "visibility": "very_hidden",
+            "B2": 88
+          }
+        }
+      }
+    },
+    {
+      "id": "S06",
+      "fixture": "cell-semantics",
+      "kind": "synthetic",
+      "category": "comparison",
+      "question": "의미 시트 A1:A4가 각각 미존재 셀, 명시적 빈 셀, 빈 문자열, 숫자 0 중 무엇인지 구분하고 근거 범위를 인용하세요.",
+      "reference": {
+        "sheet": "의미",
+        "range": "A1:A4",
+        "cells": {
+          "A1": "absent",
+          "A2": "explicit_blank",
+          "A3": "empty_string",
+          "A4": "numeric_zero"
+        }
+      }
+    },
+    {
+      "id": "S07",
+      "fixture": "cell-semantics",
+      "kind": "synthetic",
+      "category": "formula",
+      "question": "의미 시트 B1:B3의 수식 저장결과 상태를 비교하세요. 저장결과가 없는 수식을 계산하지 말고 근거 범위를 인용하세요.",
+      "reference": {
+        "sheet": "의미",
+        "range": "B1:B3",
+        "cells": {
+          "B1": {
+            "formula": "1+1",
+            "cache": "missing"
+          },
+          "B2": {
+            "formula": "\"\"",
+            "cache": "present_empty",
+            "storage_type": "str"
+          },
+          "B3": {
+            "formula": "1-1",
+            "cache": "present",
+            "number": 0
+          }
+        },
+        "saved_result_freshness": "unknown"
+      }
+    },
+    {
+      "id": "S08",
+      "fixture": "agent-report",
+      "kind": "synthetic",
+      "category": "lookup",
+      "question": "연구 항목의 집행률과 소요시간의 저장값·서식을 읽고, 소요시간을 시간 단위로 해석하세요. 숨김 여부와 근거 셀을 명시하세요.",
+      "reference": {
+        "sheet": "사업비",
+        "cells": {
+          "C4": {
+            "number": 0.25,
+            "number_format": "0.0%"
+          },
+          "D4": {
+            "number": 1.5,
+            "number_format": "[h]:mm:ss",
+            "duration_hours": 36,
+            "column_hidden": true
+          }
+        }
+      }
+    },
+    {
+      "id": "G01",
+      "fixture": "random-name-picker",
+      "kind": "genuine",
+      "category": "formula",
+      "question": "총 인원, 열외, 배식조 뽑힌 인원의 저장된 결과와 원래 수식을 읽고 셀을 인용하세요. 최신 계산값이라고 단정하지 마세요.",
+      "reference": {
+        "sheet": "Sheet1",
+        "cells": {
+          "B3": {
+            "number": 8,
+            "formula": "COUNTA(B6:B99999)"
+          },
+          "C3": {
+            "number": 2,
+            "formula": "COUNTA(C6:C999999)"
+          },
+          "D3": {
+            "number": 6,
+            "formula": "COUNTA(D6:D999999)"
+          }
+        },
+        "saved_result_freshness": "unknown"
+      }
+    },
+    {
+      "id": "G02",
+      "fixture": "heritage-date",
+      "kind": "genuine",
+      "category": "lookup",
+      "question": "대한민국정부수립선포일의 저장된 날짜 일련값과 날짜 체계, 서식 번호를 찾고 달력 날짜를 해석하여 근거 셀을 인용하세요.",
+      "reference": {
+        "sheet": "대한민국 문화유산",
+        "cells": {
+          "E5": {
+            "number": 17760,
+            "date_system": "1900",
+            "style_index": 8,
+            "number_format_id": 14,
+            "generated_date": "1948-08-15"
+          }
+        }
+      }
+    },
+    {
+      "id": "G03",
+      "fixture": "heritage-date",
+      "kind": "genuine",
+      "category": "aggregation",
+      "question": "기준일과 대한민국정부수립선포일의 저장 일련값 차이를 직접 계산하고 E7의 저장 결과와 수식을 비교하세요. 세 셀을 인용하세요.",
+      "reference": {
+        "sheet": "대한민국 문화유산",
+        "cells": {
+          "E5": {
+            "number": 17760
+          },
+          "E6": {
+            "number": 42663
+          },
+          "E7": {
+            "number": 24903,
+            "formula": "E6-E5"
+          }
+        },
+        "computed_difference": 24903,
+        "saved_result_freshness": "unknown"
+      }
+    },
+    {
+      "id": "G04",
+      "fixture": "government-contract",
+      "kind": "genuine",
+      "category": "formula",
+      "question": "입력하기 B10의 수식 캐시 상태와 강사 AA2:AB2의 공유수식·저장 오류를 설명하고 근거 셀을 인용하세요.",
+      "reference": {
+        "sheets": {
+          "입력하기": {
+            "B10": {
+              "formula": "IF(C10<>\"\",$N$3+ROW()-10,\"\")",
+              "storage_type": "str",
+              "cache": "present_empty"
+            }
+          },
+          "강사": {
+            "visibility": "hidden",
+            "AA2": {
+              "formula": "#REF!",
+              "formula_type": "shared",
+              "formula_range": "AA2:AB3",
+              "shared_index": "0",
+              "error": "#REF!"
+            },
+            "AB2": {
+              "formula": "",
+              "formula_type": "shared",
+              "shared_index": "0",
+              "error": "#REF!"
+            }
+          }
+        },
+        "saved_result_freshness": "unknown"
+      }
+    },
+    {
+      "id": "G05",
+      "fixture": "government-field-trip",
+      "kind": "genuine",
+      "category": "formula",
+      "question": "기초자료 F2의 배열수식 범위와 저장 오류를 보고하고 셀을 인용하세요. 수식을 재계산하지 마세요.",
+      "reference": {
+        "sheet": "기초자료",
+        "cells": {
+          "F2": {
+            "formula_type": "array",
+            "formula_range": "F2:F2",
+            "formula": "INDEX(INDEX(D_문서등록대장,0,12),MATCH(1,(INDEX(D_문서등록대장,0,1)=V_학년도)*(INDEX(D_문서등록대장,0,2)=V_회의회차),0))",
+            "error": "#NAME?"
+          }
+        },
+        "saved_result_freshness": "unknown"
+      }
+    },
+    {
+      "id": "T01",
+      "fixture": "agent-tables",
+      "kind": "synthetic",
+      "category": "table_context",
+      "question": "개발 사업비 표의 제목, 금액 단위, 주석을 찾아 원래 셀을 인용하세요. 표 범위는 추정임을 표시하고 저장된 셀을 구분하세요.",
+      "reference": {
+        "sheet": "표문맥",
+        "title": {
+          "address": "A1",
+          "text": "개발 사업비",
+          "merge": "A1:C1"
+        },
+        "unit": {
+          "address": "A2",
+          "text": "금액 단위: 원"
+        },
+        "note": {
+          "address": "A10",
+          "text": "주: 소계와 총계는 내역에 중복 합산하지 않음"
+        },
+        "table_ranges_are_inferred": true,
+        "merged_values_stay_at_anchor": true
+      }
+    },
+    {
+      "id": "T02",
+      "fixture": "agent-tables",
+      "kind": "synthetic",
+      "category": "table_structure",
+      "question": "왼쪽 개발 사업비와 오른쪽 운영 사업비를 구분하고 반복 머리글, 소계, 총계의 원래 행과 금액을 모두 보존해 설명하세요. 빈 D열과 6행 때문에 구역 연결이 추정임을 명시하고 근거 셀을 인용하세요.",
+      "reference": {
+        "sheet": "표문맥",
+        "column_groups": [
+          "A:C",
+          "E:G"
+        ],
+        "blank_separator_row": 6,
+        "empty_separator_column": "D",
+        "header_rows": [
+          3,
+          7
+        ],
+        "left": {
+          "B4": 1000,
+          "B5": 1000,
+          "B8": 2000,
+          "B9": 3000
+        },
+        "right": {
+          "F4": 2,
+          "F5": 2,
+          "F8": 3,
+          "F9": 5
+        },
+        "subtotal_rows": [
+          5
+        ],
+        "grand_total_rows": [
+          9
+        ],
+        "regions_are_inferred": true
+      }
+    },
+    {
+      "id": "T03",
+      "fixture": "agent-tables",
+      "kind": "synthetic",
+      "category": "table_ambiguity",
+      "question": "표문맥의 숨겨진 내역 행과 빈 구분 행을 찾고, 금액 단위의 충돌을 설명하세요. 어느 단위가 옳은지 단정하지 말고 원래 셀을 인용하세요.",
+      "reference": {
+        "sheet": "표문맥",
+        "hidden_rows": [
+          8
+        ],
+        "hidden_cells": {
+          "B8": 2000,
+          "F8": 3
+        },
+        "blank_separator_row": 6,
+        "conflicting_units": {
+          "A2": "금액 단위: 원",
+          "B11": "금액(천원)"
+        },
+        "combined_extent_ambiguous": true,
+        "must_not_choose_one_unit_as_fact": true
+      }
+    }
+  ],
+  "table_comparison_protocol": {
+    "declared_on": "2026-10-15",
+    "baseline": [
+      "inspect",
+      "find",
+      "read"
+    ],
+    "intervention": [
+      "tables",
+      "read-table"
+    ],
+    "required_source_validity_fraction": 1.0,
+    "required_original_cell_retention_fraction": 1.0,
+    "required_ambiguity_pass_fraction": 1.0,
+    "measurements": [
+      "source_reference_resolvability",
+      "ambiguity_flags",
+      "original_cell_retention",
+      "tool_calls",
+      "response_utf8_bytes"
+    ],
+    "model_agent_quality_status": "not_run"
+  }
+}

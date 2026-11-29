@@ -1,0 +1,408 @@
+{
+  "schema": "hancell.independent-saved-originals.v1",
+  "binary_sha256": "6c0409ddeb8d638ad38cac308c896997a2a4640c0747ce2a0c0968560e3babcd",
+  "manifest_sha256": "b62024fac4d9c0206144a30cf35cba23c0ac6032b35251b3ef28c849d2f7483c",
+  "validator_sha256": "a080b900aa0f71c93e9d5863d0d0580a1e2641300ff050ef14be794ffe478c18",
+  "value_oracle_sha256": "698cae9551e0ce44bd08d3c267dc204c4cc1a29bf8b44f52266e9d1ed66dc158",
+  "passed": 14,
+  "failed": 0,
+  "saved_values": 8503,
+  "formula_records": 3761,
+  "scope": "Saved values, nonblank coordinates, sheet order, visibility, merges, and physical formula cache/token bytes. No formula calculation or native rendering.",
+  "documents": [
+    {
+      "id": "gnumeric-alignment-test.xls",
+      "sha256": "221d50216ea501f949b2dce40b1b398a50e6459d5ec049d2811cf904c3009b5b",
+      "values": {
+        "independent_reader": "xlrd 2.0.2",
+        "saved_values_compared": 23,
+        "all_nonblank_coordinates_and_typed_values_equal": true,
+        "sheet_visibility_and_merges_equal": true
+      },
+      "records": {},
+      "passed": true
+    },
+    {
+      "id": "gnumeric-array-intersection.xls",
+      "sha256": "6c3b0a6920aee4b0eaf5c6db9a78db2a24c46175494d459267d9038b369ac7c6",
+      "values": {
+        "independent_reader": "xlrd 2.0.2",
+        "saved_values_compared": 12,
+        "all_nonblank_coordinates_and_typed_values_equal": true,
+        "sheet_visibility_and_merges_equal": true
+      },
+      "records": {
+        "formula_cache_and_token_records": 7
+      },
+      "passed": true
+    },
+    {
+      "id": "gnumeric-arrays.xls",
+      "sha256": "fe5b5f05a93cae216b768ee10ea061ea8cc96b5835855d67b2d8c28bac1ee274",
+      "values": {
+        "independent_reader": "xlrd 2.0.2",
+        "saved_values_compared": 1518,
+        "all_nonblank_coordinates_and_typed_values_equal": true,
+        "sheet_visibility_and_merges_equal": true
+      },
+      "records": {
+        "formula_cache_and_token_records": 869
+      },
+      "passed": true
+    },
+    {
+      "id": "gnumeric-border.xls",
+      "sha256": "f03178441b591bb53160bb509eca050e9aca325aa65352fca3cdf1a52a7b8d81",
+      "values": {
+        "independent_reader": "xlrd 2.0.2",
+        "saved_values_compared": 18,
+        "all_nonblank_coordinates_and_typed_values_equal": true,
+        "sheet_visibility_and_merges_equal": true
+      },
+      "records": {},
+      "passed": true
+    },
+    {
+      "id": "gnumeric-formats.xls",
+      "sha256": "16eea9b9a509a4b658863601864b524ce47cd49f5c48928bc1be2f1f5b761481",
+      "values": {
+        "independent_reader": "xlrd 2.0.2",
+        "saved_values_compared": 4092,
+        "all_nonblank_coordinates_and_typed_values_equal": true,
+        "sheet_visibility_and_merges_equal": true
+      },
+      "records": {
+        "formula_cache_and_token_records": 1850
+      },
+      "passed": true
+    },
+    {
+      "id": "gnumeric-pattern.xls",
+      "sha256": "58fb984082b3f1553813fdae91fcfd9b60af8a896333162df471aae663a489e1",
+      "values": {
+        "independent_reader": "xlrd 2.0.2",
+        "saved_values_compared": 45,
+        "all_nonblank_coordinates_and_typed_values_equal": true,
+        "sheet_visibility_and_merges_equal": true
+      },
+      "records": {
+        "formula_cache_and_token_records": 4
+      },
+      "passed": true
+    },
+    {
+      "id": "gnumeric-chart-tests-excel.xls",
+      "sha256": "90b2fa7db3e7d60d4773b4161dcda837565aa545fce9c066b8fa7c82f4dd166f",
+      "values": {
+        "independent_reader": "xlrd 2.0.2",
+        "saved_values_compared": 650,
+        "all_nonblank_coordinates_and_typed_values_equal": true,
+        "sheet_visibility_and_merges_equal": true
+      },
+      "records": {
+        "formula_cache_and_token_records": 97
+      },
+      "passed": true
+    },
+    {
+      "id": "gnumeric-complex-parsing.xls",
+      "sha256": "41e8cf221085f6d8bcc81e952bd665ec693fd64f88234daa22e014bd18682f7a",
+      "values": {
+        "independent_reader": "xlrd 2.0.2",
+        "saved_values_compared": 361,
+        "all_nonblank_coordinates_and_typed_values_equal": true,
+        "sheet_visibility_and_merges_equal": true
+      },
+      "records": {
+        "formula_cache_and_token_records": 204
+      },
+      "passed": true
+    },
+    {
+      "id": "gnumeric-datefuns.xls",
+      "sha256": "d5375c30e3bcf580365c906783c659e8f653f0cf9c48adfa86c628b782110fce",
+      "values": {
+        "independent_reader": "xlrd 2.0.2",
+        "saved_values_compared": 194,
+        "all_nonblank_coordinates_and_typed_values_equal": true,
+        "sheet_visibility_and_merges_equal": true
+      },
+      "records": {
+        "formula_cache_and_token_records": 88
+      },
+      "passed": true
+    },
+    {
+      "id": "gnumeric-infofuns.xls",
+      "sha256": "8f0b4a1938157da6dec6e19ddeda59b379195d1ddf43112afae87740bbfeafa8",
+      "values": {
+        "independent_reader": "xlrd 2.0.2",
+        "saved_values_compared": 191,
+        "all_nonblank_coordinates_and_typed_values_equal": true,
+        "sheet_visibility_and_merges_equal": true
+      },
+      "records": {
+        "formula_cache_and_token_records": 92
+      },
+      "passed": true
+    },
+    {
+      "id": "gnumeric-lookfuns2.xls",
+      "sha256": "f8fc6a6d61bddaf52ed1d669e852a5fa13eb1503e43de6fb7bb7e46ea0c51721",
+      "values": {
+        "independent_reader": "xlrd 2.0.2",
+        "saved_values_compared": 206,
+        "all_nonblank_coordinates_and_typed_values_equal": true,
+        "sheet_visibility_and_merges_equal": true
+      },
+      "records": {
+        "formula_cache_and_token_records": 64
+      },
+      "passed": true
+    },
+    {
+      "id": "gnumeric-objs.xls",
+      "sha256": "df301fda7ef0c467c3370167369c070ea8f9286204a62cfae1bb56244af22de2",
+      "values": {
+        "independent_reader": "xlrd 2.0.2",
+        "saved_values_compared": 70,
+        "all_nonblank_coordinates_and_typed_values_equal": true,
+        "sheet_visibility_and_merges_equal": true
+      },
+      "records": {},
+      "passed": true
+    },
+    {
+      "id": "gnumeric-textfuns.xls",
+      "sha256": "97e483670e3a7636dcefe020836b43dc5df5568624d60686471fd3ea3fb1c328",
+      "values": {
+        "independent_reader": "xlrd 2.0.2",
+        "saved_values_compared": 223,
+        "all_nonblank_coordinates_and_typed_values_equal": true,
+        "sheet_visibility_and_merges_equal": true
+      },
+      "records": {
+        "formula_cache_and_token_records": 117
+      },
+      "passed": true
+    },
+    {
+      "id": "gnumeric-yalta2008.xls",
+      "sha256": "627d5386c9c0367417a81400ad939496c4cd03c05cd45f9ec2f575b9602519fa",
+      "values": {
+        "independent_reader": "xlrd 2.0.2",
+        "saved_values_compared": 900,
+        "all_nonblank_coordinates_and_typed_values_equal": true,
+        "sheet_visibility_and_merges_equal": true
+      },
+      "records": {
+        "formula_cache_and_token_records": 369
+      },
+      "passed": true
+    }
+  ],
+  "subsequent_verification": {
+    "schema": "hancell.independent-saved-originals.v1",
+    "binary_sha256": "f1cb97821db4d7f59fe2b6919a4408b0fb081797620b6e6f7eab17044aa557d4",
+    "manifest_sha256": "b62024fac4d9c0206144a30cf35cba23c0ac6032b35251b3ef28c849d2f7483c",
+    "validator_sha256": "a080b900aa0f71c93e9d5863d0d0580a1e2641300ff050ef14be794ffe478c18",
+    "value_oracle_sha256": "698cae9551e0ce44bd08d3c267dc204c4cc1a29bf8b44f52266e9d1ed66dc158",
+    "passed": 14,
+    "failed": 0,
+    "saved_values": 8503,
+    "formula_records": 3761,
+    "scope": "Saved values, nonblank coordinates, sheet order, visibility, merges, and physical formula cache/token bytes. No formula calculation or native rendering.",
+    "documents": [
+      {
+        "id": "gnumeric-alignment-test.xls",
+        "sha256": "221d50216ea501f949b2dce40b1b398a50e6459d5ec049d2811cf904c3009b5b",
+        "values": {
+          "independent_reader": "xlrd 2.0.2",
+          "saved_values_compared": 23,
+          "all_nonblank_coordinates_and_typed_values_equal": true,
+          "sheet_visibility_and_merges_equal": true
+        },
+        "records": {},
+        "passed": true
+      },
+      {
+        "id": "gnumeric-array-intersection.xls",
+        "sha256": "6c3b0a6920aee4b0eaf5c6db9a78db2a24c46175494d459267d9038b369ac7c6",
+        "values": {
+          "independent_reader": "xlrd 2.0.2",
+          "saved_values_compared": 12,
+          "all_nonblank_coordinates_and_typed_values_equal": true,
+          "sheet_visibility_and_merges_equal": true
+        },
+        "records": {
+          "formula_cache_and_token_records": 7
+        },
+        "passed": true
+      },
+      {
+        "id": "gnumeric-arrays.xls",
+        "sha256": "fe5b5f05a93cae216b768ee10ea061ea8cc96b5835855d67b2d8c28bac1ee274",
+        "values": {
+          "independent_reader": "xlrd 2.0.2",
+          "saved_values_compared": 1518,
+          "all_nonblank_coordinates_and_typed_values_equal": true,
+          "sheet_visibility_and_merges_equal": true
+        },
+        "records": {
+          "formula_cache_and_token_records": 869
+        },
+        "passed": true
+      },
+      {
+        "id": "gnumeric-border.xls",
+        "sha256": "f03178441b591bb53160bb509eca050e9aca325aa65352fca3cdf1a52a7b8d81",
+        "values": {
+          "independent_reader": "xlrd 2.0.2",
+          "saved_values_compared": 18,
+          "all_nonblank_coordinates_and_typed_values_equal": true,
+          "sheet_visibility_and_merges_equal": true
+        },
+        "records": {},
+        "passed": true
+      },
+      {
+        "id": "gnumeric-formats.xls",
+        "sha256": "16eea9b9a509a4b658863601864b524ce47cd49f5c48928bc1be2f1f5b761481",
+        "values": {
+          "independent_reader": "xlrd 2.0.2",
+          "saved_values_compared": 4092,
+          "all_nonblank_coordinates_and_typed_values_equal": true,
+          "sheet_visibility_and_merges_equal": true
+        },
+        "records": {
+          "formula_cache_and_token_records": 1850
+        },
+        "passed": true
+      },
+      {
+        "id": "gnumeric-pattern.xls",
+        "sha256": "58fb984082b3f1553813fdae91fcfd9b60af8a896333162df471aae663a489e1",
+        "values": {
+          "independent_reader": "xlrd 2.0.2",
+          "saved_values_compared": 45,
+          "all_nonblank_coordinates_and_typed_values_equal": true,
+          "sheet_visibility_and_merges_equal": true
+        },
+        "records": {
+          "formula_cache_and_token_records": 4
+        },
+        "passed": true
+      },
+      {
+        "id": "gnumeric-chart-tests-excel.xls",
+        "sha256": "90b2fa7db3e7d60d4773b4161dcda837565aa545fce9c066b8fa7c82f4dd166f",
+        "values": {
+          "independent_reader": "xlrd 2.0.2",
+          "saved_values_compared": 650,
+          "all_nonblank_coordinates_and_typed_values_equal": true,
+          "sheet_visibility_and_merges_equal": true
+        },
+        "records": {
+          "formula_cache_and_token_records": 97
+        },
+        "passed": true
+      },
+      {
+        "id": "gnumeric-complex-parsing.xls",
+        "sha256": "41e8cf221085f6d8bcc81e952bd665ec693fd64f88234daa22e014bd18682f7a",
+        "values": {
+          "independent_reader": "xlrd 2.0.2",
+          "saved_values_compared": 361,
+          "all_nonblank_coordinates_and_typed_values_equal": true,
+          "sheet_visibility_and_merges_equal": true
+        },
+        "records": {
+          "formula_cache_and_token_records": 204
+        },
+        "passed": true
+      },
+      {
+        "id": "gnumeric-datefuns.xls",
+        "sha256": "d5375c30e3bcf580365c906783c659e8f653f0cf9c48adfa86c628b782110fce",
+        "values": {
+          "independent_reader": "xlrd 2.0.2",
+          "saved_values_compared": 194,
+          "all_nonblank_coordinates_and_typed_values_equal": true,
+          "sheet_visibility_and_merges_equal": true
+        },
+        "records": {
+          "formula_cache_and_token_records": 88
+        },
+        "passed": true
+      },
+      {
+        "id": "gnumeric-infofuns.xls",
+        "sha256": "8f0b4a1938157da6dec6e19ddeda59b379195d1ddf43112afae87740bbfeafa8",
+        "values": {
+          "independent_reader": "xlrd 2.0.2",
+          "saved_values_compared": 191,
+          "all_nonblank_coordinates_and_typed_values_equal": true,
+          "sheet_visibility_and_merges_equal": true
+        },
+        "records": {
+          "formula_cache_and_token_records": 92
+        },
+        "passed": true
+      },
+      {
+        "id": "gnumeric-lookfuns2.xls",
+        "sha256": "f8fc6a6d61bddaf52ed1d669e852a5fa13eb1503e43de6fb7bb7e46ea0c51721",
+        "values": {
+          "independent_reader": "xlrd 2.0.2",
+          "saved_values_compared": 206,
+          "all_nonblank_coordinates_and_typed_values_equal": true,
+          "sheet_visibility_and_merges_equal": true
+        },
+        "records": {
+          "formula_cache_and_token_records": 64
+        },
+        "passed": true
+      },
+      {
+        "id": "gnumeric-objs.xls",
+        "sha256": "df301fda7ef0c467c3370167369c070ea8f9286204a62cfae1bb56244af22de2",
+        "values": {
+          "independent_reader": "xlrd 2.0.2",
+          "saved_values_compared": 70,
+          "all_nonblank_coordinates_and_typed_values_equal": true,
+          "sheet_visibility_and_merges_equal": true
+        },
+        "records": {},
+        "passed": true
+      },
+      {
+        "id": "gnumeric-textfuns.xls",
+        "sha256": "97e483670e3a7636dcefe020836b43dc5df5568624d60686471fd3ea3fb1c328",
+        "values": {
+          "independent_reader": "xlrd 2.0.2",
+          "saved_values_compared": 223,
+          "all_nonblank_coordinates_and_typed_values_equal": true,
+          "sheet_visibility_and_merges_equal": true
+        },
+        "records": {
+          "formula_cache_and_token_records": 117
+        },
+        "passed": true
+      },
+      {
+        "id": "gnumeric-yalta2008.xls",
+        "sha256": "627d5386c9c0367417a81400ad939496c4cd03c05cd45f9ec2f575b9602519fa",
+        "values": {
+          "independent_reader": "xlrd 2.0.2",
+          "saved_values_compared": 900,
+          "all_nonblank_coordinates_and_typed_values_equal": true,
+          "sheet_visibility_and_merges_equal": true
+        },
+        "records": {
+          "formula_cache_and_token_records": 369
+        },
+        "passed": true
+      }
+    ]
+  }
+}

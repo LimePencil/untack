@@ -1,0 +1,11 @@
+/target/
+/artifacts/
+/fixtures/private/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+data/
+__pycache__/
+*.py[cod]

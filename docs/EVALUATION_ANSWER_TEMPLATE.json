@@ -1,0 +1,36 @@
+{
+  "run_id": "<assigned run ID>",
+  "task_id": "<assigned question ID>",
+  "answer_text": "<your answer in Korean or English, with the relevant qualifications>",
+  "evidence": [
+    {
+      "file_hash": "<original file SHA-256 from the tool>",
+      "sheet_id": "<stable sheet ID from the tool>",
+      "range": "<original cell address or range>"
+    }
+  ],
+  "claims": [
+    {
+      "description": "<a factual claim supported by the cited source>",
+      "sources": [
+        {
+          "file_hash": "<original file SHA-256 from the tool>",
+          "sheet_id": "<stable sheet ID from the tool>",
+          "range": "<original cell address or range>"
+        }
+      ],
+      "value": null
+    }
+  ],
+  "calculations": [
+    {
+      "expression": "<the deterministic calculation, if the question needs one>",
+      "operands": [],
+      "result": null,
+      "sources": [],
+      "included_rows": [],
+      "excluded_rows": []
+    }
+  ],
+  "limitations": []
+}

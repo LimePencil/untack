@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "date": "2026-10-20",
+  "branch": "refactor/structure-and-documentation",
+  "baseline_commit": "c206cc4",
+  "implementation_commit": "52e202c159786794ae2716f6cdb16d61c31f2ef3",
+  "scope": "Structural refactor and current documentation cleanup; no parser feature changes",
+  "binary_sha256": "41d7533e0eac3c8878555f586a050fdd21c908715a12a0a87f29876cf10ddb7c",
+  "baseline_binary_sha256": "edab8890dae10cf2afb07ae70800a1ff7ad11be64ef7472b999ada2b011a7efa",
+  "production_sources_sha256": "d0c6d9886d0eb3f27f88687a809cba092956107b1431f29fc665e2ab2efb3b67",
+  "rust_tests": {
+    "passed": 675,
+    "failed": 0,
+    "ignored": 17
+  },
+  "python_unit_tests_passed": 18,
+  "grader_checks_passed": 19,
+  "private_hancell_witness_tests_passed": 2,
+  "cli_parity": {
+    "cases": 126,
+    "matched": 126,
+    "compared": [
+      "stdout bytes",
+      "stderr bytes",
+      "exit status"
+    ],
+    "baseline_continuations_reused": true
+  },
+  "release": {
+    "failures": [],
+    "fixtures": 21,
+    "independent_xml_facts": 526,
+    "scripted_workflows": 16,
+    "stress_cases": 13,
+    "table_comparisons": 3,
+    "modern_corpus_files": 174,
+    "corpus_outcomes": {
+      "partial": 174
+    },
+    "fresh_installation": "passed"
+  },
+  "legacy": {
+    "originals": 288,
+    "published_content_comparisons": 2004,
+    "expansion_saved_values": 31664,
+    "expansion_formula_cache_token_checks": 2904,
+    "non_workbook_sidecars_rejected": 1
+  },
+  "table_holdout": {
+    "workbooks": 6,
+    "regions": 8,
+    "expected_headers": 57,
+    "correct_headers": 57,
+    "false_headers": 0
+  },
+  "maintained_documents_with_valid_file_links": 12,
+  "review": {
+    "requested_model": "gpt-6.1-sol",
+    "result": "No actionable functional/API regressions found",
+    "scope": "read-only refactor diff review; reviewer did not independently rerun full validation"
+  },
+  "limitations": [
+    "17 ignored tests excluded from public run; two HanCell witness tests invoked separately. Other credential-dependent or artifact-writing research tests were not all rerun.",
+    "The historical 1,266-file coverage campaign, fuzz campaign, model-agent accuracy evaluation and performance benchmarks were not repeated.",
+    "Corpus acceptance includes explicitly partial models. CLI parity covers fixed representative cases, not every possible input."
+  ],
+  "local_artifacts": {
+    "data/refactor-20261020/public-checks.log": "c4ba0fede50cbfd96894a01929a864089d2d7c39c05577997b61b65f1cdf339a",
+    "data/refactor-20261020/python-tests.log": "1dfd76899eb5a311b8f34dc81cd04d9e3a99c8f2ff3e8b32ffe5f7dc5bce594d",
+    "data/refactor-20261020/private-witnesses.log": "ba399dd59ef415ec51ad342ebda6d1123b66285038d2e18e58155d4f778e1a70",
+    "data/refactor-20261020/cli-parity.json": "7a98ce38f5f2dfd74c686a813a788f977b4e473b47470bf565f98506c55c0eb3",
+    "data/refactor-20261020/compare_cli.py": "603d20458a4b1f6fec2a796bea761bd01f731a2c46c13271cb7cf6bae7cd1d96",
+    "data/refactor-20261020/release-validation/results.json": "2f71f3e6d039768db3c33ce39906ceb1208657620a2c7f7ba25cee819682f97c",
+    "data/refactor-20261020/legacy-validation/validation.json": "2a3a304a9e6b361e349a75fb124b25e26c7aac43e435392df2529f602e36e4b9",
+    "data/refactor-20261020/legacy-expansion.log": "cfa356ae2f1efb080cb9a274018b70ad4083f377f6f2ad4864981f82cfcc4521",
+    "data/refactor-20261020/table-holdout.log": "f6b83ce802368da926c50c2613c788f234d2f08ce0d87239b56045453b799fa9",
+    "data/refactor-20261020/baseline-checks.log": "259c74473d5a8eb0dbaf0e481212332a0b8d457d84d409f923e2a659eba6663b",
+    "data/refactor-20261020/baseline-tests.log": "edeb7da9d8a2229961ea6d621b203913d3b5d5af1aa724fba89e5a6da5c4694d",
+    "data/refactor-20261020/private-tests.log": "d635821c2c8d6715eb99e6f9f62da3b325d630bef80abb9ce8a07ff63f7839f5"
+  }
+}

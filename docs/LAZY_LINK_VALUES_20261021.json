@@ -1,0 +1,518 @@
+{
+  "scope": "Publish deferred-link comparison evidence without private source content.",
+  "baseline_commit": "687f3980a41670c39719399c0798b3139a3c2fd4",
+  "implementation_commit": "5b5d3338ac091ef730a347aac7207608ab928d12",
+  "binary_sha256": {
+    "before": "aebed1664fd9e9888f65e50c1d7402d36503b5c45719413286cf7b950df83451",
+    "after": "2650866aaa2d703dca318f952a034a53b9fc3753a4b01ac98d606e848d7fd481"
+  },
+  "full_model_comparison": {
+    "schema": "hancell.full-model-comparison.v1",
+    "binary_sha256": {
+      "baseline": "aebed1664fd9e9888f65e50c1d7402d36503b5c45719413286cf7b950df83451",
+      "current": "2650866aaa2d703dca318f952a034a53b9fc3753a4b01ac98d606e848d7fd481"
+    },
+    "manifest_sha256": "eed0fb8d6db382a8bf9a8151ef13b0d2b4a91b2fa0e5b7cb351d7f6562dd34b2",
+    "harness_sha256": "70d27fbaf96307fcaa1519161eed8fe95b8081110f6995c3b811d3db3812f6e2",
+    "limits": {
+      "max_output_bytes": 8589934592
+    },
+    "counts": {
+      "equal": 1381,
+      "changed": 0,
+      "failure": 0,
+      "locked": 2,
+      "rejected": 46
+    },
+    "records_sha256": "7d392e49932e3871d48be77eb73eaeedb76ce4fcc1ac0b407fb305f43cb78f95",
+    "scope": "Exact complete extract response bytes, exit status, and original source hash. Equal partial models do not establish complete format support."
+  },
+  "established_exports": {
+    "method": "Compare actual Markdown bytes against the last verified compact exports.",
+    "files": 576,
+    "byte_identical": 576,
+    "bytes": 8374418,
+    "markdown_token_delta": 0,
+    "current_binary_sha256": "2650866aaa2d703dca318f952a034a53b9fc3753a4b01ac98d606e848d7fd481",
+    "baseline_binary_sha256": "aebed1664fd9e9888f65e50c1d7402d36503b5c45719413286cf7b950df83451",
+    "results_sha256": "aca07485daca4aee306803f62612784f3b12cecad187401f39a60ea64c6c46fc",
+    "script_sha256": "e84aac4ec9da3c48c2c78792464d2b4f01a9c2ec1419a46d0ce769f281718aff"
+  },
+  "hyperlink_originals": {
+    "files": 32,
+    "byte_identical": 32,
+    "result_sha256": "cb4dee13ac4b5460fa3c8747b72b880cec07349585f6a2699718dfe65f0cb234",
+    "selection": "All clear originals with hyperlinks in the retained earlier 1,374-readable-path census."
+  },
+  "encrypted_exports": {
+    "files": 7,
+    "byte_identical": 7,
+    "receipts_identical": true,
+    "result_sha256": "e7d32404f4721818ba1b65ec0940dca67731955c969d45ec3ac41d32cce15f7f"
+  },
+  "authored_verification": {
+    "method": "Verify source-derived long-cell output, parser parity and exact atomic limits.",
+    "source_sha256": "d9540f7f82fe3251dcc3a2d8dd382d7e4246346496bf49f0201f94fe474884ac",
+    "saved_value_bytes": 500000,
+    "hyperlinks": 10000,
+    "output_bytes": 500055,
+    "output_sha256": "f2c7ff9feb7807781ed86161e484ce9e78c25c0a5d31322f10b61920f04a950c",
+    "exact_budget_checks": 2,
+    "renderers": 2,
+    "byte_identical": true,
+    "binary_sha256": {
+      "before": "aebed1664fd9e9888f65e50c1d7402d36503b5c45719413286cf7b950df83451",
+      "after": "2650866aaa2d703dca318f952a034a53b9fc3753a4b01ac98d606e848d7fd481"
+    },
+    "script_sha256": "80910e6f6d4ea0e07a4a8177cc77caa6ab89a43c7fef71c37f518efd8cc10fc6"
+  },
+  "fidelity_verification": {
+    "method": "Deterministic random and adversarial source-to-export text checks in prose and two-column tables.",
+    "values": 5795,
+    "layouts": 2,
+    "renderers": 2,
+    "errors": 0,
+    "before_after_identical": true,
+    "script_sha256": {
+      "probe.py": "2c6c38101d61f42a70341b9ad454bcb9e9b5c13440ead7f5844c7d4fd704cdbe",
+      "tables.py": "61d53ba3282185b77bacadea8be6afc6c1e1a876740602f6885b881278919510"
+    },
+    "results_sha256": {
+      "probe-before.json": "cfd997314f60d05bd7bcdf07ce0a15180c9b73eff79a38177116744ba21d6fed",
+      "tables-before.json": "c64668ba428ca5a760258a994cb6980417f0a123216aec201361b255274124f1",
+      "probe.json": "cfd997314f60d05bd7bcdf07ce0a15180c9b73eff79a38177116744ba21d6fed",
+      "tables.json": "c64668ba428ca5a760258a994cb6980417f0a123216aec201361b255274124f1"
+    },
+    "limits": [
+      "Authored values exclude leading/trailing ASCII whitespace and unsupported XML controls.",
+      "Random tests are bounded samples, not a proof for every Markdown input."
+    ]
+  },
+  "performance": {
+    "method": "Alternating complete extraction/export timings, including process startup and output serialization.",
+    "binary_sha256": {
+      "before": "aebed1664fd9e9888f65e50c1d7402d36503b5c45719413286cf7b950df83451",
+      "after": "2650866aaa2d703dca318f952a034a53b9fc3753a4b01ac98d606e848d7fd481"
+    },
+    "workloads": {
+      "authored_repeated_links": {
+        "source_sha256": "d9540f7f82fe3251dcc3a2d8dd382d7e4246346496bf49f0201f94fe474884ac",
+        "command": "export",
+        "warmup_pairs": 4,
+        "alternating_pairs": 30,
+        "measurements": {
+          "before": [
+            {
+              "milliseconds": 187.17802500759717,
+              "max_rss_kib": 21932
+            },
+            {
+              "milliseconds": 176.8223230028525,
+              "max_rss_kib": 21752
+            },
+            {
+              "milliseconds": 181.7435239936458,
+              "max_rss_kib": 21848
+            },
+            {
+              "milliseconds": 181.64902400167193,
+              "max_rss_kib": 21808
+            },
+            {
+              "milliseconds": 180.92532399168704,
+              "max_rss_kib": 21992
+            },
+            {
+              "milliseconds": 178.21122299937997,
+              "max_rss_kib": 21924
+            },
+            {
+              "milliseconds": 184.95462500141002,
+              "max_rss_kib": 21928
+            },
+            {
+              "milliseconds": 184.0191240044078,
+              "max_rss_kib": 21992
+            },
+            {
+              "milliseconds": 181.1438239965355,
+              "max_rss_kib": 21960
+            },
+            {
+              "milliseconds": 181.15712399594486,
+              "max_rss_kib": 21868
+            },
+            {
+              "milliseconds": 177.48512300022412,
+              "max_rss_kib": 21892
+            },
+            {
+              "milliseconds": 178.6243230017135,
+              "max_rss_kib": 21956
+            },
+            {
+              "milliseconds": 179.98432400054298,
+              "max_rss_kib": 21960
+            },
+            {
+              "milliseconds": 179.89602401212323,
+              "max_rss_kib": 21804
+            },
+            {
+              "milliseconds": 182.79812300170306,
+              "max_rss_kib": 21704
+            },
+            {
+              "milliseconds": 179.40410299343057,
+              "max_rss_kib": 21636
+            },
+            {
+              "milliseconds": 188.306903000921,
+              "max_rss_kib": 21984
+            },
+            {
+              "milliseconds": 180.5791029910324,
+              "max_rss_kib": 21928
+            },
+            {
+              "milliseconds": 181.61380299716257,
+              "max_rss_kib": 21896
+            },
+            {
+              "milliseconds": 177.0358030044008,
+              "max_rss_kib": 21740
+            },
+            {
+              "milliseconds": 180.90490299800877,
+              "max_rss_kib": 21932
+            },
+            {
+              "milliseconds": 181.81900300260168,
+              "max_rss_kib": 22056
+            },
+            {
+              "milliseconds": 182.19800299266353,
+              "max_rss_kib": 21892
+            },
+            {
+              "milliseconds": 177.74940299568698,
+              "max_rss_kib": 22060
+            },
+            {
+              "milliseconds": 181.01240300165955,
+              "max_rss_kib": 21636
+            },
+            {
+              "milliseconds": 185.66950398962945,
+              "max_rss_kib": 21908
+            },
+            {
+              "milliseconds": 189.73310299043078,
+              "max_rss_kib": 22020
+            },
+            {
+              "milliseconds": 182.6633030141238,
+              "max_rss_kib": 21892
+            },
+            {
+              "milliseconds": 182.37390300782863,
+              "max_rss_kib": 21900
+            },
+            {
+              "milliseconds": 180.85190300189424,
+              "max_rss_kib": 21892
+            }
+          ],
+          "after": [
+            {
+              "milliseconds": 42.2565049957484,
+              "max_rss_kib": 21544
+            },
+            {
+              "milliseconds": 41.69170599197969,
+              "max_rss_kib": 21704
+            },
+            {
+              "milliseconds": 45.11110601015389,
+              "max_rss_kib": 21244
+            },
+            {
+              "milliseconds": 44.97550601081457,
+              "max_rss_kib": 21644
+            },
+            {
+              "milliseconds": 57.83760698977858,
+              "max_rss_kib": 21712
+            },
+            {
+              "milliseconds": 41.65320600441191,
+              "max_rss_kib": 21608
+            },
+            {
+              "milliseconds": 53.45390700676944,
+              "max_rss_kib": 21668
+            },
+            {
+              "milliseconds": 44.98430599051062,
+              "max_rss_kib": 21216
+            },
+            {
+              "milliseconds": 43.80440499517135,
+              "max_rss_kib": 21644
+            },
+            {
+              "milliseconds": 42.599905995302834,
+              "max_rss_kib": 21608
+            },
+            {
+              "milliseconds": 42.38030599663034,
+              "max_rss_kib": 21476
+            },
+            {
+              "milliseconds": 43.60390600049868,
+              "max_rss_kib": 21348
+            },
+            {
+              "milliseconds": 42.50900501210708,
+              "max_rss_kib": 20956
+            },
+            {
+              "milliseconds": 42.453706002561375,
+              "max_rss_kib": 21548
+            },
+            {
+              "milliseconds": 42.899000996840186,
+              "max_rss_kib": 21216
+            },
+            {
+              "milliseconds": 41.246499997214414,
+              "max_rss_kib": 21376
+            },
+            {
+              "milliseconds": 47.595201001968235,
+              "max_rss_kib": 21544
+            },
+            {
+              "milliseconds": 43.03920098755043,
+              "max_rss_kib": 21668
+            },
+            {
+              "milliseconds": 43.308200998581015,
+              "max_rss_kib": 21708
+            },
+            {
+              "milliseconds": 46.46730101376306,
+              "max_rss_kib": 21540
+            },
+            {
+              "milliseconds": 41.70019998855423,
+              "max_rss_kib": 21584
+            },
+            {
+              "milliseconds": 41.687200995511375,
+              "max_rss_kib": 21544
+            },
+            {
+              "milliseconds": 42.76250100519974,
+              "max_rss_kib": 21644
+            },
+            {
+              "milliseconds": 44.205201003933325,
+              "max_rss_kib": 21708
+            },
+            {
+              "milliseconds": 42.06000101112295,
+              "max_rss_kib": 21672
+            },
+            {
+              "milliseconds": 42.64240000338759,
+              "max_rss_kib": 21648
+            },
+            {
+              "milliseconds": 42.697500000940636,
+              "max_rss_kib": 21676
+            },
+            {
+              "milliseconds": 40.98450099991169,
+              "max_rss_kib": 21708
+            },
+            {
+              "milliseconds": 44.834800995886326,
+              "max_rss_kib": 21520
+            },
+            {
+              "milliseconds": 48.86360101227183,
+              "max_rss_kib": 21648
+            }
+          ]
+        },
+        "medians": {
+          "before": {
+            "milliseconds": 181.15047399624018,
+            "max_rss_kib": 21904.0
+          },
+          "after": {
+            "milliseconds": 42.83075100101996,
+            "max_rss_kib": 21608.0
+          }
+        }
+      },
+      "largest_markdown": {
+        "source_sha256": "15eeb07b93fb8d641284de91293957975e8623e1fcc5f70fa879cc11c42f1c48",
+        "command": "export",
+        "warmup_pairs": 3,
+        "alternating_pairs": 12,
+        "measurements": {
+          "before": [
+            {
+              "milliseconds": 1235.6309890019475,
+              "max_rss_kib": 138896
+            },
+            {
+              "milliseconds": 1238.7914900027681,
+              "max_rss_kib": 139024
+            },
+            {
+              "milliseconds": 1250.1403280039085,
+              "max_rss_kib": 138816
+            },
+            {
+              "milliseconds": 1227.8334250004264,
+              "max_rss_kib": 138644
+            },
+            {
+              "milliseconds": 1243.0619270016905,
+              "max_rss_kib": 138876
+            },
+            {
+              "milliseconds": 1254.0781340067042,
+              "max_rss_kib": 138844
+            },
+            {
+              "milliseconds": 1234.316136004054,
+              "max_rss_kib": 138888
+            },
+            {
+              "milliseconds": 1233.4034359955695,
+              "max_rss_kib": 138888
+            },
+            {
+              "milliseconds": 1311.4479670039145,
+              "max_rss_kib": 138700
+            },
+            {
+              "milliseconds": 1210.5348610057263,
+              "max_rss_kib": 138700
+            },
+            {
+              "milliseconds": 1256.2631640030304,
+              "max_rss_kib": 138840
+            },
+            {
+              "milliseconds": 1213.3409609959926,
+              "max_rss_kib": 138892
+            }
+          ],
+          "after": [
+            {
+              "milliseconds": 1234.6701890055556,
+              "max_rss_kib": 138268
+            },
+            {
+              "milliseconds": 1243.241489995853,
+              "max_rss_kib": 138536
+            },
+            {
+              "milliseconds": 1229.378119998728,
+              "max_rss_kib": 138472
+            },
+            {
+              "milliseconds": 1315.4233349923743,
+              "max_rss_kib": 138540
+            },
+            {
+              "milliseconds": 1384.7276409942424,
+              "max_rss_kib": 138396
+            },
+            {
+              "milliseconds": 1219.9895350058796,
+              "max_rss_kib": 138476
+            },
+            {
+              "milliseconds": 1234.4765360030578,
+              "max_rss_kib": 138412
+            },
+            {
+              "milliseconds": 1243.0869370000437,
+              "max_rss_kib": 138540
+            },
+            {
+              "milliseconds": 1232.6914309960557,
+              "max_rss_kib": 138488
+            },
+            {
+              "milliseconds": 1233.6869630089495,
+              "max_rss_kib": 138680
+            },
+            {
+              "milliseconds": 1238.6975630070083,
+              "max_rss_kib": 138472
+            },
+            {
+              "milliseconds": 1225.8893690013792,
+              "max_rss_kib": 138548
+            }
+          ]
+        },
+        "medians": {
+          "before": {
+            "milliseconds": 1237.2112395023578,
+            "max_rss_kib": 138860.0
+          },
+          "after": {
+            "milliseconds": 1234.5733625043067,
+            "max_rss_kib": 138482.0
+          }
+        }
+      }
+    },
+    "script_sha256": "a7442729408ef0ba388b7838a622477ce5c1769548ddc3d8ab39737b8200c1ee"
+  },
+  "public_checks": {
+    "rust_passed": 819,
+    "rust_failed": 0,
+    "rust_ignored": 17,
+    "python_passed": 24,
+    "command": "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=$HOME/.local/bin/hancell-zig-cc python3 scripts/check_project.py",
+    "result": "passed"
+  },
+  "cleanup": {
+    "command": "cargo clean --profile dev",
+    "result": "Removed 1187 files, 880.1MiB total"
+  },
+  "artifact_sha256": {
+    "$HOME/hancell_parse/data/lazy-link-values-20261021/author.py": "e88d86f39275e76817b2a53e54be6d34db5eb078135281f7d9829d80152872dc",
+    "$HOME/hancell_parse/data/lazy-link-values-20261021/verify_authored.py": "80910e6f6d4ea0e07a4a8177cc77caa6ab89a43c7fef71c37f518efd8cc10fc6",
+    "$HOME/hancell_parse/data/lazy-link-values-20261021/authored-verification.json": "fb799e78d3e6314d9818ea3da79944c6fc74860bd388950480f3d04cafc1eead",
+    "$HOME/hancell_parse/data/lazy-link-values-20261021/verify_links.py": "ef555b2d4cdcaa5e8714cf017638a1709d9394084e912c4d4dbbe2bdbdcc3b70",
+    "$HOME/hancell_parse/data/lazy-link-values-20261021/link-export-verification.json": "cb4dee13ac4b5460fa3c8747b72b880cec07349585f6a2699718dfe65f0cb234",
+    "$HOME/hancell_parse/data/lazy-link-values-20261021/verify_exports.py": "e84aac4ec9da3c48c2c78792464d2b4f01a9c2ec1419a46d0ce769f281718aff",
+    "$HOME/hancell_parse/data/lazy-link-values-20261021/export-verification.json": "3a89a31d5932dcfc9f4d4a18f8775fffb2e5bd3149538f78c282c181d5b672c6",
+    "$HOME/hancell_parse/data/lazy-link-values-20261021/verify_encrypted_exports.py": "497f83b3c9cfdd295a34754d6129fcfa59f5396acf8c226bd5535a8b65aaddac",
+    "$HOME/hancell_parse/data/lazy-link-values-20261021/encrypted-export-verification.json": "e7d32404f4721818ba1b65ec0940dca67731955c969d45ec3ac41d32cce15f7f",
+    "$HOME/hancell_parse/data/lazy-link-values-20261021/benchmark.py": "a7442729408ef0ba388b7838a622477ce5c1769548ddc3d8ab39737b8200c1ee",
+    "$HOME/hancell_parse/data/lazy-link-values-20261021/performance.json": "95d60aea9be5fb1ff87bc5d99032b84a8e319c618cbe8460de4590c80a16c1f7",
+    "$HOME/hancell_parse/data/lazy-link-values-20261021/fidelity-verification.json": "f4491faa14e929ae8cc24bdf5325b2e28b06e1c097a68803896db827a09cc4f2",
+    "$HOME/hancell_parse/data/lazy-link-values-20261021/affected-tests.log": "1ee26f70fe95854d16ab680c342b85bc13d50acf6d6994b0a6dd5f7bae0bacd5",
+    "$HOME/hancell_parse/data/lazy-link-values-20261021/public-checks.log": "b9c9c2fbd19c0de927f7179f8a1517d4ffa606bd2beb6bb8f75ce27852290984",
+    "$HOME/hancell_parse/data/lazy-link-values-20261021/full-models/summary.json": "d2e62b287e4bcbdf0ffc1cb94c54d571e2c37b5715b4e029ba5a414de75e8a86",
+    "$HOME/hancell_parse/data/lazy-link-values-20261021/cleanup.log": "dc3886caab328de758b9f497944c6c3ba58b7bd053328c910ba28f922819c673"
+  },
+  "limits": [
+    "Original export sets overlap; their counts are not additive.",
+    "No canonical or Markdown content changes and no new format coverage.",
+    "Measured speed improvement applies to the authored large-value repeated-link workload.",
+    "Distinct new hyperlink details can still require saved-value computation.",
+    "No universal Markdown correctness claim follows from bounded fidelity probes."
+  ]
+}

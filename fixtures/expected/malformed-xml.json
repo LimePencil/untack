@@ -1,0 +1,1 @@
+{"fixture": "malformed-xml", "kind": "synthetic_ooxml", "oracle": "author_known_inputs_and_package_xml", "malformed_part": "xl/worksheets/sheet1.xml", "expected_support_status": "failed", "failure_reason": "unclosed_worksheet_xml"}

@@ -1,0 +1,460 @@
+use super::*;
+use crate::{
+    address::CellAddress,
+    annotations::{self, Annotation, AnnotationSelection},
+    limits::Limits,
+    model::{Cell, CellValue, RawValue, Workbook},
+};
+use serde::Serialize;
+use serde_json::json;
+use std::borrow::Cow;
+
+/// Inventory all relevant metadata and bounded, explicitly sampled cell previews.
+pub fn inspect(
+    workbook: &Workbook,
+    request: &InspectRequest,
+    limits: &Limits,
+) -> Result<QueryResponse, QueryError> {
+    if request.preview_cells > limits.max_response_items {
+        return Err(QueryError::new(
+            "invalid_limit",
+            format!(
+                "preview_cells must be at most {}",
+                limits.max_response_items
+            ),
+        ));
+    }
+    if request.preview_cells != 0 && request.options.text_limit > limits.max_preview_chars {
+        return Err(QueryError::new(
+            "invalid_limit",
+            format!(
+                "inspect preview cap max_preview_chars is {}; use --text-limit at most this cap or --preview-cells 0",
+                limits.max_preview_chars
+            ),
+        ));
+    }
+    let default_hidden_rows = !request.options.include_hidden
+        && workbook
+            .sheets
+            .iter()
+            .any(|sheet| sheet_visible(sheet, &request.options) && sheet.rows_hidden_by_default);
+    let mut page = Page::new(
+        workbook,
+        "inspect",
+        &request.options,
+        request,
+        limits,
+        None,
+        default_hidden_rows,
+    )?;
+    add_workbook_metadata(&mut page, None)?;
+    for part in &workbook.package_parts {
+        page.add("package_part", document_source(workbook), part)?;
+    }
+    for format in &workbook.styles.number_formats {
+        page.add("number_format", document_source(workbook), format)?;
+    }
+    for format in &workbook.styles.cell_formats {
+        page.add("cell_format", document_source(workbook), format)?;
+    }
+    for format in &workbook.styles.cell_style_formats {
+        page.add("cell_style_format", document_source(workbook), format)?;
+    }
+    for derived in &workbook.derived {
+        page.add("derived", document_source(workbook), derived)?;
+    }
+    for sheet in ordered_sheets(workbook)
+        .into_iter()
+        .filter(|sheet| sheet_visible(sheet, &request.options))
+    {
+        let visibility =
+            VisibilityIndex::new(sheet, request.options.include_hidden, || page.check_time())?;
+        add_sheet_metadata(&mut page, sheet, None, &visibility)?;
+        page.check_time()?;
+        let eligible = if !visibility.has_hidden_coordinates() {
+            sheet.cells.len() as u64
+        } else {
+            let mut eligible = 0;
+            for cell in &sheet.cells {
+                page.check_time()?;
+                if visibility.address_visible(cell.address) {
+                    eligible += 1;
+                }
+            }
+            eligible
+        };
+        page.add("preview_policy", sheet_source(workbook, sheet, sheet.observed_bounds), &json!({
+            "eligible_stored_cells": eligible, "preview_cells": request.preview_cells.min(eligible),
+            "ordering": "row_then_column", "remaining_cells": "recover with read over observed_bounds",
+        }))?;
+        if request.preview_cells == 0 {
+            continue;
+        }
+        let cells = OrderedCells::new(&sheet.cells);
+        page.check_time()?;
+        let mut previews = 0;
+        for cell in cells.iter(None) {
+            if previews >= request.preview_cells {
+                break;
+            }
+            page.check_time()?;
+            if visibility.address_visible(cell.address) {
+                page.add("preview_cell", cell_source(workbook, sheet, cell), cell)?;
+                previews += 1;
+            }
+        }
+    }
+    page.finish()
+}
+
+pub(super) struct FindMatcher<'a> {
+    query: Cow<'a, str>,
+    case_sensitive: bool,
+    include_formulas: bool,
+}
+
+impl<'a> FindMatcher<'a> {
+    pub(super) fn new(request: &'a FindRequest) -> Self {
+        Self {
+            query: if request.case_sensitive {
+                Cow::Borrowed(&request.query)
+            } else {
+                Cow::Owned(request.query.to_lowercase())
+            },
+            case_sensitive: request.case_sensitive,
+            include_formulas: request.include_formulas,
+        }
+    }
+
+    fn matches_literal(&self, text: &str) -> bool {
+        if self.case_sensitive
+            || text
+                .bytes()
+                .all(|byte| byte.is_ascii() && !byte.is_ascii_uppercase())
+        {
+            text.contains(self.query.as_ref())
+        } else {
+            text.to_lowercase().contains(self.query.as_ref())
+        }
+    }
+
+    fn value_matches(&self, value: &CellValue) -> bool {
+        match value {
+            CellValue::String(value) | CellValue::Error(value) | CellValue::Date(value) => {
+                self.matches_literal(value)
+            }
+            CellValue::Boolean(value) => {
+                let text = if *value { "true" } else { "false" };
+                text.contains(self.query.as_ref())
+            }
+            CellValue::Number(_) | CellValue::Blank | CellValue::Unsupported { .. } => false,
+        }
+    }
+
+    pub(super) fn matching_fields(&self, cell: &Cell) -> Vec<&'static str> {
+        let mut fields = Vec::new();
+        let (value, raw, field, raw_field) = if let Some(formula) = &cell.formula {
+            (
+                formula.cache.value.as_ref(),
+                &formula.cache.raw,
+                "formula.cache.value",
+                "formula.cache.raw",
+            )
+        } else {
+            (
+                cell.stored.value.as_ref(),
+                &cell.stored.raw_value,
+                "stored.value",
+                "stored.raw_value",
+            )
+        };
+        if matches!(value, Some(CellValue::Number(_))) {
+            // The f64 interpretation can round integers and decimals. Search the
+            // original numeric spelling, including signs, zeros and exponents.
+            if let RawValue::Text(text) = raw
+                && self.matches_literal(text)
+            {
+                fields.push(raw_field);
+            }
+        } else if value.is_some_and(|value| self.value_matches(value)) {
+            fields.push(field);
+        }
+        if self.include_formulas
+            && let Some(formula) = &cell.formula
+        {
+            if self.matches_literal(&formula.text) {
+                fields.push("formula.text");
+            }
+            if formula
+                .derived_expression_text()
+                .is_some_and(|text| self.matches_literal(text))
+            {
+                fields.push("formula.derived_expression.value");
+            }
+        }
+        fields
+    }
+}
+
+fn nearby(anchor: CellAddress, cell: CellAddress, radius: u32) -> bool {
+    anchor.row().abs_diff(cell.row()) <= radius && anchor.column().abs_diff(cell.column()) <= radius
+}
+
+/// Literal search of typed stored values/saved results and optionally original
+/// formula text or separately labeled derived expressions. Numbers use their raw spelling, without numeric
+/// normalization or f64 rounding. Saved formula caches are never recomputed.
+pub fn find(
+    workbook: &Workbook,
+    request: &FindRequest,
+    limits: &Limits,
+) -> Result<QueryResponse, QueryError> {
+    let selector = request.sheet.as_deref().map(SheetSelector::NameOrId);
+    find_selected(workbook, request, limits, selector, false)
+}
+
+/// Run a literal search with `request.sheet` matched only against stable IDs.
+/// An absent sheet still searches every eligible sheet.
+pub fn find_by_sheet_id(
+    workbook: &Workbook,
+    request: &FindRequest,
+    limits: &Limits,
+) -> Result<QueryResponse, QueryError> {
+    let selector = request.sheet.as_deref().map(SheetSelector::Id);
+    find_selected(workbook, request, limits, selector, false)
+}
+
+/// Run a literal search over cell evidence and saved comment or drawing text.
+/// An explicit selector overrides `request.sheet`, which otherwise matches a
+/// sheet name or ID. Annotations follow cell matches on each selected sheet.
+pub fn find_with_annotations(
+    workbook: &Workbook,
+    request: &FindRequest,
+    limits: &Limits,
+    selector: Option<SheetSelector<'_>>,
+) -> Result<QueryResponse, QueryError> {
+    let selector = selector.or_else(|| request.sheet.as_deref().map(SheetSelector::NameOrId));
+    find_selected(workbook, request, limits, selector, true)
+}
+
+#[derive(Serialize)]
+struct AnnotationFindRequest<'a> {
+    #[serde(flatten)]
+    request: &'a FindRequest,
+    annotation_order: &'static str,
+    selected_sheet: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+struct AnnotationMatch<'a> {
+    sheet_name: &'a str,
+    matched_fields: [&'static str; 1],
+    #[serde(flatten)]
+    annotation: Annotation<'a>,
+    text: &'a str,
+}
+
+fn find_selected(
+    workbook: &Workbook,
+    request: &FindRequest,
+    limits: &Limits,
+    selector: Option<SheetSelector<'_>>,
+    include_annotations: bool,
+) -> Result<QueryResponse, QueryError> {
+    if request.query.is_empty() {
+        return Err(QueryError::new("empty_query", "query must not be empty"));
+    }
+    if request.query.len() as u64 > limits.max_string_bytes {
+        return Err(QueryError::new(
+            "invalid_limit",
+            "query exceeds the configured string byte limit",
+        ));
+    }
+    if request.context_radius > 10 {
+        return Err(QueryError::new(
+            "invalid_limit",
+            "context radius must be at most 10",
+        ));
+    }
+    let mut page = if include_annotations {
+        let cursor_request = AnnotationFindRequest {
+            request,
+            annotation_order: "cells_then_annotations_v1",
+            selected_sheet: selector.map(|selector| match selector {
+                SheetSelector::Id(sheet) | SheetSelector::NameOrId(sheet) => sheet,
+            }),
+        };
+        Page::new(
+            workbook,
+            "find",
+            &request.options,
+            &cursor_request,
+            limits,
+            selector,
+            false,
+        )
+    } else {
+        Page::new(
+            workbook,
+            "find",
+            &request.options,
+            request,
+            limits,
+            selector,
+            false,
+        )
+    }?;
+    let selected = selector
+        .map(|selector| selector.resolve(workbook))
+        .transpose()?;
+    if selected.is_some_and(|sheet| !sheet_visible(sheet, &request.options)) {
+        return Err(QueryError::new(
+            "hidden_sheet_excluded",
+            "selected sheet is hidden; remove --exclude-hidden to retrieve it",
+        ));
+    }
+    let matcher = FindMatcher::new(request);
+    for sheet in ordered_sheets(workbook).into_iter().filter(|sheet| {
+        selected.is_none_or(|selected| selected.id == sheet.id)
+            && sheet_visible(sheet, &request.options)
+    }) {
+        let visibility =
+            VisibilityIndex::new(sheet, request.options.include_hidden, || page.check_time())?;
+        let cells = OrderedCells::new(&sheet.cells);
+        for cell in cells.iter(None) {
+            page.check_time()?;
+            if !visibility.address_visible(cell.address) {
+                continue;
+            }
+            let fields = matcher.matching_fields(cell);
+            if fields.is_empty() {
+                continue;
+            }
+            page.add_lazy("match", cell_source(workbook, sheet, cell), || {
+                let min_row = cell.address.row().saturating_sub(request.context_radius);
+                let max_row = cell.address.row().saturating_add(request.context_radius);
+                let context: Vec<_> = cells
+                    .iter(Some(min_row..=max_row))
+                    .filter(|other| {
+                        other.address != cell.address
+                            && nearby(cell.address, other.address, request.context_radius)
+                            && visibility.address_visible(other.address)
+                    })
+                    .map(|other| {
+                        let source = cell_source(workbook, sheet, other).into_owned();
+                        json!({ "source": source, "cell": other })
+                    })
+                    .collect();
+                Ok(json!({ "sheet_name": sheet.name, "matched_fields": fields, "cell": cell, "context": context }))
+            })?;
+        }
+        if include_annotations {
+            annotations::visit(
+                sheet,
+                cells.iter(None),
+                &AnnotationSelection {
+                    visibility: &visibility,
+                    range: None,
+                    include_hidden: request.options.include_hidden,
+                },
+                &mut page,
+                Page::check_time,
+                |page, text, annotation, _| {
+                    if !matcher.matches_literal(text) {
+                        return Ok(());
+                    }
+                    page.add(
+                        "annotation_match",
+                        sheet_source(workbook, sheet, annotation.range()),
+                        &AnnotationMatch {
+                            sheet_name: &sheet.name,
+                            matched_fields: ["text"],
+                            annotation,
+                            text,
+                        },
+                    )
+                },
+            )?;
+        }
+    }
+    page.finish()
+}
+
+/// Return explicit stored cells inside an A1 range first, then relevant metadata.
+/// Even A1:XFD1048576 never allocates or walks the requested rectangular grid.
+pub fn read(
+    workbook: &Workbook,
+    request: &ReadRequest,
+    limits: &Limits,
+) -> Result<QueryResponse, QueryError> {
+    read_selected(
+        workbook,
+        request,
+        limits,
+        SheetSelector::NameOrId(&request.sheet),
+    )
+}
+
+/// Read a range with `request.sheet` matched only against stable IDs.
+pub fn read_by_sheet_id(
+    workbook: &Workbook,
+    request: &ReadRequest,
+    limits: &Limits,
+) -> Result<QueryResponse, QueryError> {
+    read_selected(workbook, request, limits, SheetSelector::Id(&request.sheet))
+}
+
+fn read_selected(
+    workbook: &Workbook,
+    request: &ReadRequest,
+    limits: &Limits,
+    selector: SheetSelector<'_>,
+) -> Result<QueryResponse, QueryError> {
+    let selected = selector.resolve(workbook);
+    // OOXML cells always have explicit rows, so only metadata can change item offsets.
+    let default_hidden_rows = !request.options.include_hidden
+        && !request.cells_only
+        && selected
+            .as_ref()
+            .is_ok_and(|sheet| sheet.rows_hidden_by_default);
+    let mut page = Page::new(
+        workbook,
+        "read",
+        &request.options,
+        request,
+        limits,
+        Some(selector),
+        default_hidden_rows,
+    )?;
+    let sheet = selected?;
+    if !sheet_visible(sheet, &request.options) {
+        return Err(QueryError::new(
+            "hidden_sheet_excluded",
+            "selected sheet is hidden; remove --exclude-hidden to retrieve it",
+        ));
+    }
+    let visibility =
+        VisibilityIndex::new(sheet, request.options.include_hidden, || page.check_time())?;
+    let cells = OrderedCells::new(&sheet.cells);
+    page.check_time()?;
+    let rows = request.range.start().row()..=request.range.end().row();
+    for cell in cells.iter(Some(rows)) {
+        page.check_time()?;
+        if request.range.contains(cell.address) && visibility.address_visible(cell.address) {
+            page.add("cell", cell_source(workbook, sheet, cell), cell)?;
+        }
+    }
+    if request.cells_only {
+        page.read_scope = Some(ReadScope {
+            cells_only: true,
+            sheet_id: sheet.id.clone(),
+            range: request.range,
+            sheet_visibility: sheet.visibility,
+            date_system: workbook.date_system,
+            metadata_operation: "read without --cells-only, or inspect".into(),
+        });
+    } else {
+        add_workbook_metadata(&mut page, Some(sheet))?;
+        add_sheet_metadata(&mut page, sheet, Some(request.range), &visibility)?;
+    }
+    page.finish()
+}

@@ -1,0 +1,17 @@
+{
+  "fixture": "hancell-styles", "oracle": "author_known_inputs_and_package_xml", "kind": "synthetic_ooxml",
+  "sheets": [{"name": "서식", "sheet_id": "1", "visibility": "visible", "part": "xl/worksheets/sheet1.xml", "declared_dimension": "A1:C1", "observed_dimension": "A1:C1", "cells": {
+    "A1": {"attributes": {"s": "1"}, "v": {"state": "present", "text": "17760"}, "number_format_id": 14},
+    "B1": {"attributes": {"s": "2"}, "v": {"state": "present", "text": "123"}, "number_format_id": 165, "number_format": "000000"},
+    "C1": {"attributes": {"s": "3"}, "v": {"state": "present", "text": "1.5"}, "number_format_id": 164, "number_format": "[h]:mm:ss"}
+  }}],
+  "styles": {
+    "part": "xl/styles.xml", "record_level_alternate_content_count": 3, "declared_cell_xfs_count": "99",
+    "raw_cell_xfs_count_if_both_branches_counted": 7, "effective_cell_xfs_count": 4, "effective_cell_xfs_num_fmt_ids": [0, 14, 165, 164],
+    "declared_cell_styles_count": "5", "actual_cell_styles_count": 1, "unnamed_cell_styles_count": 1,
+    "global_number_formats": {"164": "[h]:mm:ss", "165": "000000"},
+    "differential_number_formats_each_branch": [{"numFmtId": "0", "formatCode": "General"}],
+    "unsupported_style_extensions_present": true,
+    "must_not_merge_choice_and_fallback": true, "must_not_add_differential_formats_to_global_map": true
+  }
+}

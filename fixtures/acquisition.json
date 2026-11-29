@@ -1,0 +1,356 @@
+{
+  "schema_version": 1,
+  "policy": "Originals remain local. Download availability does not grant redistribution permission. Changed downloads are rejected, never substituted.",
+  "inputs": [
+    {
+      "id": "ming-itq-2013-venues",
+      "path": "data/table-totals-context-20261105/venues.cell",
+      "sha256": "d07b961307340681b24d373d1071bf4389416fd4e453fa0e1ebf318090415eec",
+      "url": "https://t1.daumcdn.net/cfile/tistory/0350114A51B5AACB06",
+      "source_page": "https://ming0211.tistory.com/308",
+      "redistribution": "not cleared"
+    },
+    {
+      "id": "openoffice-old-scopes/formula_import_biff2.xls",
+      "path": "data/issue-closure-20261026/formula_import_biff2.xls",
+      "sha256": "942fd07037255ece6d3db5773f1b0dcfe3b3a6e90ae82b0b0b6e71b843b0e4e0",
+      "url": "https://svn.apache.org/repos/asf/!svn/bc/1939259/openoffice/ooo-site/trunk/content/sc/testdocs/formula_import_biff2.xls",
+      "source_page": "https://www.openoffice.org/sc/testdocs/",
+      "redistribution": "not cleared"
+    },
+    {
+      "id": "openoffice-old-scopes/external/externallink_import_biff2.xls",
+      "path": "data/issue-closure-20261026/externallink_import_biff2.xls",
+      "sha256": "aea3f8e80468daeb7198bbd63af575b719b0827c4a9198098b764c76de6b597b",
+      "url": "https://svn.apache.org/repos/asf/!svn/bc/1939259/openoffice/ooo-site/trunk/content/sc/testdocs/external/externallink_import_biff2.xls",
+      "source_page": "https://www.openoffice.org/sc/testdocs/",
+      "redistribution": "not cleared"
+    },
+    {
+      "id": "openoffice-old-scopes/external/externallink_import_biff3.xls",
+      "path": "data/issue-closure-20261026/externallink_import_biff3.xls",
+      "sha256": "ebec70226f8035063046269b74d7dd396c889c119fe3452d910519b8dca560b0",
+      "url": "https://svn.apache.org/repos/asf/!svn/bc/1939259/openoffice/ooo-site/trunk/content/sc/testdocs/external/externallink_import_biff3.xls",
+      "source_page": "https://www.openoffice.org/sc/testdocs/",
+      "redistribution": "not cleared"
+    },
+    {
+      "id": "sadari",
+      "path": "data/corpus/files/983cd9b1479bbf31577a3ef1132657a63c129b8441662b9cb5d96c26b86d102c.cell",
+      "sha256": "983cd9b1479bbf31577a3ef1132657a63c129b8441662b9cb5d96c26b86d102c",
+      "url": "https://raw.githubusercontent.com/hyuunnn/Hancell_sadari/main/sadari.cell",
+      "source_page": "https://github.com/hyuunnn/Hancell_sadari/blob/main/sadari.cell",
+      "redistribution": "not cleared"
+    },
+    {
+      "id": "random-name-picker",
+      "path": "data/corpus/files/542caa9a46b94a34f78f9cbf2522b43dfa12dc0e1b9a25188af5f39eadd27da0.cell",
+      "sha256": "542caa9a46b94a34f78f9cbf2522b43dfa12dc0e1b9a25188af5f39eadd27da0",
+      "url": "https://raw.githubusercontent.com/hyuunnn/Hancell_Random-Name-Picker/main/Random-Name-Picker.cell",
+      "source_page": "https://github.com/hyuunnn/Hancell_Random-Name-Picker/blob/main/Random-Name-Picker.cell",
+      "redistribution": "not cleared"
+    },
+    {
+      "id": "2048",
+      "path": "data/corpus/files/d1f772447c259665bbc45f8ed0ee1e82f0e60de7661deeaed7ab8a16fa73e34d.cell",
+      "sha256": "d1f772447c259665bbc45f8ed0ee1e82f0e60de7661deeaed7ab8a16fa73e34d",
+      "url": "https://raw.githubusercontent.com/paulkim0516/HanCell2048/master/2048.cell",
+      "source_page": "https://github.com/paulkim0516/HanCell2048/blob/master/2048.cell",
+      "redistribution": "not cleared"
+    },
+    {
+      "id": "heritage-date",
+      "path": "data/corpus/files/01f95dd4c12bd0eb8c892b99b84178661cf8c561ff827014c5ad3038896fb7ac.cell",
+      "sha256": "01f95dd4c12bd0eb8c892b99b84178661cf8c561ff827014c5ad3038896fb7ac",
+      "url": "https://ndisk2.youngjin.com/cd/9788931455205/cd1.zip",
+      "source_page": "https://www.youngjin.com/reader/pds/pds.asp?search=%C7%D1%BC%BF",
+      "redistribution": "not cleared",
+      "archive_sha256": "a293e2e1a410f7e6644d4a0eb9df0c606cc3bcc9c2a2956fc9c0448e9fd5df60",
+      "archive_member": "Chapter18/우리나라 문화유산_완성.cell"
+    },
+    {
+      "id": "government-contract",
+      "path": "data/corpus/files/14e61d5db091195d7c17ec94db0f4bd8347014461d33842a2d72ff69480f3d74.cell",
+      "sha256": "14e61d5db091195d7c17ec94db0f4bd8347014461d33842a2d72ff69480f3d74",
+      "url": "https://www.goe.go.kr/resource/goe/na/bbs_1943/2026/04/90fa5e18-2208-460e-a744-c988c3ad378e.cell",
+      "source_page": "https://www.goe.go.kr/goe/na/ntt/selectNttInfo.do?mi=10151&nttSn=2341820",
+      "redistribution": "not cleared"
+    },
+    {
+      "id": "government-field-trip",
+      "path": "data/corpus/files/3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84.cell",
+      "sha256": "3e91685e427633ff51ba369722031a38ec27a9306153e9cad080a3cbf746ea84",
+      "url": "https://www.goe.go.kr/resource/old/BBSMSTR_000000000028/BBS_202406270929441601.cell",
+      "source_page": "https://www.goe.go.kr/goe/na/ntt/selectNttInfo.do?mi=10151&nttSn=1045617",
+      "redistribution": "not cleared"
+    },
+    {
+      "id": "olympic-errors",
+      "path": "data/corpus/files/cdc9f478dcf4876f29a02db6d800c97718ad3f7fc5e4c3cdb38a820287265a56.cell",
+      "sha256": "cdc9f478dcf4876f29a02db6d800c97718ad3f7fc5e4c3cdb38a820287265a56",
+      "url": "https://ndisk2.youngjin.com/cd/9788931455205/cd1.zip",
+      "source_page": "https://www.youngjin.com/reader/pds/pds.asp?search=%C7%D1%BC%BF",
+      "redistribution": "not cleared",
+      "archive_sha256": "a293e2e1a410f7e6644d4a0eb9df0c606cc3bcc9c2a2956fc9c0448e9fd5df60",
+      "archive_member": "Chapter20/올림픽분석-대한민국 강세 종목.cell"
+    },
+    {
+      "id": "legacy-16e1a8d7",
+      "path": "data/legacy-research/public/16e1a8d7fc9724c30461f7b8074c00efdce04e4eba502d669a6b34e9f6a1d82b.cell",
+      "sha256": "16e1a8d7fc9724c30461f7b8074c00efdce04e4eba502d669a6b34e9f6a1d82b",
+      "url": "https://t1.daumcdn.net/cfile/tistory/237DEE4F515E292304",
+      "source_page": "https://ming0211.tistory.com/269",
+      "redistribution": "not cleared"
+    },
+    {
+      "id": "legacy-c0763e7e",
+      "path": "data/legacy-research/public/c0763e7e7b8dc241c4928ce3d8e008074083b7d6ec770bdada96f0983cb74e43.nxl",
+      "sha256": "c0763e7e7b8dc241c4928ce3d8e008074083b7d6ec770bdada96f0983cb74e43",
+      "url": "https://www.koreapost.go.kr/common/proc/745/bbs/98/fileDownLoad/30017423.do",
+      "source_page": "https://www.koreapost.go.kr/user/bbs/745/98/3432/bbsDataView/30022694.do",
+      "redistribution": "not cleared"
+    },
+    {
+      "id": "legacy-7f5384be",
+      "path": "data/legacy-research/public/7f5384be50c4b96ff5b2fed6d08993a0972a367972ff3f7743834629b91c5876.nxl",
+      "sha256": "7f5384be50c4b96ff5b2fed6d08993a0972a367972ff3f7743834629b91c5876",
+      "url": "https://jodal.koreapost.go.kr/common/proc/100/bbs/98/fileDownLoad/30019399.do",
+      "source_page": "https://jodal.koreapost.go.kr/user/bbs/100/98/1540/bbsDataView/30024265.do",
+      "redistribution": "not cleared"
+    },
+    {
+      "id": "legacy-fd446c1a",
+      "path": "data/legacy-research/public/fd446c1a00e9a6df5a2d79bb6df5e744e76df3efea95e96785e3f65746748dbb.cell",
+      "sha256": "fd446c1a00e9a6df5a2d79bb6df5e744e76df3efea95e96785e3f65746748dbb",
+      "url": "https://t1.daumcdn.net/cfile/tistory/150F434D510E5B932F",
+      "source_page": "https://maplestory.pe.kr/2436",
+      "redistribution": "not cleared"
+    },
+    {
+      "id": "holdout-07397",
+      "path": "data/corpus/files/07397bdb6315497184f9b706b4d16b24418ce82cf9a80c357ff25535270072d1.cell",
+      "sha256": "07397bdb6315497184f9b706b4d16b24418ce82cf9a80c357ff25535270072d1",
+      "url": "https://ndisk2.youngjin.com/cd/9788931455205/cd1.zip",
+      "source_page": "https://www.youngjin.com/reader/pds/pds.asp?search=%C7%D1%BC%BF",
+      "redistribution": "not cleared",
+      "archive_sha256": "a293e2e1a410f7e6644d4a0eb9df0c606cc3bcc9c2a2956fc9c0448e9fd5df60",
+      "archive_member_zip_decoded": "Chapter03/┐¼╜└╣«┴ª2_╜├└█.cell",
+      "archive_member": "Chapter03/연습문제2_시작.cell"
+    },
+    {
+      "id": "holdout-07728",
+      "path": "data/corpus/files/07728da7247e65c848856353132d622501d1843de25da22fc78aac7124c7814d.cell",
+      "sha256": "07728da7247e65c848856353132d622501d1843de25da22fc78aac7124c7814d",
+      "url": "https://ndisk2.youngjin.com/cd/9788931455205/cd1.zip",
+      "source_page": "https://www.youngjin.com/reader/pds/pds.asp?search=%C7%D1%BC%BF",
+      "redistribution": "not cleared",
+      "archive_sha256": "a293e2e1a410f7e6644d4a0eb9df0c606cc3bcc9c2a2956fc9c0448e9fd5df60",
+      "archive_member_zip_decoded": "Chapter20/┐¼╜└╣«┴ª2_╜├└█.cell",
+      "archive_member": "Chapter20/연습문제2_시작.cell"
+    },
+    {
+      "id": "holdout-0ab76",
+      "path": "data/corpus/files/0ab76e1bb926ba3e649f1c59b471230c5f241130197b50916463c47d82da0e89.cell",
+      "sha256": "0ab76e1bb926ba3e649f1c59b471230c5f241130197b50916463c47d82da0e89",
+      "url": "https://ndisk2.youngjin.com/cd/9788931455205/cd1.zip",
+      "source_page": "https://www.youngjin.com/reader/pds/pds.asp?search=%C7%D1%BC%BF",
+      "redistribution": "not cleared",
+      "archive_sha256": "a293e2e1a410f7e6644d4a0eb9df0c606cc3bcc9c2a2956fc9c0448e9fd5df60",
+      "archive_member_zip_decoded": "Chapter14/┐¼╜└╣«┴ª1_┐╧╝║.cell",
+      "archive_member": "Chapter14/연습문제1_완성.cell"
+    },
+    {
+      "id": "holdout-1bbe6",
+      "path": "data/corpus/files/1bbe6de4114adf33fbe74f07e0e30c1c1a534f86cfad8a68bc8aa918dc407a5f.cell",
+      "sha256": "1bbe6de4114adf33fbe74f07e0e30c1c1a534f86cfad8a68bc8aa918dc407a5f",
+      "url": "https://ndisk2.youngjin.com/cd/9788931455205/cd1.zip",
+      "source_page": "https://www.youngjin.com/reader/pds/pds.asp?search=%C7%D1%BC%BF",
+      "redistribution": "not cleared",
+      "archive_sha256": "a293e2e1a410f7e6644d4a0eb9df0c606cc3bcc9c2a2956fc9c0448e9fd5df60",
+      "archive_member_zip_decoded": "Chapter03/┐¼╜└╣«┴ª1_╜├└█.cell",
+      "archive_member": "Chapter03/연습문제1_시작.cell"
+    },
+    {
+      "id": "holdout-73b51",
+      "path": "data/corpus/files/73b510155b8a3886029b328f5c543e944388908e4831839fceeb86867c02bc3d.cell",
+      "sha256": "73b510155b8a3886029b328f5c543e944388908e4831839fceeb86867c02bc3d",
+      "url": "https://ndisk2.youngjin.com/cd/9788931455205/cd1.zip",
+      "source_page": "https://www.youngjin.com/reader/pds/pds.asp?search=%C7%D1%BC%BF",
+      "redistribution": "not cleared",
+      "archive_sha256": "a293e2e1a410f7e6644d4a0eb9df0c606cc3bcc9c2a2956fc9c0448e9fd5df60",
+      "archive_member_zip_decoded": "Chapter04/┐¼╜└╣«┴ª2_╜├└█.cell",
+      "archive_member": "Chapter04/연습문제2_시작.cell"
+    },
+    {
+      "id": "holdout-225fc",
+      "path": "data/corpus/files/225fc7092549807644397799f0d8a712ef5eedbc78d83bb26dc7302213b0eed8.cell",
+      "sha256": "225fc7092549807644397799f0d8a712ef5eedbc78d83bb26dc7302213b0eed8",
+      "url": "https://ndisk2.youngjin.com/cd/9788931455205/cd1.zip",
+      "source_page": "https://www.youngjin.com/reader/pds/pds.asp?search=%C7%D1%BC%BF",
+      "redistribution": "not cleared",
+      "archive_sha256": "a293e2e1a410f7e6644d4a0eb9df0c606cc3bcc9c2a2956fc9c0448e9fd5df60",
+      "archive_member_zip_decoded": "Chapter09/┐¼╜└╣«┴ª1_┐╧╝║.cell",
+      "archive_member": "Chapter09/연습문제1_완성.cell"
+    },
+    {
+      "id": "aso-hancell-native-ef52e90e5374",
+      "path": "data/course-source-20261105/workbooks/ef52e90e5374a45b981d635eaea0df0ad7be802d2589eaf3da49cfb35d217766.cell",
+      "sha256": "ef52e90e5374a45b981d635eaea0df0ad7be802d2589eaf3da49cfb35d217766",
+      "url": "https://asomedia.com/01_%EC%9E%90%EA%B2%A9%EC%A6%9D%EA%B5%90%EC%9E%AC/01_ITQ/25ITQ%ED%95%9C%EC%85%802022_%ED%95%99%EC%8A%B5%EC%9E%90%EB%A3%8C.zip",
+      "source_page": "https://aso.co.kr/library/reader/?mod=list&keyword=%ED%95%9C%EC%85%80",
+      "redistribution": "not cleared",
+      "archive_sha256": "c3f64116dcf7849f83221981caa82a759f816050d2340b7556b814218a8b1306",
+      "archive_member": "2025 이공자 ITQ 한셀 2022_학습 자료/소스 및 정답/소스 파일/출제유형 완전정복/출제유형 04/함수/유형04_날짜와 시간 함수_문제.cell"
+    },
+    {
+      "id": "aso-hancell-native-2efc67169410",
+      "path": "data/course-source-20261105/workbooks/2efc67169410eba97949d44c9058cf8a2598a5fd469c908d842548afddbe3424.cell",
+      "sha256": "2efc67169410eba97949d44c9058cf8a2598a5fd469c908d842548afddbe3424",
+      "url": "https://asomedia.com/01_%EC%9E%90%EA%B2%A9%EC%A6%9D%EA%B5%90%EC%9E%AC/01_ITQ/25ITQ%ED%95%9C%EC%85%802022_%ED%95%99%EC%8A%B5%EC%9E%90%EB%A3%8C.zip",
+      "source_page": "https://aso.co.kr/library/reader/?mod=list&keyword=%ED%95%9C%EC%85%80",
+      "redistribution": "not cleared",
+      "archive_sha256": "c3f64116dcf7849f83221981caa82a759f816050d2340b7556b814218a8b1306",
+      "archive_member": "2025 이공자 ITQ 한셀 2022_학습 자료/소스 및 정답/소스 파일/출제유형 완전정복/출제유형 04/함수/유형04_논리 함수_문제.cell"
+    },
+    {
+      "id": "aso-hancell-native-d79c3646f2c2",
+      "path": "data/course-source-20261105/workbooks/d79c3646f2c289cd215a3782ef6efa847c163abbef7f219aeef1d24284062c99.cell",
+      "sha256": "d79c3646f2c289cd215a3782ef6efa847c163abbef7f219aeef1d24284062c99",
+      "url": "https://asomedia.com/01_%EC%9E%90%EA%B2%A9%EC%A6%9D%EA%B5%90%EC%9E%AC/01_ITQ/25ITQ%ED%95%9C%EC%85%802022_%ED%95%99%EC%8A%B5%EC%9E%90%EB%A3%8C.zip",
+      "source_page": "https://aso.co.kr/library/reader/?mod=list&keyword=%ED%95%9C%EC%85%80",
+      "redistribution": "not cleared",
+      "archive_sha256": "c3f64116dcf7849f83221981caa82a759f816050d2340b7556b814218a8b1306",
+      "archive_member": "2025 이공자 ITQ 한셀 2022_학습 자료/소스 및 정답/소스 파일/출제유형 완전정복/출제유형 04/함수/유형04_데이터베이스 함수_문제.cell"
+    },
+    {
+      "id": "aso-hancell-native-9f1592d7d755",
+      "path": "data/course-source-20261105/workbooks/9f1592d7d755011d341c75106e380ab475b630002deeb93594f3dc2e7f81f2b7.cell",
+      "sha256": "9f1592d7d755011d341c75106e380ab475b630002deeb93594f3dc2e7f81f2b7",
+      "url": "https://asomedia.com/01_%EC%9E%90%EA%B2%A9%EC%A6%9D%EA%B5%90%EC%9E%AC/01_ITQ/25ITQ%ED%95%9C%EC%85%802022_%ED%95%99%EC%8A%B5%EC%9E%90%EB%A3%8C.zip",
+      "source_page": "https://aso.co.kr/library/reader/?mod=list&keyword=%ED%95%9C%EC%85%80",
+      "redistribution": "not cleared",
+      "archive_sha256": "c3f64116dcf7849f83221981caa82a759f816050d2340b7556b814218a8b1306",
+      "archive_member": "2025 이공자 ITQ 한셀 2022_학습 자료/소스 및 정답/소스 파일/출제유형 완전정복/출제유형 04/함수/유형04_문자열 함수_문제.cell"
+    },
+    {
+      "id": "aso-hancell-native-b5c21dda5bcc",
+      "path": "data/course-source-20261105/workbooks/b5c21dda5bcc65a10d4c853b7ba290afbd97e84ecdf6a2c2202b6af9f2efc4cc.cell",
+      "sha256": "b5c21dda5bcc65a10d4c853b7ba290afbd97e84ecdf6a2c2202b6af9f2efc4cc",
+      "url": "https://asomedia.com/01_%EC%9E%90%EA%B2%A9%EC%A6%9D%EA%B5%90%EC%9E%AC/01_ITQ/25ITQ%ED%95%9C%EC%85%802022_%ED%95%99%EC%8A%B5%EC%9E%90%EB%A3%8C.zip",
+      "source_page": "https://aso.co.kr/library/reader/?mod=list&keyword=%ED%95%9C%EC%85%80",
+      "redistribution": "not cleared",
+      "archive_sha256": "c3f64116dcf7849f83221981caa82a759f816050d2340b7556b814218a8b1306",
+      "archive_member": "2025 이공자 ITQ 한셀 2022_학습 자료/소스 및 정답/소스 파일/출제유형 완전정복/출제유형 04/함수/유형04_수학 및 삼각 함수_문제.cell"
+    },
+    {
+      "id": "aso-hancell-native-37e7a72b5abf",
+      "path": "data/course-source-20261105/workbooks/37e7a72b5abfd422998bba3079bc76b0b346617d865f57c2fe823c872c88eadd.cell",
+      "sha256": "37e7a72b5abfd422998bba3079bc76b0b346617d865f57c2fe823c872c88eadd",
+      "url": "https://asomedia.com/01_%EC%9E%90%EA%B2%A9%EC%A6%9D%EA%B5%90%EC%9E%AC/01_ITQ/25ITQ%ED%95%9C%EC%85%802022_%ED%95%99%EC%8A%B5%EC%9E%90%EB%A3%8C.zip",
+      "source_page": "https://aso.co.kr/library/reader/?mod=list&keyword=%ED%95%9C%EC%85%80",
+      "redistribution": "not cleared",
+      "archive_sha256": "c3f64116dcf7849f83221981caa82a759f816050d2340b7556b814218a8b1306",
+      "archive_member": "2025 이공자 ITQ 한셀 2022_학습 자료/소스 및 정답/소스 파일/출제유형 완전정복/출제유형 04/함수/유형04_찾기 및 참조 함수_문제.cell"
+    },
+    {
+      "id": "aso-hancell-native-fb9f499c2ac3",
+      "path": "data/course-source-20261105/workbooks/fb9f499c2ac35d0f2622a7711937f41addff10ec5ae6c64d0ccd58707af3727b.cell",
+      "sha256": "fb9f499c2ac35d0f2622a7711937f41addff10ec5ae6c64d0ccd58707af3727b",
+      "url": "https://asomedia.com/01_%EC%9E%90%EA%B2%A9%EC%A6%9D%EA%B5%90%EC%9E%AC/01_ITQ/25ITQ%ED%95%9C%EC%85%802022_%ED%95%99%EC%8A%B5%EC%9E%90%EB%A3%8C.zip",
+      "source_page": "https://aso.co.kr/library/reader/?mod=list&keyword=%ED%95%9C%EC%85%80",
+      "redistribution": "not cleared",
+      "archive_sha256": "c3f64116dcf7849f83221981caa82a759f816050d2340b7556b814218a8b1306",
+      "archive_member": "2025 이공자 ITQ 한셀 2022_학습 자료/소스 및 정답/소스 파일/출제유형 완전정복/출제유형 04/함수/유형04_통계 함수_문제.cell"
+    },
+    {
+      "id": "aso-hancell-native-647c4a5c23bd",
+      "path": "data/course-source-20261105/workbooks/647c4a5c23bd476610f0ebeb80b88ffaf7e39c1f6a0cfe2c87450ae6f613b7b7.cell",
+      "sha256": "647c4a5c23bd476610f0ebeb80b88ffaf7e39c1f6a0cfe2c87450ae6f613b7b7",
+      "url": "https://asomedia.com/01_%EC%9E%90%EA%B2%A9%EC%A6%9D%EA%B5%90%EC%9E%AC/01_ITQ/25ITQ%ED%95%9C%EC%85%802022_%ED%95%99%EC%8A%B5%EC%9E%90%EB%A3%8C.zip",
+      "source_page": "https://aso.co.kr/library/reader/?mod=list&keyword=%ED%95%9C%EC%85%80",
+      "redistribution": "not cleared",
+      "archive_sha256": "c3f64116dcf7849f83221981caa82a759f816050d2340b7556b814218a8b1306",
+      "archive_member": "2025 이공자 ITQ 한셀 2022_학습 자료/소스 및 정답/소스 파일/출제유형 완전정복/출제유형 04/함수/유형04_함수 부록_문제.cell"
+    },
+    {
+      "id": "aso-hancell-native-229414251182",
+      "path": "data/course-source-20261105/workbooks/229414251182fa85a476287808dc32cd8d78e8ea3f82b06f51d9d0e81f9df40e.cell",
+      "sha256": "229414251182fa85a476287808dc32cd8d78e8ea3f82b06f51d9d0e81f9df40e",
+      "url": "https://asomedia.com/01_%EC%9E%90%EA%B2%A9%EC%A6%9D%EA%B5%90%EC%9E%AC/01_ITQ/25ITQ%ED%95%9C%EC%85%802022_%ED%95%99%EC%8A%B5%EC%9E%90%EB%A3%8C.zip",
+      "source_page": "https://aso.co.kr/library/reader/?mod=list&keyword=%ED%95%9C%EC%85%80",
+      "redistribution": "not cleared",
+      "archive_sha256": "c3f64116dcf7849f83221981caa82a759f816050d2340b7556b814218a8b1306",
+      "archive_member": "2025 이공자 ITQ 한셀 2022_학습 자료/소스 및 정답/정답 파일/출제유형 완전정복/출제유형 04/함수/유형04_날짜와 시간 함수_정답.cell"
+    },
+    {
+      "id": "aso-hancell-native-28ccbc0ec351",
+      "path": "data/course-source-20261105/workbooks/28ccbc0ec3511626d3b3ef8bc1e3f6f5d7ae2990c9138cb93bbac5a92813e54b.cell",
+      "sha256": "28ccbc0ec3511626d3b3ef8bc1e3f6f5d7ae2990c9138cb93bbac5a92813e54b",
+      "url": "https://asomedia.com/01_%EC%9E%90%EA%B2%A9%EC%A6%9D%EA%B5%90%EC%9E%AC/01_ITQ/25ITQ%ED%95%9C%EC%85%802022_%ED%95%99%EC%8A%B5%EC%9E%90%EB%A3%8C.zip",
+      "source_page": "https://aso.co.kr/library/reader/?mod=list&keyword=%ED%95%9C%EC%85%80",
+      "redistribution": "not cleared",
+      "archive_sha256": "c3f64116dcf7849f83221981caa82a759f816050d2340b7556b814218a8b1306",
+      "archive_member": "2025 이공자 ITQ 한셀 2022_학습 자료/소스 및 정답/정답 파일/출제유형 완전정복/출제유형 04/함수/유형04_논리 함수_정답.cell"
+    },
+    {
+      "id": "aso-hancell-native-25263389a5a9",
+      "path": "data/course-source-20261105/workbooks/25263389a5a910757c1efb4d34c6a506b02c49a629c5acb570d87d1200a158fc.cell",
+      "sha256": "25263389a5a910757c1efb4d34c6a506b02c49a629c5acb570d87d1200a158fc",
+      "url": "https://asomedia.com/01_%EC%9E%90%EA%B2%A9%EC%A6%9D%EA%B5%90%EC%9E%AC/01_ITQ/25ITQ%ED%95%9C%EC%85%802022_%ED%95%99%EC%8A%B5%EC%9E%90%EB%A3%8C.zip",
+      "source_page": "https://aso.co.kr/library/reader/?mod=list&keyword=%ED%95%9C%EC%85%80",
+      "redistribution": "not cleared",
+      "archive_sha256": "c3f64116dcf7849f83221981caa82a759f816050d2340b7556b814218a8b1306",
+      "archive_member": "2025 이공자 ITQ 한셀 2022_학습 자료/소스 및 정답/정답 파일/출제유형 완전정복/출제유형 04/함수/유형04_데이터베이스 함수_정답.cell"
+    },
+    {
+      "id": "aso-hancell-native-29174acc6699",
+      "path": "data/course-source-20261105/workbooks/29174acc669932c244e9458563661a862f27e20d7b8dfec18146504da069f7b0.cell",
+      "sha256": "29174acc669932c244e9458563661a862f27e20d7b8dfec18146504da069f7b0",
+      "url": "https://asomedia.com/01_%EC%9E%90%EA%B2%A9%EC%A6%9D%EA%B5%90%EC%9E%AC/01_ITQ/25ITQ%ED%95%9C%EC%85%802022_%ED%95%99%EC%8A%B5%EC%9E%90%EB%A3%8C.zip",
+      "source_page": "https://aso.co.kr/library/reader/?mod=list&keyword=%ED%95%9C%EC%85%80",
+      "redistribution": "not cleared",
+      "archive_sha256": "c3f64116dcf7849f83221981caa82a759f816050d2340b7556b814218a8b1306",
+      "archive_member": "2025 이공자 ITQ 한셀 2022_학습 자료/소스 및 정답/정답 파일/출제유형 완전정복/출제유형 04/함수/유형04_문자열 함수_정답.cell"
+    },
+    {
+      "id": "aso-hancell-native-a16226ed6c62",
+      "path": "data/course-source-20261105/workbooks/a16226ed6c621775d2029fdaacfb7b00367009e10fe3499d79af08e4ba3fd988.cell",
+      "sha256": "a16226ed6c621775d2029fdaacfb7b00367009e10fe3499d79af08e4ba3fd988",
+      "url": "https://asomedia.com/01_%EC%9E%90%EA%B2%A9%EC%A6%9D%EA%B5%90%EC%9E%AC/01_ITQ/25ITQ%ED%95%9C%EC%85%802022_%ED%95%99%EC%8A%B5%EC%9E%90%EB%A3%8C.zip",
+      "source_page": "https://aso.co.kr/library/reader/?mod=list&keyword=%ED%95%9C%EC%85%80",
+      "redistribution": "not cleared",
+      "archive_sha256": "c3f64116dcf7849f83221981caa82a759f816050d2340b7556b814218a8b1306",
+      "archive_member": "2025 이공자 ITQ 한셀 2022_학습 자료/소스 및 정답/정답 파일/출제유형 완전정복/출제유형 04/함수/유형04_수학 및 삼각 함수_정답.cell"
+    },
+    {
+      "id": "aso-hancell-native-efb39f2eba61",
+      "path": "data/course-source-20261105/workbooks/efb39f2eba61bce641eafcb34ab6ff4a44f4837fb5d98d234bc13d417bc8345a.cell",
+      "sha256": "efb39f2eba61bce641eafcb34ab6ff4a44f4837fb5d98d234bc13d417bc8345a",
+      "url": "https://asomedia.com/01_%EC%9E%90%EA%B2%A9%EC%A6%9D%EA%B5%90%EC%9E%AC/01_ITQ/25ITQ%ED%95%9C%EC%85%802022_%ED%95%99%EC%8A%B5%EC%9E%90%EB%A3%8C.zip",
+      "source_page": "https://aso.co.kr/library/reader/?mod=list&keyword=%ED%95%9C%EC%85%80",
+      "redistribution": "not cleared",
+      "archive_sha256": "c3f64116dcf7849f83221981caa82a759f816050d2340b7556b814218a8b1306",
+      "archive_member": "2025 이공자 ITQ 한셀 2022_학습 자료/소스 및 정답/정답 파일/출제유형 완전정복/출제유형 04/함수/유형04_찾기 및 참조 함수_정답.cell"
+    },
+    {
+      "id": "aso-hancell-native-ea6693d533f3",
+      "path": "data/course-source-20261105/workbooks/ea6693d533f3a1528784e4b32c3309ac64c55e39d474f62a701b3aaf60367b9a.cell",
+      "sha256": "ea6693d533f3a1528784e4b32c3309ac64c55e39d474f62a701b3aaf60367b9a",
+      "url": "https://asomedia.com/01_%EC%9E%90%EA%B2%A9%EC%A6%9D%EA%B5%90%EC%9E%AC/01_ITQ/25ITQ%ED%95%9C%EC%85%802022_%ED%95%99%EC%8A%B5%EC%9E%90%EB%A3%8C.zip",
+      "source_page": "https://aso.co.kr/library/reader/?mod=list&keyword=%ED%95%9C%EC%85%80",
+      "redistribution": "not cleared",
+      "archive_sha256": "c3f64116dcf7849f83221981caa82a759f816050d2340b7556b814218a8b1306",
+      "archive_member": "2025 이공자 ITQ 한셀 2022_학습 자료/소스 및 정답/정답 파일/출제유형 완전정복/출제유형 04/함수/유형04_통계 함수_정답.cell"
+    },
+    {
+      "id": "aso-hancell-native-be27242b5872",
+      "path": "data/course-source-20261105/workbooks/be27242b58721be2b5d9254b35a25918dea1831e39d4183b7281649aba646499.cell",
+      "sha256": "be27242b58721be2b5d9254b35a25918dea1831e39d4183b7281649aba646499",
+      "url": "https://asomedia.com/01_%EC%9E%90%EA%B2%A9%EC%A6%9D%EA%B5%90%EC%9E%AC/01_ITQ/25ITQ%ED%95%9C%EC%85%802022_%ED%95%99%EC%8A%B5%EC%9E%90%EB%A3%8C.zip",
+      "source_page": "https://aso.co.kr/library/reader/?mod=list&keyword=%ED%95%9C%EC%85%80",
+      "redistribution": "not cleared",
+      "archive_sha256": "c3f64116dcf7849f83221981caa82a759f816050d2340b7556b814218a8b1306",
+      "archive_member": "2025 이공자 ITQ 한셀 2022_학습 자료/소스 및 정답/정답 파일/출제유형 완전정복/출제유형 04/함수/유형04_함수 부록_정답.cell"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "fixture": "olympic-errors", "kind": "genuine_hancell", "oracle": "manually_checked_original_package_xml", "sha256": "cdc9f478dcf4876f29a02db6d800c97718ad3f7fc5e4c3cdb38a820287265a56",
+  "sheets": [{"name": "동계올림픽-대한민국", "sheet_id": "1", "visibility": "visible", "part": "xl/worksheets/sheet1.xml", "cells": {
+    "T16": {"attributes": {"t": "e"}, "formula": {"text": "S16/SUM($S$16:$S$30)", "attributes": {}}, "v": {"state": "present", "text": "#DIV/0!"}}
+  }}], "formula_cache_freshness": "unknown"
+}

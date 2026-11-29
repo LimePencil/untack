@@ -1,0 +1,164 @@
+{
+  "report": "OLDER_CHART_XLMATH_20261028",
+  "date": "2026-10-28",
+  "production_changes": false,
+  "historical_baseline_unchanged": true,
+  "new_originals": 1,
+  "source": {
+    "bytes": 174752,
+    "sha256": "25b1ccefb8ba6d44d12cf0f9af759ecaf8c3935ffc977ba8221f7ca077fc7ae8",
+    "origin": "https://archive.org/details/XLMATH20_ZIP"
+  },
+  "source_counts": {
+    "physical_records": 7991,
+    "substreams": 14,
+    "charts": 9,
+    "chart_records": 816,
+    "DATALINK": 78,
+    "named_links": 50,
+    "direct_links": 28,
+    "REFST": 0,
+    "multiple_area_links": 0,
+    "NAME": 186,
+    "matches_to_prior_unresolved_required_names": 0
+  },
+  "model_observation": {
+    "scope": "Chart records, links, named expressions/provenance and full NAME flags independently verified; sheet/cell counts are model observations, not full cell-source validation.",
+    "sheets": 4,
+    "cells": 5272,
+    "defined_names": 186,
+    "charts": 9,
+    "retained_chart_records": 816,
+    "links": 78,
+    "named_links": 50,
+    "resolved_named_links": 50,
+    "chart_decode_errors": 0
+  },
+  "independent_review": {
+    "status": "PASS",
+    "checks": 35748,
+    "complete_chart_records_verified": 816,
+    "links_verified": 78,
+    "source_derived_named_expressions_verified": 50,
+    "full_u16_NAME_flags_verified": 186,
+    "author_files_preserved": 36,
+    "input_pins_verified": 109,
+    "author_low_byte_flags_limitation_records": 1,
+    "reader_flag_values_correct": true,
+    "export_scope": "Complete retained receipt/hash only; no independent rendering/parity",
+    "cells_scope": "Model observation; not full source-cell validation"
+  },
+  "public_gate": {
+    "production_unchanged_from_pr191": true,
+    "inherited_public_tests": {
+      "rust_passed": 1048,
+      "python_passed": 47,
+      "rust_ignored": 17,
+      "log_sha256": "732c7912bf5e5aec81bfdef6dc2833c48b54dadeb802a842b9c8db3ac52d759d"
+    },
+    "fresh_local_links": {
+      "maintained": 12,
+      "additional": 2
+    },
+    "new_public_test_run": false
+  },
+  "pins": [
+    {
+      "path": "data/issue-closure-20261027/older-chart-original-followup/FINDINGS.md",
+      "bytes": 6985,
+      "sha256": "e7cecffe8e7ebbd82cf6674c558b991344ceec6503037dab5c4708181e42a051"
+    },
+    {
+      "path": "data/issue-closure-20261027/older-chart-original-followup/check_sources.py",
+      "bytes": 7401,
+      "sha256": "df924b1948b5ec02f0d6bc357af2a1d3821763434f7dbf47b1e02ab970ed7eb3"
+    },
+    {
+      "path": "data/issue-closure-20261027/older-chart-original-followup/source-checks.json",
+      "bytes": 166977,
+      "sha256": "9255559e03a752f500aa5e841bc18c9283ba2e339f0c1a39ba9a7061df93654e"
+    },
+    {
+      "path": "data/issue-closure-20261027/older-chart-original-followup/new-original-manifest.json",
+      "bytes": 593,
+      "sha256": "e0614410401678daa512de5da91db5006ca498c7491dec96c6597ac459d8f29e"
+    },
+    {
+      "path": "data/issue-closure-20261027/older-chart-original-followup/artifact-identities.json",
+      "bytes": 4918,
+      "sha256": "92a6d43f278fd2d72d7a697572080a4505e716aa9a979e9e02fad66611cd6b93"
+    },
+    {
+      "path": "data/issue-closure-20261027/xlmath-reader-validation/receipts.json",
+      "bytes": 1920,
+      "sha256": "3f217e72434b0a72569dc20bdc0221f2c5f2e300537c43d6685eec6355073791"
+    },
+    {
+      "path": "data/issue-closure-20261027/xlmath-reader-validation/model-observation.json",
+      "bytes": 282,
+      "sha256": "67f82e70c5b07db539a18a68162a96b0c03afdc2264d471848bdd6d6253c152f"
+    },
+    {
+      "path": "data/issue-closure-20261027/xlmath-reader-validation/extract.stdout",
+      "bytes": 5270389,
+      "sha256": "710232cc762181d01db74497d51f8078de309f21d563d306261c0848e18412df"
+    },
+    {
+      "path": "data/issue-closure-20261027/xlmath-reader-validation/export.stdout",
+      "bytes": 77655,
+      "sha256": "774027144451f962a588dbccf826d396f8ab9759ce1b9ebb65c2f664a41afd7f"
+    },
+    {
+      "path": "data/issue-closure-20261027/older-chart-original-followup/independent-review/FINDINGS.md",
+      "bytes": 7147,
+      "sha256": "ca9eba399d35b516b7a47fc5af9b4dbb2a22a180aa0d270a34ad6f34f8d3480b"
+    },
+    {
+      "path": "data/issue-closure-20261027/older-chart-original-followup/independent-review/verify_review.py",
+      "bytes": 14852,
+      "sha256": "2731be93c5f23b4a61457baf666cbffbf20b462644b8c13667569538b4ab9493"
+    },
+    {
+      "path": "data/issue-closure-20261027/older-chart-original-followup/independent-review/checks.json",
+      "bytes": 33519,
+      "sha256": "e2e897f7c7c7674df5071d19c19264ebd02b73112ecc5fa8d469a9f7e617d9a6"
+    },
+    {
+      "path": "data/issue-closure-20261027/older-chart-original-followup/independent-review/report-hashes.json",
+      "bytes": 382,
+      "sha256": "fb8dc5d0b55a44639be7a1a87fc724562425ec37a352cf957850c5d8e9dc0015"
+    }
+  ],
+  "limitations": [
+    "No missing REFST/multiple-area witness or companion found.",
+    "Prior170 unresolved links unchanged.",
+    "No formula evaluation, chart rendering, cache freshness or full baseline recheck."
+  ],
+  "runtime_summary": {
+    "source_sha256": "25b1ccefb8ba6d44d12cf0f9af759ecaf8c3935ffc977ba8221f7ca077fc7ae8",
+    "binary_sha256": "5f8baf90914363676278e67859f17ec47c5eef7034f96aa44f13acd99d35f4df",
+    "production_commit": "0b279704fbb7d89ee18f9260d450915c4fb19e63",
+    "same_production_code_as_main": "66f3962b0e663266c0c9e39426a283425336fa01",
+    "records": [
+      {
+        "operation": "extract",
+        "exit_code": 2,
+        "stdout_bytes": 5270389,
+        "stdout_sha256": "710232cc762181d01db74497d51f8078de309f21d563d306261c0848e18412df",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "elapsed_seconds": 0.378
+      },
+      {
+        "operation": "export",
+        "exit_code": 2,
+        "stdout_bytes": 77655,
+        "stdout_sha256": "774027144451f962a588dbccf826d396f8ab9759ce1b9ebb65c2f664a41afd7f",
+        "stderr_bytes": 0,
+        "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "elapsed_seconds": 0.115
+      }
+    ],
+    "scope": "Current-reader extraction and export receipts verified; independent source/model review is limited to the fields stated separately. Exact commands remain in the pinned private receipt."
+  }
+}

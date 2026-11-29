@@ -1,0 +1,369 @@
+//! A bounded JSON-lines transport over one immutable, hash-identified workbook.
+use crate::{
+    args::{DEFAULT_CHUNK_BYTES, SheetArgs},
+    cache::Cache,
+    commands::{chunk_page_error, chunk_sheet_error},
+    input::check_output_limit,
+};
+use serde::Deserialize;
+use serde_json::json;
+use std::{
+    io::{self, BufRead, Read, Write},
+    num::NonZeroU64,
+    path::{Path, PathBuf},
+};
+use untack_core::{
+    address::CellRange,
+    chunks::{ChunkPageRequest, ChunkPager, ChunkSelection},
+    extract::extract_path,
+    limits::Limits,
+    model::{ExtractionStatus, Workbook},
+    query::{self, FindRequest, InspectRequest, QueryOptions, ReadRequest, ResponseStatus},
+};
+
+type Error = (String, String);
+
+#[derive(Deserialize)]
+#[serde(tag = "operation", rename_all = "snake_case", deny_unknown_fields)]
+enum Request {
+    Sheets {
+        #[serde(default = "yes")]
+        include_hidden: bool,
+        #[serde(default = "inventory_budget")]
+        max_output_bytes: u64,
+    },
+    Chunks {
+        page_size: NonZeroU64,
+        continuation: Option<String>,
+        sheet_id: Option<String>,
+        range: Option<CellRange>,
+        #[serde(default = "yes")]
+        include_hidden: bool,
+        #[serde(default)]
+        include_pictures: bool,
+        #[serde(default = "default_chunk_bytes")]
+        chunk_bytes: u64,
+        max_output_bytes: Option<u64>,
+    },
+    Inspect {
+        #[serde(default)]
+        options: QueryOptions,
+        #[serde(default = "preview")]
+        preview_cells: u64,
+    },
+    Find {
+        query: String,
+        #[serde(default)]
+        sheet: Option<String>,
+        #[serde(default)]
+        sheet_id: Option<String>,
+        #[serde(default)]
+        options: QueryOptions,
+        #[serde(default = "yes")]
+        case_sensitive: bool,
+        #[serde(default)]
+        include_formulas: bool,
+        #[serde(default)]
+        include_annotations: bool,
+        #[serde(default = "radius")]
+        context_radius: u32,
+    },
+    Read {
+        #[serde(default)]
+        sheet: Option<String>,
+        #[serde(default)]
+        sheet_id: Option<String>,
+        range: CellRange,
+        #[serde(default)]
+        options: QueryOptions,
+        #[serde(default)]
+        cells_only: bool,
+    },
+}
+fn yes() -> bool {
+    true
+}
+fn inventory_budget() -> u64 {
+    65536
+}
+fn default_chunk_bytes() -> u64 {
+    DEFAULT_CHUNK_BYTES
+}
+fn preview() -> u64 {
+    5
+}
+fn radius() -> u32 {
+    1
+}
+
+fn sheet_args(sheet: Option<String>, sheet_id: Option<String>) -> Result<SheetArgs, Error> {
+    if sheet.is_some() && sheet_id.is_some() {
+        return Err((
+            "invalid_request".into(),
+            "sheet and sheet_id are mutually exclusive".into(),
+        ));
+    }
+    Ok(SheetArgs { sheet, sheet_id })
+}
+
+fn response(
+    workbook: &Workbook,
+    chunk_pager: &mut ChunkPager<'_>,
+    limits: &Limits,
+    line: &[u8],
+) -> Result<(Vec<u8>, bool), Error> {
+    let request: Request = serde_json::from_slice(line)
+        .map_err(|error| ("invalid_request".into(), error.to_string()))?;
+    let result = match request {
+        Request::Sheets {
+            include_hidden,
+            max_output_bytes,
+        } => {
+            if max_output_bytes == 0 || max_output_bytes > limits.max_output_bytes {
+                return Err((
+                    "invalid_limit".into(),
+                    "inventory output budget exceeds configured ceiling".into(),
+                ));
+            }
+            return crate::sheets::inventory_json(workbook, include_hidden, max_output_bytes)
+                .map(|bytes| (bytes, false))
+                .map_err(|e| (e.code, e.message));
+        }
+        Request::Chunks {
+            page_size,
+            continuation,
+            sheet_id,
+            range,
+            include_hidden,
+            include_pictures,
+            chunk_bytes,
+            max_output_bytes,
+        } => {
+            let max_output_bytes = max_output_bytes.unwrap_or(limits.max_output_bytes);
+            check_output_limit(max_output_bytes, limits)?;
+            let request = ChunkPageRequest {
+                page_size,
+                continuation: continuation.as_deref(),
+            };
+            if let Some(id) = sheet_id.as_deref()
+                && workbook.sheet_by_id(id).is_none()
+            {
+                return Err(chunk_sheet_error(
+                    workbook,
+                    limits,
+                    Some(request),
+                    (
+                        "unknown_sheet".into(),
+                        format!("no sheet has exact ID {id:?}"),
+                    ),
+                ));
+            }
+            let page = if include_pictures {
+                ChunkPager::page_with_pictures
+            } else {
+                ChunkPager::page
+            };
+            let page = page(
+                chunk_pager,
+                ChunkSelection {
+                    sheet_id: sheet_id.as_deref(),
+                    range,
+                    include_hidden,
+                    chunk_bytes,
+                },
+                request,
+                &Limits {
+                    max_output_bytes,
+                    ..limits.clone()
+                },
+            )
+            .map_err(chunk_page_error)?;
+            return Ok((
+                page.bytes,
+                page.response_status == ResponseStatus::Truncated,
+            ));
+        }
+        Request::Inspect {
+            options,
+            preview_cells,
+        } => query::inspect(
+            workbook,
+            &InspectRequest {
+                options,
+                preview_cells,
+            },
+            limits,
+        ),
+        Request::Find {
+            query,
+            sheet,
+            sheet_id,
+            options,
+            case_sensitive,
+            include_formulas,
+            include_annotations,
+            context_radius,
+        } => {
+            let (sheet, exact_id) = sheet_args(sheet, sheet_id)?.into_query_parts();
+            let request = FindRequest {
+                options,
+                query,
+                sheet,
+                case_sensitive,
+                include_formulas,
+                context_radius,
+            };
+            if include_annotations {
+                let selector = request
+                    .sheet
+                    .as_deref()
+                    .filter(|_| exact_id)
+                    .map(query::SheetSelector::Id);
+                query::find_with_annotations(workbook, &request, limits, selector)
+            } else if exact_id {
+                query::find_by_sheet_id(workbook, &request, limits)
+            } else {
+                query::find(workbook, &request, limits)
+            }
+        }
+        Request::Read {
+            sheet,
+            sheet_id,
+            range,
+            options,
+            cells_only,
+        } => {
+            let (sheet, exact_id) = sheet_args(sheet, sheet_id)?.into_query_parts();
+            let request = ReadRequest {
+                options,
+                sheet: sheet.ok_or_else(|| {
+                    (
+                        "invalid_request".into(),
+                        "read requires sheet or sheet_id".into(),
+                    )
+                })?,
+                range,
+                cells_only,
+            };
+            if exact_id {
+                query::read_by_sheet_id(workbook, &request, limits)
+            } else {
+                query::read(workbook, &request, limits)
+            }
+        }
+    }
+    .map_err(|e| (e.code, e.message))?;
+    let truncated = result.response_status == ResponseStatus::Truncated;
+    // Query encoding already obeys its request budget. The configured ceiling
+    // also applies here; the output is the ordinary query response, unwrapped.
+    query::bounded_json(&result, limits.max_output_bytes)
+        .map(|bytes| (bytes, truncated))
+        .map_err(|e| (e.code, e.message))
+}
+
+pub fn run(
+    file: &Path,
+    limits_path: Option<&PathBuf>,
+    password_path: Option<&Path>,
+    cache_dir: Option<&Path>,
+    max_cache_bytes: u64,
+    max_requests: u64,
+    max_request_bytes: u64,
+) -> Result<u8, Error> {
+    if !(1..=1000).contains(&max_requests) || !(1..=65536).contains(&max_request_bytes) {
+        return Err((
+            "invalid_limit".into(),
+            "session allows 1..1000 requests of 1..65536 bytes each".into(),
+        ));
+    }
+    let limits = crate::input::load_limits(limits_path)?;
+    if !(1024..=8 * 1024 * 1024 * 1024).contains(&max_cache_bytes) {
+        return Err((
+            "invalid_limit".into(),
+            "cache entry limit must be between 1024 bytes and 8 GiB".into(),
+        ));
+    }
+    let cache = if password_path.is_none() {
+        cache_dir
+            .map(|directory| Cache::prepare(directory, file, &limits, max_cache_bytes))
+            .transpose()
+            .map_err(|error| ("cache_io".into(), error.to_string()))?
+    } else {
+        None
+    };
+    let workbook = if let Some(workbook) = cache.as_ref().and_then(Cache::load) {
+        workbook
+    } else {
+        let workbook = if let Some(path) = password_path {
+            let password = crate::input::read_password(path)?;
+            untack_core::password::extract_path(file, &password, &limits)
+        } else {
+            let remaining = cache.as_ref().map(|cache| cache.remaining_limits(&limits));
+            extract_path(file, remaining.as_ref().unwrap_or(&limits))
+        }
+        .map_err(|e| ("extraction_failed".into(), e.to_string()))?;
+        if let Some(cache) = &cache {
+            // Cache writes are optional. A full disk or an entry-size limit
+            // must not discard a successfully extracted snapshot.
+            let _ = cache.save(&workbook);
+        }
+        workbook
+    };
+    let mut status = match workbook.extraction_status {
+        ExtractionStatus::CompleteForSupportedScope => 0,
+        ExtractionStatus::Partial => 2,
+        ExtractionStatus::Unsupported | ExtractionStatus::Failed => 1,
+    };
+    let mut input = io::stdin().lock();
+    let mut output = io::stdout().lock();
+    let mut count = 0;
+    let mut line = Vec::new();
+    let mut chunk_pager = ChunkPager::new(&workbook);
+    loop {
+        line.clear();
+        // Take bounds allocation even when an input line has no newline.
+        input
+            .by_ref()
+            .take(max_request_bytes + 1)
+            .read_until(b'\n', &mut line)
+            .map_err(|e| ("stdin_io".into(), e.to_string()))?;
+        if line.is_empty() {
+            break;
+        }
+        if line.len() as u64 > max_request_bytes || count == max_requests {
+            return Err((
+                "session_limit".into(),
+                "request byte/count limit exceeded; session stopped".into(),
+            ));
+        }
+        count += 1;
+        let bytes = match response(&workbook, &mut chunk_pager, &limits, &line) {
+            Ok((bytes, truncated)) => {
+                if truncated && status == 0 {
+                    status = 2;
+                }
+                bytes
+            }
+            Err((code, message)) => {
+                status = 1;
+                let encode = |message: &str| {
+                    query::bounded_json(
+                        &json!({"error": {"code": code, "message": message}}),
+                        limits.max_output_bytes,
+                    )
+                };
+                encode(&message)
+                    .or_else(|e| match e.code.as_str() {
+                        "output_limit" => encode("error details exceed the output budget"),
+                        _ => Err(e),
+                    })
+                    .map_err(|e| (e.code, e.message))?
+            }
+        };
+        output
+            .write_all(&bytes)
+            .and_then(|()| output.flush())
+            .map_err(|e| ("stdout_io".into(), e.to_string()))?;
+    }
+    Ok(status)
+}

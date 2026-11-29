@@ -1,0 +1,1 @@
+{"fixture": "duplicate-part", "kind": "synthetic_ooxml", "oracle": "author_known_inputs_and_package_xml", "duplicate_part": "xl/workbook.xml", "duplicate_count": 2, "expected_support_status": "failed", "failure_reason": "ambiguous_duplicate_zip_member"}
