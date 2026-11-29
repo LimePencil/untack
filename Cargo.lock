@@ -799,7 +799,7 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "untack-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "clap",
  "msoffice-crypto",
@@ -812,7 +812,7 @@ dependencies = [
 
 [[package]]
 name = "untack-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "calamine",
  "cfb",
@@ -830,7 +830,7 @@ dependencies = [
 
 [[package]]
 name = "untack-wasm"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "untack-core",
 ]
