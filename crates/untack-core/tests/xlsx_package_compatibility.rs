@@ -246,6 +246,56 @@ fn incomplete_packages_keep_xml_relationship_and_format_validation() {
 }
 
 #[test]
+fn optional_recovery_reads_a_declared_unlinked_shared_string_part() {
+    use untack_core::spreadsheet::{self, OpenOptions, Selection};
+
+    let mut entries = parts();
+    let (_, worksheet) = entries
+        .iter_mut()
+        .find(|(name, _)| name == "xl/worksheets/sheet1.xml")
+        .unwrap();
+    *worksheet = format!(
+        r#"<x:worksheet xmlns:x="{MAIN}"><x:sheetData><x:row r="1"><x:c r="A1" t="s"><x:v>0</x:v></x:c></x:row></x:sheetData></x:worksheet>"#
+    ).into_bytes();
+    entries.push((
+        "xl/sharedStrings.xml".into(),
+        format!(r#"<x:sst xmlns:x="{MAIN}"><x:si><x:t>Shared evidence</x:t></x:si></x:sst>"#)
+            .into_bytes(),
+    ));
+    let limits = Limits::default();
+    let options = OpenOptions {
+        recover_sheets: true,
+        ..OpenOptions::default()
+    };
+    let untyped = zip_parts(&entries, CompressionMethod::Stored);
+    assert!(spreadsheet::extract_bytes_with_options(untyped, &limits, options).is_err());
+    let (_, manifest) = entries
+        .iter_mut()
+        .find(|(name, _)| name == "[Content_Types].xml")
+        .unwrap();
+    *manifest = String::from_utf8_lossy(manifest).replace(
+        "</Types>",
+        r#"<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>"#,
+    ).into_bytes();
+    let input = zip_parts(&entries, CompressionMethod::Stored);
+    assert!(extract_bytes(input.clone(), &limits).is_err());
+    assert!(extract_saved_values_bytes(input.clone(), &limits).is_err());
+    let view = spreadsheet::extract_bytes_with_options(input, &limits, options)
+        .unwrap()
+        .bounded_json(Selection::default(), &limits)
+        .unwrap();
+    let view: serde_json::Value = serde_json::from_slice(&view).unwrap();
+    assert_eq!(view["sheets"][0]["cells"][0][2], "Shared evidence");
+    assert!(
+        view["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|diagnostic| diagnostic["code"] == "implicit_workbook_resource")
+    );
+}
+
+#[test]
 fn unlinked_canonical_workbook_parts_use_their_spreadsheet_contents() {
     let mut entries = parts();
     entries.retain(|(path, _)| !matches!(path.as_str(), "[Content_Types].xml" | "_rels/.rels"));

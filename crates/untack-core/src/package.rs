@@ -662,10 +662,10 @@ impl Package {
         target: &str,
         content_type: &str,
         relationships: &[Relationship],
+        recover_declared: bool,
     ) -> Option<&str> {
         let complete_manifest = self.contains(CONTENT_TYPES_PART) && self.contains(ROOT_RELS);
-        if complete_manifest
-            || !self.workbook_part.eq_ignore_ascii_case(WORKBOOK_PART)
+        if !self.workbook_part.eq_ignore_ascii_case(WORKBOOK_PART)
             || relationships.iter().any(|rel| {
                 rel.resolved_target
                     .as_deref()
@@ -674,7 +674,9 @@ impl Package {
         {
             return None;
         }
-        self.canonical_compatible_part(target, content_type)
+        let part = self.canonical_compatible_part(target, content_type)?;
+        (!complete_manifest || (recover_declared && self.content_type(part) == Some(content_type)))
+            .then_some(part)
     }
 
     fn canonical_compatible_part(&self, part: &str, content_type: &str) -> Option<&str> {
