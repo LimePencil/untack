@@ -15,12 +15,13 @@ const MAX_WORKBOOK_OUTPUT_BYTES: u32 = 64 * 1024 * 1024;
 
 struct Buffers {
     input: Option<Vec<u8>>,
+    sheet_indices: Option<Vec<u32>>,
     output: Vec<u8>,
 }
 
 thread_local! {
     static BUFFERS: RefCell<Buffers> = const {
-        RefCell::new(Buffers { input: None, output: Vec::new() })
+        RefCell::new(Buffers { input: None, sheet_indices: None, output: Vec::new() })
     };
     static SPREADSHEET: RefCell<Option<spreadsheet::Spreadsheet>> = const { RefCell::new(None) };
 }
@@ -62,7 +63,10 @@ pub extern "C" fn input_buffer(len: u32) -> *mut u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn spreadsheet_input_buffer(len: u32, input_profile: u32) -> *mut u8 {
     let Some(limits) = spreadsheet_limits(input_profile) else {
-        BUFFERS.with_borrow_mut(|buffers| buffers.input = None);
+        BUFFERS.with_borrow_mut(|buffers| {
+            buffers.input = None;
+            buffers.sheet_indices = None;
+        });
         spreadsheet_error(Status::InvalidSelection, "Unknown input profile");
         return ptr::null_mut();
     };
@@ -72,6 +76,7 @@ pub extern "C" fn spreadsheet_input_buffer(len: u32, input_profile: u32) -> *mut
 fn allocate_input(len: u32, max_bytes: u64) -> *mut u8 {
     BUFFERS.with_borrow_mut(|buffers| {
         buffers.input = None;
+        buffers.sheet_indices = None;
         buffers.output.clear();
         if let Err(error) = Limits::check("input bytes", u64::from(len), max_bytes) {
             buffers.output = error.to_string().into_bytes();
@@ -87,6 +92,40 @@ fn allocate_input(len: u32, max_bytes: u64) -> *mut u8 {
         input.resize(len, 0);
         let pointer = input.as_mut_ptr();
         buffers.input = Some(input);
+        pointer
+    })
+}
+
+// After allocating the workbook, the host fills this slice with little-endian u32 indices.
+// Zero indices stage an explicit catalog-only selection.
+#[unsafe(no_mangle)]
+pub extern "C" fn alloc_spreadsheet_sheets(count: u32) -> *mut u32 {
+    BUFFERS.with_borrow_mut(|buffers| {
+        buffers.sheet_indices = None;
+        buffers.output.clear();
+        if buffers.input.is_none() {
+            buffers.output = b"missing workbook input".to_vec();
+            return ptr::null_mut();
+        }
+        if let Err(error) = Limits::check(
+            "spreadsheet sheet indices",
+            u64::from(count),
+            Limits::default().max_sheets,
+        ) {
+            buffers.output = error.to_string().into_bytes();
+            return ptr::null_mut();
+        }
+
+        let mut indices = Vec::new();
+        let count = count as usize;
+        if let Err(error) = indices.try_reserve_exact(count) {
+            buffers.output =
+                format!("could not allocate spreadsheet sheet indices: {error}").into_bytes();
+            return ptr::null_mut();
+        }
+        indices.resize(count, 0);
+        let pointer = indices.as_mut_ptr();
+        buffers.sheet_indices = Some(indices);
         pointer
     })
 }
@@ -144,9 +183,53 @@ pub extern "C" fn open_spreadsheet_with_options(
     sheet_limit: u32,
     input_profile: u32,
 ) -> u32 {
+    open_staged_spreadsheet(
+        include_charts,
+        recover_sheets,
+        sheet_limit,
+        input_profile,
+        false,
+    )
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn open_spreadsheet_with_selection(
+    include_charts: u32,
+    recover_sheets: u32,
+    sheet_limit: u32,
+    input_profile: u32,
+) -> u32 {
+    open_staged_spreadsheet(
+        include_charts,
+        recover_sheets,
+        sheet_limit,
+        input_profile,
+        true,
+    )
+}
+
+fn open_staged_spreadsheet(
+    include_charts: u32,
+    recover_sheets: u32,
+    sheet_limit: u32,
+    input_profile: u32,
+    use_sheet_indices: bool,
+) -> u32 {
     SPREADSHEET.with_borrow_mut(|snapshot| *snapshot = None);
-    let Some(input) = BUFFERS.with_borrow_mut(|buffers| buffers.input.take()) else {
+    let (input, staged_indices) = take_staged_workbook();
+    let Some(input) = input else {
         return spreadsheet_error(Status::Error, "missing workbook input");
+    };
+    let sheet_indices = if use_sheet_indices {
+        let Some(indices) = staged_indices else {
+            return spreadsheet_error(
+                Status::InvalidSelection,
+                "missing spreadsheet sheet indices",
+            );
+        };
+        Some(indices)
+    } else {
+        None
     };
     let include_charts = match include_charts {
         0 => false,
@@ -165,6 +248,7 @@ pub extern "C" fn open_spreadsheet_with_options(
         include_charts,
         recover_sheets,
         sheet_limit: std::num::NonZeroU32::new(sheet_limit),
+        sheet_indices,
     };
     let snapshot = match spreadsheet::extract_bytes_with_options(input, &limits, options) {
         Ok(snapshot) => snapshot,
@@ -250,6 +334,7 @@ fn read_spreadsheet_selection(
 ) -> u32 {
     use spreadsheet::{ProjectionError, ProjectionMode, Selection};
 
+    BUFFERS.with_borrow_mut(|buffers| buffers.sheet_indices = None);
     let mode = match mode {
         0 => ProjectionMode::All,
         1 => ProjectionMode::Metadata,
@@ -309,7 +394,10 @@ fn read_spreadsheet_selection(
 #[unsafe(no_mangle)]
 pub extern "C" fn close_spreadsheet() {
     SPREADSHEET.with_borrow_mut(|snapshot| *snapshot = None);
-    BUFFERS.with_borrow_mut(|buffers| buffers.output = Vec::new());
+    BUFFERS.with_borrow_mut(|buffers| {
+        buffers.sheet_indices = None;
+        buffers.output = Vec::new();
+    });
 }
 
 fn spreadsheet_error(status: Status, error: impl std::fmt::Display) -> u32 {
@@ -317,7 +405,7 @@ fn spreadsheet_error(status: Status, error: impl std::fmt::Display) -> u32 {
 }
 
 fn export_input(export: impl FnOnce(Vec<u8>) -> Result<(Status, Vec<u8>), String>) -> u32 {
-    let input = BUFFERS.with_borrow_mut(|buffers| buffers.input.take());
+    let (input, _) = take_staged_workbook();
     let result = input
         .ok_or_else(|| "missing workbook input".into())
         .and_then(export);
@@ -326,6 +414,10 @@ fn export_input(export: impl FnOnce(Vec<u8>) -> Result<(Status, Vec<u8>), String
         Err(error) => (Status::Error, error.into_bytes()),
     };
     write_output(status, output)
+}
+
+fn take_staged_workbook() -> (Option<Vec<u8>>, Option<Vec<u32>>) {
+    BUFFERS.with_borrow_mut(|buffers| (buffers.input.take(), buffers.sheet_indices.take()))
 }
 
 fn write_output(status: Status, output: Vec<u8>) -> u32 {
@@ -342,7 +434,7 @@ fn extraction_status(status: &ExtractionStatus) -> Result<Status, String> {
     }
 }
 
-// Output remains valid until the next input_buffer or export call.
+// Output remains valid until the next allocation or export call.
 #[unsafe(no_mangle)]
 pub extern "C" fn output_ptr() -> *const u8 {
     BUFFERS.with_borrow(|buffers| buffers.output.as_ptr())

@@ -70,6 +70,13 @@ including after an output limit error. Call `close()` to release the snapshot.
 Both forms accept the same chart and output limits as
 `loadUntackWorkbook()`.
 
+Pass `sheetIndices` to open only the listed source sheets. Entries are zero-based
+integers, and the list accepts up to 256 entries. Duplicates and indices outside
+the retained catalog have no effect. The response keeps the original sheet order
+and slots, with empty content for sheets outside the selection. Pass
+`sheetIndices: []` to read only the sheet catalog. You can use the option with
+both the direct reader and `open()`.
+
 For OOXML input, pass `sheetLimit` when opening to retain at most that many
 initial sheets, subject to the extraction sheet ceiling. Pass
 `recoverSheets: true` to keep the original slots of missing or malformed

@@ -4,6 +4,7 @@ import { copyFile, mkdtemp, open, readdir, readFile, rm, writeFile } from 'node:
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { WASI } from 'node:wasi';
 
 const [, , directory, version] = process.argv;
 const folder = resolve(directory);
@@ -143,6 +144,64 @@ try {
   assert.equal(capped.sheet_count, 1);
   assert.equal(capped.sheets[0].order, 0);
   assert.ok(capped.diagnostics.some(({ code }) => code === 'sheet_limit_reached'));
+
+  const selected = extractSpreadsheet(settlementBytes, { sheetIndices: [1, 1, 99] });
+  assert.equal(selected.sheet_count, 2);
+  assert.deepEqual(selected.sheets.map(({ name, order }) => [name, order]), [['Summary', 0], ['Archive', 1]]);
+  assert.deepEqual(selected.sheets[0].cells, []);
+  assert.deepEqual(selected.sheets[1].cells, projection.sheets[1].cells);
+  assert.deepEqual(
+    extractSpreadsheet(settlementBytes, { sheetIndices: [1, 0] }),
+    projection,
+  );
+  const catalog = extractSpreadsheet.open(settlementBytes, { sheetIndices: [] });
+  try {
+    assert.equal(catalog.read().sheet_count, 2);
+    assert.deepEqual(catalog.read({ sheetIndex: 1, cellsOnly: true }).sheets[0].cells, []);
+  } finally {
+    catalog.close();
+  }
+  assert.throws(
+    () => extractSpreadsheet.open(settlementBytes, { sheetIndices: new Uint32Array([0]) }),
+    TypeError,
+  );
+  for (const sheetIndices of [[-1], [0.5], [2 ** 32], Array(257).fill(0)]) {
+    assert.throws(() => extractSpreadsheet(settlementBytes, { sheetIndices }), RangeError);
+  }
+
+  // Exercise pending input and sheet indices on one reactor, independent of the loader.
+  const wasi = new WASI({ version: 'preview1', returnOnExit: true });
+  const reactor = await readFile(join(folder, 'untack_markdown.wasm'));
+  const { instance } = await WebAssembly.instantiate(reactor, wasi.getImportObject());
+  wasi.initialize(instance);
+  const wasm = instance.exports;
+  function stageWorkbook() {
+    const pointer = wasm.input_buffer(settlementBytes.byteLength) >>> 0;
+    assert.notEqual(pointer, 0);
+    new Uint8Array(wasm.memory.buffer, pointer, settlementBytes.byteLength).set(settlementBytes);
+  }
+  function stageArchive() {
+    const pointer = wasm.alloc_spreadsheet_sheets(1) >>> 0;
+    assert.notEqual(pointer, 0);
+    new DataView(wasm.memory.buffer).setUint32(pointer, 1, true);
+  }
+  assert.equal(wasm.alloc_spreadsheet_sheets(0), 0);
+  stageWorkbook();
+  stageArchive();
+  assert.equal(wasm.alloc_spreadsheet_sheets(257), 0);
+  assert.equal(wasm.open_spreadsheet_with_selection(0, 0, 0, 0), 7);
+  stageWorkbook();
+  stageArchive();
+  stageWorkbook();
+  assert.equal(wasm.open_spreadsheet_with_selection(0, 0, 0, 0), 7);
+  stageWorkbook();
+  stageArchive();
+  assert.equal(wasm.open_spreadsheet(0), 0);
+  assert.equal(wasm.read_spreadsheet(-1, 0, 0, 0, 8 * 1024 * 1024), 0);
+  const unselected = new Uint8Array(wasm.memory.buffer, wasm.output_ptr() >>> 0, wasm.output_len() >>> 0);
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(unselected)), projection);
+  wasm.close_spreadsheet();
+
   assert.throws(
     () => extractSpreadsheet(Buffer.from('invalid workbook')),
     { code: 'unsupported' },

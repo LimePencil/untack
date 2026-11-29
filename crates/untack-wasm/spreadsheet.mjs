@@ -3,6 +3,7 @@ const DEFAULT_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 const MAX_ROWS = 1_048_576;
 const MAX_COLUMNS = 16_384;
+const MAX_SHEET_INDICES = 256;
 const ALL_SHEETS = 0xffff_ffff;
 const ERROR_CODES = {
   1: 'invalid_workbook',
@@ -94,6 +95,7 @@ export function createUntackSpreadsheet(createExports) {
     charts = false,
     recoverSheets = false,
     sheetLimit,
+    sheetIndices,
     inputProfile = 'default',
   } = {}) {
     if (typedArrayBrand.call(bytes) !== 'Uint8Array') {
@@ -104,6 +106,12 @@ export function createUntackSpreadsheet(createExports) {
       throw new TypeError('recoverSheets must be a boolean');
     }
     if (sheetLimit !== undefined) validateInteger(sheetLimit, 1, ALL_SHEETS, 'sheetLimit');
+    let sheetIndexCount;
+    if (sheetIndices !== undefined) {
+      if (!Array.isArray(sheetIndices)) throw new TypeError('sheetIndices must be an array');
+      sheetIndexCount = sheetIndices.length;
+      validateInteger(sheetIndexCount, 0, MAX_SHEET_INDICES, 'sheetIndices length');
+    }
     if (inputProfile !== 'default' && inputProfile !== 'large') {
       throw new RangeError("inputProfile must be 'default' or 'large'");
     }
@@ -120,12 +128,32 @@ export function createUntackSpreadsheet(createExports) {
     if (input === 0) {
       throw workbookError('resource_limit', decoder.decode(outputBytes(wasm)));
     }
+    if (sheetIndexCount !== undefined) {
+      const pointer = wasm.alloc_spreadsheet_sheets(sheetIndexCount) >>> 0;
+      if (pointer === 0) {
+        throw workbookError('resource_limit', decoder.decode(outputBytes(wasm)));
+      }
+      const indices = new DataView(wasm.memory.buffer, pointer, sheetIndexCount * 4);
+      for (let index = 0; index < sheetIndexCount; index++) {
+        const sheetIndex = sheetIndices[index];
+        validateInteger(sheetIndex, 0, ALL_SHEETS, `sheetIndices[${index}]`);
+        indices.setUint32(index * 4, sheetIndex, true);
+      }
+    }
     new Uint8Array(wasm.memory.buffer, input, length).set(bytes);
-    const status = recoverSheets || sheetLimit !== undefined || inputProfile === 'large'
-      ? wasm.open_spreadsheet_with_options(
-          Number(charts), Number(recoverSheets), sheetLimit ?? 0, profile,
-        )
-      : wasm.open_spreadsheet(Number(charts));
+
+    let status;
+    if (sheetIndexCount !== undefined) {
+      status = wasm.open_spreadsheet_with_selection(
+        Number(charts), Number(recoverSheets), sheetLimit ?? 0, profile,
+      );
+    } else if (recoverSheets || sheetLimit !== undefined || inputProfile === 'large') {
+      status = wasm.open_spreadsheet_with_options(
+        Number(charts), Number(recoverSheets), sheetLimit ?? 0, profile,
+      );
+    } else {
+      status = wasm.open_spreadsheet(Number(charts));
+    }
     checkStatus(wasm, status, decoder);
 
     return {
@@ -147,10 +175,10 @@ export function createUntackSpreadsheet(createExports) {
   }
 
   function extractSpreadsheet(bytes, {
-    charts, recoverSheets, sheetLimit, inputProfile, ...options
+    charts, recoverSheets, sheetLimit, sheetIndices, inputProfile, ...options
   } = {}) {
     const args = readArguments(options);
-    const snapshot = open(bytes, { charts, recoverSheets, sheetLimit, inputProfile });
+    const snapshot = open(bytes, { charts, recoverSheets, sheetLimit, sheetIndices, inputProfile });
     try {
       return snapshot.readWithArguments(args);
     } finally {
