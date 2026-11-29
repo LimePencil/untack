@@ -15,6 +15,7 @@ mod chart_content;
 mod drawing_text;
 
 mod cell_metadata;
+mod core_properties;
 mod extended_metadata;
 mod extensions;
 mod inventory;
@@ -1042,8 +1043,7 @@ fn extract_package(
         observed_worksheets,
         budget,
         &mut features,
-        &mut workbook.extension_content,
-        &mut workbook.opaque_extensions,
+        &mut workbook,
     )?;
     let checked_features = [
         "cells",
@@ -1131,6 +1131,11 @@ fn extract_package(
                 Severity::Warning,
             )?;
         }
+        workbook.coverage.push(coverage);
+    }
+    if let Some((status, parts)) = features.remove("core_properties") {
+        let mut coverage = FeatureCoverage::new("core_properties", status);
+        coverage.parts = parts.into_iter().collect();
         workbook.coverage.push(coverage);
     }
     let picture_parts = features

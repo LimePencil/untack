@@ -2,11 +2,11 @@
 
 use super::{
     Budget, Features, REL_NS, SPREADSHEET_NS, STRICT_REL_NS, STRICT_SPREADSHEET_NS, cell_metadata,
-    copied, copied_option, extensions, malformed, mark, spreadsheet, standard_relationship,
-    vendor_extensions,
+    copied, copied_option, core_properties, extensions, malformed, mark, spreadsheet,
+    standard_relationship, vendor_extensions,
 };
 use crate::limits::Limits;
-use crate::model::{CoverageStatus, ExtensionContent, OpaqueExtensionContent, PackagePart};
+use crate::model::{CoverageStatus, OpaqueExtensionContent, PackagePart, Workbook};
 use crate::package::{Package, PackageError, TargetMode};
 use crate::xml::{XmlDocument, XmlError, XmlNode};
 use std::collections::{BTreeMap, BTreeSet};
@@ -149,11 +149,24 @@ pub(super) fn inventory_package(
     mut observed_worksheets: BTreeMap<String, extensions::ObservedPart>,
     budget: &mut Budget<'_>,
     features: &mut Features,
-    extension_content: &mut Vec<ExtensionContent>,
-    opaque_extensions: &mut Vec<OpaqueExtensionContent>,
+    workbook: &mut Workbook,
 ) -> Result<Vec<PackagePart>, PackageError> {
     let mut result = Vec::new();
     let mut chart_targets = BTreeSet::new();
+    let core_properties_part =
+        match core_properties::find_part(package, budget, &mut workbook.diagnostics, features)? {
+            Some(part) if supported.contains(part) => {
+                core_properties::report_unsupported(
+                    part,
+                    "Core properties target is already used as a workbook or worksheet part",
+                    budget,
+                    &mut workbook.diagnostics,
+                    features,
+                )?;
+                None
+            }
+            part => part,
+        };
     // Inventory relationships first so each target's PackagePart coverage
     // includes features identified independently of its path/content type.
     for (owner, relationships) in package.all_relationships() {
@@ -286,17 +299,21 @@ pub(super) fn inventory_package(
         }
         let is_vml = lower.ends_with(".vml")
             || content_type == Some("application/vnd.openxmlformats-officedocument.vmlDrawing");
-        let is_xml = lower.ends_with(".xml")
+        let is_core_properties = Some(part) == core_properties_part;
+        let is_xml = is_core_properties
+            || lower.ends_with(".xml")
             || lower.ends_with(".rels")
             || is_vml
             || content_type.is_some_and(|content_type| {
                 content_type.ends_with("+xml") || content_type == "application/xml"
             });
-        let presentation_part = chart_targets.contains(part)
-            || lower.contains("/charts/")
-            || lower.contains("/theme/")
-            || content_lower.contains("chart")
-            || content_lower.contains("theme");
+        let presentation_part = !is_core_properties
+            && (chart_targets.contains(part)
+                || lower.contains("/charts/")
+                || lower.contains("/theme/")
+                || content_lower.contains("chart")
+                || content_lower.contains("theme"));
+        let extension_content = &mut workbook.extension_content;
         if let Some(observed) = is_xml.then(|| observed_worksheets.remove(part)).flatten() {
             // The worksheet's single extraction pass already observed these
             // bytes. Its extraction inventory and support status make the
@@ -310,6 +327,19 @@ pub(super) fn inventory_package(
             let document =
                 match extensions::inventory(&bytes, part, extension_content, budget, features) {
                     Ok(document) => Some(document),
+                    Err(PackageError::Xml(
+                        error @ (XmlError::Malformed(_) | XmlError::Unsupported(_)),
+                    )) if is_core_properties || core_properties::identified(part, content_type) => {
+                        extension_content.truncate(prior_entries);
+                        core_properties::report_unsupported(
+                            part,
+                            &error.to_string(),
+                            budget,
+                            &mut workbook.diagnostics,
+                            features,
+                        )?;
+                        None
+                    }
                     Err(PackageError::Xml(XmlError::Malformed(reason))) if is_vml => {
                         // Do not claim that the successfully parsed prefix is a complete
                         // tree. Accounting already spent on it remains conservative.
@@ -330,7 +360,7 @@ pub(super) fn inventory_package(
                         )?;
                         let raw_hex = hex::encode(&bytes);
                         budget.text(&raw_hex)?;
-                        opaque_extensions.push(OpaqueExtensionContent {
+                        workbook.opaque_extensions.push(OpaqueExtensionContent {
                             source_part: copied(part, budget)?,
                             content_type: copied_option(content_type, budget)?,
                             raw_hex,
@@ -345,6 +375,24 @@ pub(super) fn inventory_package(
                 };
             budget.check_time()?;
             if let Some(document) = document {
+                if is_core_properties {
+                    match core_properties::project(part, &document.root, budget) {
+                        Ok(properties) => {
+                            workbook.core_properties = Some(properties);
+                            mark(features, "core_properties", part, false);
+                        }
+                        Err(PackageError::MalformedPackage(reason)) => {
+                            core_properties::report_unsupported(
+                                part,
+                                &reason,
+                                budget,
+                                &mut workbook.diagnostics,
+                                features,
+                            )?;
+                        }
+                        Err(error) => return Err(error),
+                    }
+                }
                 if !inventoried_worksheets.contains(part) {
                     inventory_xml(&document, part, features, budget);
                 }
@@ -373,7 +421,9 @@ pub(super) fn inventory_package(
             || lower.starts_with("docprops/")
             || lower.contains("/theme/")
             || lower.contains("/printersettings/");
-        if !supported.contains(part) && !bookkeeping && !unsupported {
+        let extracted =
+            supported.contains(part) || (is_core_properties && workbook.core_properties.is_some());
+        if !extracted && !bookkeeping && !unsupported {
             mark(features, "unrecognized_parts", part, true);
             unsupported = true;
         }
@@ -383,10 +433,7 @@ pub(super) fn inventory_package(
             size_bytes: package.part_size(part).unwrap_or(0),
             coverage: if unsupported {
                 CoverageStatus::PresentButUnsupported
-            } else if supported.contains(part)
-                || lower.ends_with(".rels")
-                || part == "[Content_Types].xml"
-            {
+            } else if extracted || lower.ends_with(".rels") || part == "[Content_Types].xml" {
                 CoverageStatus::Extracted
             } else {
                 CoverageStatus::Unverified

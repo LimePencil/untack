@@ -9,8 +9,9 @@ use untack_core::{
     export::markdown,
     extract::extract_bytes,
     limits::Limits,
-    model::{CellValue, CoverageStatus, DateSystem, NameScope, RawValue, Workbook},
+    model::{CellValue, CoreProperties, CoverageStatus, DateSystem, NameScope, RawValue, Workbook},
     package::PackageError,
+    xml::XmlError,
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -22,6 +23,12 @@ const PACKAGE_REL: &str = "http://schemas.openxmlformats.org/package/2006/relati
 const PROPERTIES: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties";
 const STRICT_PROPERTIES: &str = "http://purl.oclc.org/ooxml/officeDocument/extendedProperties";
+const CORE_PROPERTIES: &str =
+    "http://schemas.openxmlformats.org/package/2006/metadata/core-properties";
+const CORE_TYPE: &str = "application/vnd.openxmlformats-package.core-properties+xml";
+const DC: &str = "http://purl.org/dc/elements/1.1/";
+const TERMS: &str = "http://purl.org/dc/terms/";
+const CORE_PATH: &str = "docProps/core.xml";
 
 fn parts(sheet_body: &str) -> BTreeMap<String, String> {
     BTreeMap::from([
@@ -682,6 +689,248 @@ fn invalid_or_ambiguous_producer_properties_fail_without_fabricated_metadata() {
             "{body}"
         );
     }
+}
+
+fn core_properties(body: &str) -> String {
+    format!(
+        r#"<coreProperties xmlns="{CORE_PROPERTIES}" xmlns:a="{DC}" xmlns:b="{TERMS}" xmlns:x="urn:foreign">{body}</coreProperties>"#
+    )
+}
+
+#[test]
+fn core_properties_preserve_saved_text_and_require_the_expected_qnames() {
+    let mut package = parts("<sheetData/>");
+    package.insert(
+        CORE_PATH.into(),
+        core_properties(
+            r#"<x:title>foreign</x:title><a:title>  한글 &amp; <![CDATA[<x>]]>  </a:title><a:creator/><x:box><a:description>nested</a:description></x:box><a:description>First&#10;Second</a:description><a:modified>wrong namespace</a:modified><b:created>2026-11-24T15:58:03.509</b:created><b:modified>2026-11-25T01:03:04+09:00</b:modified>"#,
+        ),
+    );
+    let workbook = extract(package.clone());
+    let expected = CoreProperties {
+        source_part: CORE_PATH.into(),
+        title: Some("  한글 & <x>  ".into()),
+        creator: Some(String::new()),
+        description: Some("First\nSecond".into()),
+        created: Some("2026-11-24T15:58:03.509".into()),
+        modified: Some("2026-11-25T01:03:04+09:00".into()),
+    };
+    assert_eq!(workbook.core_properties.as_ref(), Some(&expected));
+    assert_eq!(
+        status(&workbook, "core_properties"),
+        CoverageStatus::Extracted
+    );
+    assert_eq!(
+        workbook
+            .package_parts
+            .iter()
+            .find(|part| part.path == CORE_PATH)
+            .unwrap()
+            .coverage,
+        CoverageStatus::Extracted
+    );
+    let saved = extract_saved_values_bytes(bytes(package), &Limits::default()).unwrap();
+    assert_eq!(saved.workbook().core_properties.as_ref(), Some(&expected));
+}
+
+#[test]
+fn core_properties_prefer_root_relationship_then_content_type_over_default_path() {
+    let mut package = parts("<sheetData/>");
+    package.insert(
+        CORE_PATH.into(),
+        core_properties("<a:title>Conventional</a:title>"),
+    );
+    for (path, title) in [
+        ("Metadata/Typed.xml", "Typed"),
+        ("Metadata/Related.xml", "Related"),
+    ] {
+        package.insert(
+            path.into(),
+            core_properties(&format!("<a:title>{title}</a:title>")),
+        );
+    }
+    append(
+        &mut package,
+        "[Content_Types].xml",
+        "</Types>",
+        &format!(r#"<Override PartName="/Metadata/Typed.xml" ContentType="{CORE_TYPE}"/>"#),
+    );
+    let typed = extract(package.clone()).core_properties.unwrap();
+    assert_eq!(typed.source_part, "Metadata/Typed.xml");
+    assert_eq!(typed.title.as_deref(), Some("Typed"));
+    append(
+        &mut package,
+        "_rels/.rels",
+        "</Relationships>",
+        &format!(
+            r#"<Relationship Id="core" Type="{PACKAGE_REL}/metadata/core-properties" Target="/metadata/Related.xml"/>"#
+        ),
+    );
+    let related = extract(package).core_properties.unwrap();
+    assert_eq!(related.source_part, "Metadata/Related.xml");
+    assert_eq!(related.title.as_deref(), Some("Related"));
+}
+
+#[test]
+fn malformed_core_properties_preserve_worksheet_evidence() {
+    for core in [
+        String::from(r#"<coreProperties xmlns="urn:wrong"/>"#),
+        core_properties("<a:title>A</a:title><a:title/>"),
+        core_properties("<a:title>A<b:other>B</b:other>C</a:title>"),
+        core_properties("<a:title>A"),
+    ] {
+        let mut package = parts("<sheetData><row><c><v>42</v></c></row></sheetData>");
+        package.insert(CORE_PATH.into(), core.clone());
+        let workbook = extract(package);
+        assert!(workbook.core_properties.is_none(), "{core}");
+        assert_eq!(
+            workbook.sheets[0].cells[0].stored.value,
+            Some(CellValue::Number(42.0))
+        );
+        assert_eq!(
+            status(&workbook, "core_properties"),
+            CoverageStatus::PresentButUnsupported
+        );
+        assert!(workbook.diagnostics.iter().any(|diagnostic| {
+            diagnostic.code == "invalid_core_properties"
+                && diagnostic.part.as_deref() == Some(CORE_PATH)
+        }));
+    }
+}
+
+#[test]
+fn core_properties_do_not_fall_back_from_invalid_explicit_relationships() {
+    for relationships in [
+        r#"<Relationship Id="first" Target="https://example.invalid/core.xml" TargetMode="External"/>"#,
+        r#"<Relationship Id="first" Target="missing.xml"/>"#,
+        r#"<Relationship Id="first" Target="xl/worksheets/sheet1.xml"/>"#,
+        r#"<Relationship Id="first" Target="docProps/core.xml"/><Relationship Id="second" Target="docProps/core.xml"/>"#,
+    ] {
+        let mut package = parts("<sheetData/>");
+        package.insert(
+            CORE_PATH.into(),
+            core_properties("<a:title>Decoy</a:title>"),
+        );
+        append(
+            &mut package,
+            "_rels/.rels",
+            "</Relationships>",
+            &relationships.replace(
+                "<Relationship ",
+                &format!(r#"<Relationship Type="{PACKAGE_REL}/metadata/core-properties" "#),
+            ),
+        );
+        let workbook = extract(package);
+        assert!(workbook.core_properties.is_none(), "{relationships}");
+        assert_eq!(
+            status(&workbook, "core_properties"),
+            CoverageStatus::PresentButUnsupported
+        );
+    }
+}
+
+#[test]
+fn duplicate_core_properties_content_types_preserve_worksheet_evidence() {
+    let mut package = parts("<sheetData/>");
+    for path in [CORE_PATH, "metadata/second.xml"] {
+        append(
+            &mut package,
+            "[Content_Types].xml",
+            "</Types>",
+            &format!(r#"<Override PartName="/{path}" ContentType="{CORE_TYPE}"/>"#),
+        );
+    }
+    package.insert(
+        CORE_PATH.into(),
+        core_properties("<a:title>Decoy</a:title>"),
+    );
+    package.insert(
+        "metadata/second.xml".into(),
+        core_properties("<a:title>Broken"),
+    );
+    let workbook = extract(package);
+    assert!(workbook.core_properties.is_none());
+    assert_eq!(
+        status(&workbook, "core_properties"),
+        CoverageStatus::PresentButUnsupported
+    );
+    assert_eq!(workbook.sheets[0].name, "Evidence");
+}
+
+#[test]
+fn core_properties_account_for_xml_and_retained_text_limits() {
+    let mut package = parts("<sheetData/>");
+    let xml_limits = Limits {
+        max_string_bytes: 1024,
+        ..Limits::default()
+    };
+    let model_limits = Limits {
+        max_decoded_text_bytes: 2048,
+        ..Limits::default()
+    };
+    let metadata_limits = Limits {
+        max_metadata_items: 0,
+        ..Limits::default()
+    };
+    assert!(extract_bytes(bytes(package.clone()), &model_limits).is_ok());
+    package.insert(
+        CORE_PATH.into(),
+        core_properties(&format!(
+            "<a:description>{}</a:description>",
+            "a".repeat(4096)
+        )),
+    );
+    let input = bytes(package);
+    assert!(matches!(
+        extract_bytes(input.clone(), &xml_limits),
+        Err(PackageError::Xml(XmlError::Limit(limit))) if limit.resource == "XML text bytes"
+    ));
+    assert!(matches!(
+        extract_bytes(input.clone(), &model_limits),
+        Err(PackageError::Limit(limit)) if limit.resource == "decoded model text bytes"
+    ));
+    assert!(matches!(
+        extract_bytes(input, &metadata_limits),
+        Err(PackageError::Limit(limit)) if limit.resource == "metadata items"
+    ));
+}
+
+#[test]
+fn optional_core_properties_round_trip_and_older_models_still_deserialize() {
+    let mut package = parts("<sheetData/>");
+    let old = serde_json::to_value(extract(package.clone())).unwrap();
+    assert!(old.get("core_properties").is_none());
+    assert!(
+        serde_json::from_value::<Workbook>(old)
+            .unwrap()
+            .core_properties
+            .is_none()
+    );
+    package.insert(CORE_PATH.into(), core_properties("<a:title/>"));
+    let workbook = extract(package);
+    let serialized = serde_json::to_value(&workbook).unwrap();
+    assert_eq!(
+        serialized["core_properties"],
+        serde_json::json!({"source_part": CORE_PATH, "title": ""})
+    );
+    assert_eq!(
+        serde_json::from_value::<Workbook>(serialized).unwrap(),
+        workbook
+    );
+}
+
+#[test]
+fn bundled_hancell_ooxml_retains_core_creator_and_timestamp() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/hancell/function-alias-ooxml.cell");
+    let workbook = untack_core::extract::extract_path(path, &Limits::default()).unwrap();
+    let properties = workbook.core_properties.unwrap();
+    assert_eq!(properties.source_part, CORE_PATH);
+    assert_eq!(properties.creator.as_deref(), Some("Untack QA"));
+    assert_eq!(
+        properties.created.as_deref(),
+        Some("2026-11-25T14:18:01.046")
+    );
 }
 
 #[test]

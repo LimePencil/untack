@@ -22,7 +22,7 @@ The model describes evidence the extractor can establish. It does not recalculat
 
 | Layer | Fields and meaning |
 | --- | --- |
-| Document | `schema_version`; `source.sha256`, `source.size_bytes`, and optional filename; detected `format`; optional `format_version` and `producer`; extractor and backend identities; extraction status, coverage, diagnostics, package inventory |
+| Document | `schema_version`; `source.sha256`, `source.size_bytes`, and optional filename; detected `format`; optional `format_version`, `producer`, and `core_properties`; extractor and backend identities; extraction status, coverage, diagnostics, package inventory |
 | Workbook | Date system and original `date1904` attribute; scoped defined names; external references; global number-format definitions; selected cell-format and base-style records |
 | Sheet | Stable `id`, original name and order, source sheet/relationship IDs, source part, visibility, declared and observed bounds, sparse cell records, merges, row/column records, hyperlinks, unattached comments, diagnostics |
 | Cell | Address, stored type attribute and raw scalar, typed projection when supported, original formula and saved cache, style reference/number-format interpretation, supported comment text |
@@ -38,6 +38,16 @@ records, each with its own `hidden` value. Rust callers can use
 `Sheet::new` or provide `rows_hidden_by_default` in a struct literal.
 
 OOXML producer properties require a `Properties` root in the supported transitional or strict extended-properties namespace. Only direct `Application` and `AppVersion` children in that same namespace supply values; foreign lookalikes do not. Invalid roots and duplicate or nested scalar properties fail explicitly rather than supplying ambiguous producer evidence. Original producer text is preserved.
+
+OOXML `core_properties` contains `source_part` and any saved `title`,
+`creator`, `description`, `created`, and `modified` values. Extraction
+prefers the package-level relationship, then a unique declared core properties
+content type, then the conventional `docProps/core.xml` path. It matches
+the OPC root and direct Dublin Core elements by namespace. Empty values
+serialize as empty strings. Missing properties are omitted, and saved
+timestamps retain their text without normalization. Ambiguous or malformed
+optional metadata is reported in diagnostics while worksheet evidence remains
+available. Resource limits still apply.
 
 Legacy CFB producer metadata comes from a unique root `\u0005SummaryInformation` stream. Property 18 supplies `application`; native Cell8 (`0x1001`) property 254 supplies `version`. Property 255 is a separate file-version value and is not projected into either producer field. `source_part` retains the stream path. Supported Unicode and explicitly declared codepage strings preserve embedded NULs and other text while removing terminal NUL units. Present empty strings remain distinct from missing values. Malformed, ambiguous, or unsupported optional properties supply no value; resource-limit failures remain errors. The package part remains `present_but_unsupported` because this narrow producer projection does not interpret the complete property set.
 
