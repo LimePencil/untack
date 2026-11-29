@@ -57,12 +57,12 @@ jobs:
           python-version: '3.13'
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '22'
+          node-version: '20'
       - name: Install the pinned Rust toolchain and WASI target
         run: |
           rustup toolchain install --no-self-update
           rustup target add wasm32-wasip1
-      - name: Build the WASI CLI and Markdown module
+      - name: Build the WASI CLI and Node.js module
         run: cargo build --locked --release --target wasm32-wasip1 -p untack-cli -p untack-wasm
       - name: Package and verify the WASI archive
         run: >-

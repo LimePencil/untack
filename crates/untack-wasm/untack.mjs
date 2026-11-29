@@ -6,13 +6,42 @@ const COMPLETE = 0;
 const ERROR = 1;
 const PARTIAL = 2;
 
+const DEFAULT_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
+const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
+
 export async function loadUntack() {
+  const run = await loadExporter();
+  return function exportMarkdown(bytes) {
+    const { status, output } = run(bytes, (wasm) => wasm.export_markdown());
+    return {
+      markdown: output,
+      extractionStatus: status === COMPLETE ? 'complete_for_supported_scope' : 'partial',
+    };
+  };
+}
+
+export async function loadUntackWorkbook() {
+  const run = await loadExporter();
+  return function extractWorkbook(bytes, { charts = false, maxOutputBytes = DEFAULT_MAX_OUTPUT_BYTES } = {}) {
+    if (typeof charts !== 'boolean') {
+      throw new TypeError('charts must be a boolean');
+    }
+    if (!Number.isInteger(maxOutputBytes) || maxOutputBytes < 1 || maxOutputBytes > MAX_OUTPUT_BYTES) {
+      throw new RangeError(`maxOutputBytes must be an integer between 1 and ${MAX_OUTPUT_BYTES}`);
+    }
+
+    const { output } = run(bytes, (wasm) => wasm.export_workbook(Number(charts), maxOutputBytes));
+    return JSON.parse(output);
+  };
+}
+
+async function loadExporter() {
   const module = await WebAssembly.compile(
     await readFile(new URL('./untack_markdown.wasm', import.meta.url)),
   );
   const decoder = new TextDecoder('utf-8', { fatal: true });
 
-  return function exportMarkdown(bytes) {
+  return function run(bytes, exportWorkbook) {
     if (!types.isUint8Array(bytes)) {
       throw new TypeError('Untack expects workbook bytes as a Uint8Array');
     }
@@ -30,7 +59,7 @@ export async function loadUntack() {
     let status = ERROR;
     if (input !== 0) {
       new Uint8Array(wasm.memory.buffer, input, length).set(bytes);
-      status = wasm.export_markdown();
+      status = exportWorkbook(wasm);
     }
 
     const output = decoder.decode(
@@ -38,9 +67,8 @@ export async function loadUntack() {
     );
     switch (status) {
       case COMPLETE:
-        return { markdown: output, extractionStatus: 'complete_for_supported_scope' };
       case PARTIAL:
-        return { markdown: output, extractionStatus: 'partial' };
+        return { status, output };
       case ERROR:
         throw new Error(output);
       default:

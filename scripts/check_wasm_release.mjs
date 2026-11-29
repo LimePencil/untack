@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, open, readdir, readFile, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp, open, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -58,7 +58,7 @@ try {
   assert.equal(await readFile(savedPath, 'utf8'), settlement.stdout);
   assert.deepEqual((await readdir(scratch)).sort(), ['settlement.md', 'stderr', 'stdout']);
 
-  const { loadUntack } = await import(pathToFileURL(join(folder, 'untack.mjs')));
+  const { loadUntack, loadUntackWorkbook } = await import(pathToFileURL(join(folder, 'untack.mjs')));
   const exportMarkdown = await loadUntack();
   const settlementBytes = await readFile(join(folder, 'settlement.cell'));
   assert.deepEqual(exportMarkdown(settlementBytes), {
@@ -74,7 +74,50 @@ try {
   assert.throws(() => exportMarkdown('settlement.cell'), TypeError);
   assert.throws(() => exportMarkdown(Buffer.from('invalid workbook')), Error);
   assert.equal(exportMarkdown(settlementBytes).markdown, settlement.stdout);
-  console.log('Verified WASI CLI version and file export, Cell8 partial output, and error recovery.');
+  const extractWorkbook = await loadUntackWorkbook();
+  const evidence = await cli(['extract', '/workbooks/settlement.cell']);
+  assert.equal(evidence.status, 0, evidence.stderr);
+  const expectedSettlement = JSON.parse(evidence.stdout);
+  expectedSettlement.source.file_name = null;
+  assert.deepEqual(extractWorkbook(settlementBytes), expectedSettlement);
+  assert.equal(expectedSettlement.format, 'ooxml_spreadsheet');
+  const archive = expectedSettlement.sheets.find(sheet => sheet.name === 'Archive');
+  assert.equal(archive.visibility, 'hidden');
+  assert.equal(archive.cells.find(cell => cell.address === 'B3').formula.cache.raw.text, '12');
+
+  for (const [name, format] of [
+    ['formula-escapes-shared-control.xlsx', 'ooxml_spreadsheet'],
+    ['orders-biff8.xls', 'biff8_spreadsheet'],
+    ['drawings-native.cell', 'han_cell2010_binary'],
+  ]) {
+    const fixture = new URL(`../fixtures/hancell/${name}`, import.meta.url);
+    await copyFile(fixture, join(scratch, name));
+    const reference = await cli(['extract', `/output/${name}`, '--charts']);
+    assert.ok([0, 2].includes(reference.status), reference.stderr);
+    const expected = JSON.parse(reference.stdout);
+    expected.source.file_name = null;
+    const bytes = await readFile(fixture);
+    const result = extractWorkbook(bytes, { charts: true });
+    assert.equal(result.format, format);
+    assert.equal(result.extraction_status, reference.status === 2 ? 'partial' : 'complete_for_supported_scope');
+    assert.ok(result.sheets.some(sheet => sheet.cells.length > 0));
+    assert.deepEqual(result, expected);
+  }
+
+  assert.throws(() => extractWorkbook('settlement.cell'), TypeError);
+  assert.throws(() => extractWorkbook(settlementBytes, { charts: 'yes' }), TypeError);
+  for (const limit of [0, 1.5, 64 * 1024 * 1024 + 1]) {
+    assert.throws(() => extractWorkbook(settlementBytes, { maxOutputBytes: limit }), RangeError);
+  }
+  assert.throws(() => extractWorkbook(settlementBytes, { maxOutputBytes: 64 }), /output/i);
+  assert.throws(() => extractWorkbook(Buffer.from('invalid workbook')), Error);
+  const padded = Buffer.concat([Buffer.from([0]), settlementBytes]);
+  assert.deepEqual(
+    extractWorkbook(padded.subarray(1), { maxOutputBytes: 16 * 1024 * 1024 }),
+    expectedSettlement,
+  );
+  assert.equal(exportMarkdown(settlementBytes).markdown, settlement.stdout);
+  console.log('Verified WASI CLI, Markdown and structured extraction, output limits, and error recovery.');
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }
