@@ -137,6 +137,12 @@ fn recovery_keeps_failed_slots_and_does_not_publish_partly_parsed_rows() {
             Some(r#"<sheetData><row r="1"><c r="A1"><v>99</v></c></row></broken>"#),
             "malformed_worksheet_part",
         ),
+        (
+            Some(
+                r#"<sheetData><row r="1"><c r="A1"><v>99</v></c></row></sheetData><mergeCells><mergeCell ref="A1:XFE0"/></mergeCells>"#,
+            ),
+            "malformed_worksheet_part",
+        ),
     ] {
         let input = ooxml_with_sheet_bodies([Some(SHEET_BODY), middle, Some(SHEET_BODY)]);
         let limits = Limits::default();
@@ -172,6 +178,59 @@ fn recovery_keeps_failed_slots_and_does_not_publish_partly_parsed_rows() {
 }
 
 #[test]
+fn recovery_returns_its_first_error_unless_a_supported_sheet_is_available() {
+    const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const PACKAGE_REL: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
+    let original = ooxml_with_sheet_bodies([
+        None,
+        Some(r#"<mergeCells><mergeCell ref="A1:XFE0"/></mergeCells>"#),
+        Some(""),
+    ]);
+    let options = OpenOptions {
+        recover_sheets: true,
+        ..OpenOptions::default()
+    };
+    let limits = Limits::default();
+    for (kind, sheet) in [
+        (
+            "xlMacrosheet",
+            r#"<macrosheet xmlns="http://schemas.microsoft.com/office/excel/2006/main"/>"#
+                .to_owned(),
+        ),
+        ("chartsheet", format!(r#"<chartsheet xmlns="{MAIN}"/>"#)),
+    ] {
+        let rels = format!(
+            r#"<Relationships xmlns="{PACKAGE_REL}"><Relationship Id="sheet1" Type="{REL}/worksheet" Target="worksheets/source1.xml"/><Relationship Id="sheet2" Type="{REL}/worksheet" Target="worksheets/source2.xml"/><Relationship Id="sheet3" Type="{REL}/{kind}" Target="worksheets/source3.xml"/></Relationships>"#
+        );
+        let input = replace_parts(
+            &original,
+            &[
+                ("xl/_rels/workbook.xml.rels", &rels),
+                ("xl/worksheets/source3.xml", &sheet),
+            ],
+        );
+        let result = spreadsheet::extract_bytes_with_options(input, &limits, options);
+        if kind == "xlMacrosheet" {
+            assert!(matches!(
+                result,
+                Err(PackageError::MissingPart(part)) if part == "xl/worksheets/source1.xml"
+            ));
+        } else {
+            let book = projection(&result.unwrap(), Selection::default());
+            assert_eq!(
+                book["sheets"][0]["diagnostics"][0]["code"],
+                "missing_worksheet_part"
+            );
+            assert_eq!(
+                book["sheets"][1]["diagnostics"][0]["code"],
+                "malformed_worksheet_part"
+            );
+            assert_eq!(book["sheets"][2]["order"], 2);
+        }
+    }
+}
+
+#[test]
 fn recovery_propagates_resource_errors_and_requires_a_usable_sheet() {
     let options = OpenOptions {
         recover_sheets: true,
@@ -196,6 +255,23 @@ fn recovery_propagates_resource_errors_and_requires_a_usable_sheet() {
         spreadsheet::extract_bytes_with_options(forbidden, &limits, options),
         Err(PackageError::Xml(XmlError::Unsupported(_)))
     ));
+
+    let related_part = replace_parts(
+        include_bytes!("../../../fixtures/synthetic/agent-report.cell"),
+        &[(
+            "xl/comments1.xml",
+            &format!(
+                r#"<comments xmlns="{MAIN}"><commentList><comment ref="A1"/></commentList></comments>"#
+            ),
+        )],
+    );
+    let error = spreadsheet::extract_bytes_with_options(related_part, &Limits::default(), options)
+        .err()
+        .expect("related-part errors remain fatal");
+    assert!(
+        error.to_string().contains("comment has no text element"),
+        "{error}"
+    );
 }
 
 #[test]

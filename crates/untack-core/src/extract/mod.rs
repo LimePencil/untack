@@ -885,7 +885,7 @@ fn extract_package(
         budget.check_time()?;
     }
     let mut sheet_ids = BTreeSet::new();
-    let mut unavailable_sheets = 0;
+    let mut has_usable_sheet = false;
     let mut first_unavailable = None;
     {
         let workbook_styles = WorkbookStyles::new(&workbook.styles);
@@ -973,6 +973,7 @@ fn extract_package(
                     content.as_deref_mut(),
                 )? {
                     worksheet::SheetRead::Available(comment_parts, observed) => {
+                        has_usable_sheet = true;
                         for (feature, (status, parts)) in provisional {
                             for part in parts {
                                 mark(
@@ -996,7 +997,6 @@ fn extract_package(
                     }
                     worksheet::SheetRead::Unavailable { code, cause } => {
                         sheet = placeholder.expect("worksheet recovery was enabled");
-                        unavailable_sheets += 1;
                         unavailable_sheet_parts.insert(target.to_owned());
                         mark(&mut features, "cells", target, true);
                         diagnostic(
@@ -1027,6 +1027,7 @@ fn extract_package(
                         &mut features,
                     )?;
                     supported.insert(target.to_owned());
+                    has_usable_sheet = true;
                 } else {
                     // Preserve sheet inventory for macro sheets, while
                     // making the absence of extracted cells explicit.
@@ -1049,9 +1050,7 @@ fn extract_package(
             workbook.sheets.push(sheet);
         }
     }
-    if unavailable_sheets == workbook.sheets.len()
-        && let Some(error) = first_unavailable
-    {
+    if !has_usable_sheet && let Some(error) = first_unavailable {
         return Err(error);
     }
     if let Some(names) = singleton(root, "definedNames")? {
