@@ -312,6 +312,20 @@ When changing any window option, restart item pagination; old page tokens reject
 
 `extract --format json` serializes the canonical workbook model with all stored evidence and metadata. It does not apply response windows. If the complete encoded document cannot fit, `output_limit` writes no stdout and recommends bounded inspect/find/read recovery. Raising the configured budget is another explicit option; canonical extraction never silently drops cells or metadata.
 
+Add `--charts` to include saved chart titles, categories, series, and values in
+the JSON under each sheet's `charts` field. This works with supported OOXML
+workbooks, including OOXML `.cell` saves, and supported native HanCell Cell8
+chart records. Check `chart_content` in the coverage list for supported chart
+extraction. Saved chart values can be stale.
+
+```bash
+untack extract workbook.xlsx --charts
+untack extract workbook.cell --charts
+```
+
+In Rust, pass `ExtractOptions { include_charts: true }` to
+`extract::extract_path_with_options` or `extract::extract_bytes_with_options`.
+
 All commands accept `--limits FILE`, a bounded JSON configuration with any subset of the [Limits fields](LIMITS.md). Unspecified fields retain defaults. For example, a configuration with `{"max_output_bytes":16777216}` permits `--max-output-bytes 16777216`. The output flag by itself cannot exceed the configuration's ceiling. Processing deadlines are checked separately during extraction and during each inspect/find/read query; they are work budgets, not a hard process/RSS isolation boundary.
 
 The public library exposes `extract_path`, `query::inspect`, `query::find`, `query::read`, `query::bounded_json`, `chunks::jsonl`, and `chunks::page_json`. Use `query::find_by_sheet_id` and `query::read_by_sheet_id` to match the request's sheet field against stable IDs only. Request/response structs and exact source references are described in [SCHEMA.md](SCHEMA.md). End-to-end tests compare each CLI operation with those public results and independently check lookup, aggregation, formula/cache distinctions, hidden policies, Unicode recovery, exact budgets, and changed-file continuation.

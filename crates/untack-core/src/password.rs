@@ -1,12 +1,19 @@
 //! Explicit-password extraction, retaining the identity of the encrypted input.
 
 use crate::{
+    extract::ExtractOptions,
     limits::Limits,
     model::{DerivedContent, Diagnostic, FileHash, Severity, SourceFile, Workbook},
     package::{PackageError, read_input_bytes},
 };
 use sha2::{Digest, Sha256};
 use std::{path::Path, time::Instant};
+
+#[derive(Clone, Copy)]
+enum ExtractionMode {
+    Evidence(ExtractOptions),
+    SavedValues,
+}
 
 const DECRYPTED_NOTICE: &str = "Extracted after explicit-password decryption in memory. Source identity and citations identify the original encrypted file; part contents and binary record offsets describe the decrypted workbook.";
 
@@ -17,7 +24,14 @@ pub fn extract_bytes(
     password: &str,
     limits: &Limits,
 ) -> Result<Workbook, PackageError> {
-    extract(bytes, None, password, limits, Instant::now(), false)
+    extract(
+        bytes,
+        None,
+        password,
+        limits,
+        Instant::now(),
+        ExtractionMode::Evidence(ExtractOptions::default()),
+    )
 }
 
 /// Read an encrypted workbook without writing a decrypted copy to disk.
@@ -26,7 +40,22 @@ pub fn extract_path(
     password: &str,
     limits: &Limits,
 ) -> Result<Workbook, PackageError> {
-    extract_path_with_mode(path.as_ref(), password, limits, false)
+    extract_path_with_options(path, password, limits, ExtractOptions::default())
+}
+
+/// Read an encrypted workbook with optional canonical evidence.
+pub fn extract_path_with_options(
+    path: impl AsRef<Path>,
+    password: &str,
+    limits: &Limits,
+    options: ExtractOptions,
+) -> Result<Workbook, PackageError> {
+    extract_path_with_mode(
+        path.as_ref(),
+        password,
+        limits,
+        ExtractionMode::Evidence(options),
+    )
 }
 
 /// Password-aware saved-value projection for content export. OOXML shared
@@ -37,7 +66,7 @@ pub fn extract_saved_values_path(
     password: &str,
     limits: &Limits,
 ) -> Result<Workbook, PackageError> {
-    extract_path_with_mode(path.as_ref(), password, limits, true)
+    extract_path_with_mode(path.as_ref(), password, limits, ExtractionMode::SavedValues)
 }
 
 /// Byte-based counterpart of `extract_saved_values_path`.
@@ -46,14 +75,21 @@ pub fn extract_saved_values_bytes(
     password: &str,
     limits: &Limits,
 ) -> Result<Workbook, PackageError> {
-    extract(bytes, None, password, limits, Instant::now(), true)
+    extract(
+        bytes,
+        None,
+        password,
+        limits,
+        Instant::now(),
+        ExtractionMode::SavedValues,
+    )
 }
 
 fn extract_path_with_mode(
     path: &Path,
     password: &str,
     limits: &Limits,
-    saved_values: bool,
+    mode: ExtractionMode,
 ) -> Result<Workbook, PackageError> {
     let started = Instant::now();
     limits.validate()?;
@@ -61,7 +97,7 @@ fn extract_path_with_mode(
     let file_name = path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned());
-    extract(bytes, file_name, password, limits, started, saved_values)
+    extract(bytes, file_name, password, limits, started, mode)
 }
 
 fn elapsed(started: Instant, limits: &Limits) -> Result<u64, PackageError> {
@@ -80,7 +116,7 @@ fn extract(
     password: &str,
     limits: &Limits,
     started: Instant,
-    saved_values: bool,
+    mode: ExtractionMode,
 ) -> Result<Workbook, PackageError> {
     limits.validate()?;
     Limits::check("input bytes", bytes.len() as u64, limits.max_input_bytes)?;
@@ -106,10 +142,13 @@ fn extract(
         limits.max_decoded_text_bytes,
     )?;
     remaining.max_decoded_text_bytes -= notice_bytes;
-    let mut workbook = if saved_values {
-        crate::content::extract_saved_values_bytes(decrypted, &remaining)?.workbook
-    } else {
-        crate::extract::extract_bytes(decrypted, &remaining)?
+    let mut workbook = match mode {
+        ExtractionMode::Evidence(options) => {
+            crate::extract::extract_bytes_with_options(decrypted, &remaining, options)?
+        }
+        ExtractionMode::SavedValues => {
+            crate::content::extract_saved_values_bytes(decrypted, &remaining)?.workbook
+        }
     };
     rebind_source(&mut workbook, original);
     workbook.diagnostics.push(Diagnostic::new(

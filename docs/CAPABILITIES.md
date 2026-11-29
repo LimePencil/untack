@@ -20,7 +20,8 @@ This matrix describes saved-content extraction, not native spreadsheet rendering
 | Validation and pivots | Saved validation targets, prompts and expressions; pivot definitions and saved cache rows/grouping for supported layouts | No validation enforcement or refresh; unverified pivot and OLAP payloads remain partial |
 | Binary AutoFilters | BIFF8/Cell8 saved filter mode, column counts, flags, scalar criteria and complete source records. Verified worksheet filters cite their saved range and criterion columns. Native table dispatch context and Top N parameters are retained | Criteria are never executed. Ambiguous ranges, unknown record fields, and effective thresholds remain uninterpreted |
 | Native tables | Saved records and ID associations, bounded formula sections, verified custom-totals role and unbound token expressions with ordinary Ref/Area operands, saved dollar flags and bounded range/intersection/union text, gated initial physical Name/NameX identities and local sheet-qualified references, error references, fully absolute RefN/AreaN and bounded IF/CHOOSE control text | Relative offset references and external/add-in names, first-section role, worksheet origins and effective ownership remain unresolved; no generated cells or calculated results |
-| Drawing text | Supported DrawingML and native text with source identity and verified cell anchors | No shape styling, geometry model or chart metadata; no chart renderer |
+| Drawing text | Supported DrawingML and native text with source identity and verified cell anchors | Shape styling and geometry are outside this extraction scope |
+| Saved chart data | Opt-in titles, series, category labels and cached values in supported OOXML and native Cell8 charts | Coverage depends on the stored layout. Chart styling, rendering and cache refresh are outside the extraction scope |
 | Pictures | Worksheet pictures in DrawingML and BIFF8/Cell8 OfficeArt drawings: anchor, name, alternative text, format, pixel size, hidden flag, hash and a way to save the stored bytes (`images`) | No crop, rotation, geometry or rendering; linked pictures are listed, never fetched; no pictures from older BIFF generations, charts or cell-embedded rich-value images |
 | OOXML extensions | Nondecorative source XML plus typed XML maps, metadata/dynamic-array flags, rich values and image relationships for verified forms | No schema/XPath execution or image fetching; arbitrary vendor schemas and ambiguous associations remain partial |
 | Evidence queries | Bounded deterministic `sheets`, `inspect`, `find`, `read`; hashes, citations, pagination and text/collection recovery | A complete response does not prove complete extraction; canonical snapshots retain stored cells in memory |
@@ -35,9 +36,8 @@ The maintained output is spreadsheet **context for agents**: saved values, text,
 formulas and caches, citations, number formats, merges, visibility, comments,
 drawing text, names, tables, filters, validation and pivot data. Decorative fonts,
 colors, fills, borders, differential/table styles, conditional formatting and
-sparklines and display row heights/column widths are omitted. Chart metadata decoders are removed; charts need an
-actual image-rendering path before they are useful here. No chart renderer is
-currently provided. Package presence and unsupported-content diagnostics remain.
+sparklines and display row heights/column widths are omitted. Saved chart data
+is available with opt-in canonical extraction. Package presence and unsupported-content diagnostics remain.
 
 Number-format references remain because they distinguish dates, percentages,
 currencies and other meaningful numeric representations. Existing `Styles` and

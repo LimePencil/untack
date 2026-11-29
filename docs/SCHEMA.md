@@ -2,6 +2,20 @@
 
 Worksheet `drawing_text` is an additive array, omitted when empty and defaulted to empty when reading older models. Each entry contains optional `name`, saved object/group `hidden` flag and cell `anchor`, ordered `paragraphs` (including paragraph boundaries), and `source_part`. It represents supported DrawingML text shapes/groups and verified legacy Cell8 and BIFF8 TXO text. When a legacy TXO has an associated OfficeArt shape, Untack retains its saved placement and visibility fields where available. Legacy text without a verified cell anchor retains a null anchor. `drawing_text` coverage is separate from unsupported visual drawing behavior. Content-only `export` Markdown is a projection of this model and intentionally omits evidence metadata; it is not a canonical serialization.
 
+Worksheet `charts` is an opt-in array, omitted when empty. Each chart has an
+optional title and cell anchor, a source part, an optional byte offset within
+a native stream, and ordered series. Each series records its chart kind, name
+when present, and sparse category and value points. Point indexes are
+zero-based positions in the chart data. For scatter and bubble charts,
+category points carry the saved x values and value points carry the saved y
+values. Bubble charts also carry saved size points in `bubble_sizes`, which
+defaults to empty and is omitted when empty. Multilevel categories join
+labels from root to leaf with ` / `, carrying parent groups through saved
+positions until the next group at that level. A formula-backed reference
+without a saved cache raises the sheet warning `chart_cache_unavailable`
+and marks `chart_content` coverage incomplete. Available chart data is
+retained without evaluating formulas.
+
 The canonical representation is the serde `Workbook` in [model module](../crates/untack-core/src/model/mod.rs), with `schema_version` equal to `2.0.0`. JSON is UTF-8. Coordinates and ranges serialize as canonical A1 strings. Typed values have a `type` discriminator; raw scalar evidence has a `state` discriminator. Serialization follows each field's serde annotations: many original optional fields serialize as `null` and original collections remain present when empty, while additive fields commonly default on deserialization and are omitted when absent or empty. Consumers must accept both documented nulls and omitted additive fields; absence is not a claim that a feature was checked and found absent.
 
 The model describes evidence the extractor can establish. It does not recalculate formulas, reproduce HanCell rendering, execute macros, or imply that an unsupported package feature was absent. A schema field does not by itself advertise reader support: inspect `coverage` and the [capability matrix](CAPABILITIES.md) for the implementation's tested scope.

@@ -10,15 +10,15 @@ const BETA_XDR: &str = "http://schemas.openxmlformats.org/drawingml/2006/3/sprea
 const A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const STRICT_A: &str = "http://purl.oclc.org/ooxml/drawingml/main";
 
-fn drawing(node: &XmlNode, local: &str) -> bool {
+pub(super) fn drawing(node: &XmlNode, local: &str) -> bool {
     node.local_name() == local && matches!(node.namespace(), Some(XDR | STRICT_XDR))
 }
 
-fn text_node(node: &XmlNode, local: &str) -> bool {
+pub(super) fn text_node(node: &XmlNode, local: &str) -> bool {
     node.local_name() == local && matches!(node.namespace(), Some(A | STRICT_A))
 }
 
-fn child<'a>(node: &'a XmlNode, local: &str) -> Option<&'a XmlNode> {
+pub(super) fn child<'a>(node: &'a XmlNode, local: &str) -> Option<&'a XmlNode> {
     node.children.iter().find(|node| drawing(node, local))
 }
 
@@ -28,7 +28,7 @@ fn marker(node: &XmlNode) -> Option<CellAddress> {
     CellAddress::from_zero_based(row, column).ok()
 }
 
-fn anchor(node: &XmlNode) -> Option<CellRange> {
+pub(super) fn anchor(node: &XmlNode) -> Option<CellRange> {
     let start = marker(child(node, "from")?)?;
     match child(node, "to") {
         Some(to) => CellRange::new(start, marker(to)?).ok(),
@@ -36,7 +36,11 @@ fn anchor(node: &XmlNode) -> Option<CellRange> {
     }
 }
 
-fn append(text: &mut String, value: &str, budget: &Budget<'_>) -> Result<(), PackageError> {
+pub(super) fn append(
+    text: &mut String,
+    value: &str,
+    budget: &Budget<'_>,
+) -> Result<(), PackageError> {
     let size = text
         .len()
         .checked_add(value.len())
@@ -48,6 +52,24 @@ fn append(text: &mut String, value: &str, budget: &Budget<'_>) -> Result<(), Pac
     )?;
     budget.check_time()?;
     text.push_str(value);
+    Ok(())
+}
+
+pub(super) fn append_paragraph(
+    paragraph: &XmlNode,
+    text: &mut String,
+    budget: &Budget<'_>,
+) -> Result<(), PackageError> {
+    for run in &paragraph.children {
+        budget.check_time()?;
+        if text_node(run, "br") {
+            append(text, "\n", budget)?;
+        } else if text_node(run, "r") || text_node(run, "fld") {
+            for leaf in run.children.iter().filter(|node| text_node(node, "t")) {
+                append(text, &leaf.text, budget)?;
+            }
+        }
+    }
     Ok(())
 }
 
@@ -112,16 +134,7 @@ fn walk<'a>(
         for paragraph in body.children.iter().filter(|node| text_node(node, "p")) {
             budget.metadata_item()?;
             let mut text = String::new();
-            for run in &paragraph.children {
-                budget.check_time()?;
-                if text_node(run, "br") {
-                    append(&mut text, "\n", budget)?;
-                } else if text_node(run, "r") || text_node(run, "fld") {
-                    for leaf in run.children.iter().filter(|node| text_node(node, "t")) {
-                        append(&mut text, &leaf.text, budget)?;
-                    }
-                }
-            }
+            append_paragraph(paragraph, &mut text, budget)?;
             budget.text(&text)?;
             paragraphs.push(text);
         }
@@ -185,7 +198,11 @@ pub(super) fn extract(
             )));
         }
         let part = internal_target(rel)?;
-        let document = xml_part(package, part, budget)?;
+        let document = if budget.include_charts {
+            xml_part_with_charts(package, part, budget)?
+        } else {
+            xml_part(package, part, budget)?
+        };
         if document.root.is(BETA_XDR, "wsDr") {
             mark(features, "drawings", part, true);
             mark(features, "extensions", part, true);
@@ -204,6 +221,9 @@ pub(super) fn extract(
         let pictures = parse(&document, part, &mut sheet.drawing_text, budget)?;
         if sheet.drawing_text.len() != before {
             mark(features, "drawing_text", part, false);
+        }
+        if budget.include_charts {
+            chart_content::extract(package, &document, part, sheet, budget, features)?;
         }
         if !pictures.is_empty() {
             let drawing_relationships = package.relationships(part)?;

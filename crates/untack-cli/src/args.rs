@@ -187,6 +187,9 @@ pub(crate) enum Command {
     /// Emit the complete canonical model; fail explicitly if its JSON exceeds the budget.
     Extract {
         file: PathBuf,
+        /// Include saved chart data from supported workbook formats.
+        #[arg(long)]
+        charts: bool,
         #[arg(long, value_enum, default_value_t = Format::Json)]
         format: Format,
         #[arg(long, default_value_t = 8 * 1024 * 1024)]

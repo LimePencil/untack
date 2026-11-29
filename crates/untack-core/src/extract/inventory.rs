@@ -153,10 +153,17 @@ pub(super) fn inventory_package(
     opaque_extensions: &mut Vec<OpaqueExtensionContent>,
 ) -> Result<Vec<PackagePart>, PackageError> {
     let mut result = Vec::new();
+    let mut chart_targets = BTreeSet::new();
     // Inventory relationships first so each target's PackagePart coverage
     // includes features identified independently of its path/content type.
     for (owner, relationships) in package.all_relationships() {
         for rel in relationships {
+            if budget.include_charts
+                && standard_relationship(rel, "chart")
+                && let Some(target) = rel.resolved_target.as_deref()
+            {
+                chart_targets.insert(target);
+            }
             let kind = rel.relationship_type.rsplit('/').next().unwrap_or("");
             let feature = match kind {
                 "vbaProject" | "vbsProject" | "xlMacrosheet" | "xlIntlMacrosheet" => Some("macros"),
@@ -285,7 +292,8 @@ pub(super) fn inventory_package(
             || content_type.is_some_and(|content_type| {
                 content_type.ends_with("+xml") || content_type == "application/xml"
             });
-        let presentation_part = lower.contains("/charts/")
+        let presentation_part = chart_targets.contains(part)
+            || lower.contains("/charts/")
             || lower.contains("/theme/")
             || content_lower.contains("chart")
             || content_lower.contains("theme");

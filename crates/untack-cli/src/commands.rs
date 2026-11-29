@@ -7,7 +7,7 @@ use crate::{
 use std::mem::ManuallyDrop;
 use untack_core::{
     chunks::{self, ChunkError, ChunkPageError, ChunkPageRequest, ChunkSelection},
-    extract::extract_path,
+    extract::{ExtractOptions, extract_path_with_options},
     limits::Limits,
     model::{ExtractionStatus, Workbook},
     query::{self, FindRequest, InspectRequest, ReadRequest, ResponseStatus},
@@ -145,15 +145,17 @@ fn run_workbook(cli: Cli) -> Result<(Vec<u8>, u8), (String, String)> {
         .as_deref()
         .map(read_password)
         .transpose()?;
+    let options = ExtractOptions {
+        include_charts: matches!(&cli.command, Command::Extract { charts: true, .. }),
+    };
     let workbook = if let Some(password) = &password {
-        let read = if matches!(&cli.command, Command::Export { .. }) {
-            untack_core::password::extract_saved_values_path
+        let result = if matches!(&cli.command, Command::Export { .. }) {
+            untack_core::password::extract_saved_values_path(file, password, &limits)
         } else {
-            untack_core::password::extract_path
+            untack_core::password::extract_path_with_options(file, password, &limits, options)
         };
         evidence_workbook = ManuallyDrop::new(
-            read(file, password, &limits)
-                .map_err(|error| ("extraction_failed".into(), error.to_string()))?,
+            result.map_err(|error| ("extraction_failed".into(), error.to_string()))?,
         );
         &evidence_workbook
     } else if matches!(&cli.command, Command::Export { .. }) {
@@ -164,7 +166,7 @@ fn run_workbook(cli: Cli) -> Result<(Vec<u8>, u8), (String, String)> {
         content_workbook.workbook()
     } else {
         evidence_workbook = ManuallyDrop::new(
-            extract_path(file, &limits)
+            extract_path_with_options(file, &limits, options)
                 .map_err(|error| ("extraction_failed".into(), error.to_string()))?,
         );
         &evidence_workbook
