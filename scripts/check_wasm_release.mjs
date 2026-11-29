@@ -1,35 +1,42 @@
 import assert from 'node:assert/strict';
-import { copyFile, mkdtemp, open, readdir, readFile, rm } from 'node:fs/promises';
+import { execFileSync, spawn } from 'node:child_process';
+import { copyFile, mkdtemp, open, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { WASI } from 'node:wasi';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const [, , directory, version] = process.argv;
 const folder = resolve(directory);
-const binary = await WebAssembly.compile(await readFile(join(folder, 'untack.wasm')));
+const cliRunner = fileURLToPath(new URL('./run_wasi_cli.mjs', import.meta.url));
 const scratch = await mkdtemp(join(tmpdir(), 'untack-wasm-release-'));
 
 async function cli(args) {
   const path = join(scratch, 'stdout');
   const errorPath = join(scratch, 'stderr');
   const stdout = await open(path, 'w');
-  const stderr = await open(errorPath, 'w');
   let status;
   try {
-    const wasi = new WASI({
-      version: 'preview1',
-      args: ['untack', ...args],
-      preopens: { '/workbooks': folder, '/output': scratch },
-      stdout: stdout.fd,
-      stderr: stderr.fd,
-      returnOnExit: true,
-    });
-    const instance = await WebAssembly.instantiate(binary, wasi.getImportObject());
-    status = wasi.start(instance);
+    const stderr = await open(errorPath, 'w');
+    try {
+      // Node 20 can crash while collecting WASI instances during CLI file access.
+      status = await new Promise((resolve, reject) => {
+        const child = spawn(process.execPath, ['--no-warnings', cliRunner, folder, scratch, ...args], {
+          stdio: ['ignore', stdout.fd, stderr.fd],
+        });
+        child.once('error', reject);
+        child.once('exit', (code, signal) => {
+          if (signal) {
+            reject(new Error(`WASI CLI exited with signal ${signal}`));
+          } else {
+            resolve(code);
+          }
+        });
+      });
+    } finally {
+      await stderr.close();
+    }
   } finally {
     await stdout.close();
-    await stderr.close();
   }
   return {
     status,
@@ -117,7 +124,18 @@ try {
     expectedSettlement,
   );
   assert.equal(exportMarkdown(settlementBytes).markdown, settlement.stdout);
-  console.log('Verified WASI CLI, Markdown and structured extraction, output limits, and error recovery.');
+  const readme = await readFile(join(folder, 'README.md'), 'utf8');
+  const examples = [...readme.matchAll(/^```js\r?\n([\s\S]*?)^```$/gm)];
+  assert.ok(examples.length >= 2);
+  for (const file of ['untack.mjs', 'untack_markdown.wasm', 'settlement.cell']) {
+    await copyFile(join(folder, file), join(scratch, file));
+  }
+  const examplePath = join(scratch, 'README-example.mjs');
+  for (const [, example] of examples) {
+    await writeFile(examplePath, example);
+    execFileSync(process.execPath, [examplePath], { cwd: scratch, stdio: 'pipe' });
+  }
+  console.log('Verified WASI CLI, Markdown and structured extraction, output limits, recovery, and README examples.');
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

@@ -40,9 +40,11 @@ input and resource-limit failures throw an error.
 ## Export Markdown
 
 ```js
+import { readFile } from 'node:fs/promises';
 import { loadUntack } from './untack.mjs';
 
 const exportMarkdown = await loadUntack();
+const bytes = await readFile(new URL('./settlement.cell', import.meta.url));
 const { markdown, extractionStatus } = exportMarkdown(bytes);
 console.log(markdown, extractionStatus);
 ```
@@ -56,3 +58,7 @@ saved cell content as Markdown and reports `complete_for_supported_scope` or
 The archive also contains `untack.wasm` for WASI Preview 1 runtimes. Give the
 runtime access to the workbook directory. To save output to a file, choose a
 new path in a writable directory that supports hard links.
+
+When using Node.js 20 to host the WASI CLI, start each CLI invocation in a
+separate process. Node's WASI runtime can crash when it repeatedly starts CLI
+instances in one process. The byte-based loaders above can be reused normally.
