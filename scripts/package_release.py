@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Package one Untack build and verify the extracted archive."""
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
 from shutil import copy, make_archive, unpack_archive
@@ -9,6 +10,7 @@ from tempfile import TemporaryDirectory
 
 
 ROOT = Path(__file__).resolve().parents[1]
+NATIVE_FIXTURE = ROOT / "fixtures/hancell/linked-report-native.cell"
 
 
 def cargo(*args):
@@ -61,6 +63,37 @@ def verify_archive(folder, exe, version):
     if document["file_hash"] != match["file_hash"]:
         raise SystemExit("Bundled workbook citations disagree on the file hash")
 
+    result = subprocess.run(
+        [binary, "read", NATIVE_FIXTURE.name, "--sheet", "Linked Report", "--range", "B2:B7",
+         "--cells-only"], cwd=folder, capture_output=True, text=True, encoding="utf-8")
+    if result.returncode != 2:
+        raise SystemExit(
+            f"Expected exit code 2 for {NATIVE_FIXTURE.name}, got {result.returncode}\n"
+            f"stdout: {result.stdout}\nstderr: {result.stderr}")
+    document = json.loads(result.stdout)
+    statuses = (document["extraction_status"], document["response_status"])
+    if statuses != ("partial", "complete"):
+        raise SystemExit(f"Unexpected native workbook extraction and response statuses: {statuses}")
+    file_hash = sha256((folder / NATIVE_FIXTURE.name).read_bytes()).hexdigest()
+    if document["file_hash"] != file_hash:
+        raise SystemExit(f"Unexpected native workbook hash: {document['file_hash']}")
+    rows = [
+        (item["source"]["range"], item["source"]["sheet_id"], item["source"]["file_hash"],
+         item["data"]["formula"]["cache"]["value"])
+        for item in document["items"]
+    ]
+    expected_rows = [
+        (f"B{row}", "sheet2", file_hash, {"type": "number", "value": value})
+        for row, value in enumerate((23, 46, 42, 7, 18, 26), start=2)
+    ]
+    if rows != expected_rows:
+        raise SystemExit(f"Unexpected native workbook results: {rows}")
+    formula = document["items"][0]["data"]["formula"]
+    expression = formula["derived_expression"]["value"]
+    freshness = formula["cache"]["freshness"]
+    if expression != "'[source-native.cell]Source Data'!$B$2" or freshness != "unknown":
+        raise SystemExit(f"Unexpected native workbook B2 formula or freshness: {expression}, {freshness}")
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -90,6 +123,8 @@ def main():
             copy(args.wasm_module, folder / "untack_markdown.wasm")
             copy(ROOT / "crates/untack-wasm/untack.mjs", folder)
             copy(ROOT / "docs/WASM.md", folder / "README.md")
+        else:
+            copy(NATIVE_FIXTURE, folder)
         for notice in ("UNICODE-LICENSE.txt", "UNICODE-NOTICE.txt"):
             copy(ROOT / "third_party" / notice, folder)
         copy_dependency_licenses(args.target, folder / "licenses", packages_to_ship)

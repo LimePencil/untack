@@ -2,49 +2,35 @@
 
 [한국어](README.ko.md)
 
-Untack is a read-only CLI and Rust library for looking up saved cell values and formulas in Excel and HanCell workbooks. Cell query results include the original file's SHA-256 hash, sheet ID, and cell address.
+Untack is a read-only CLI and Rust library for inspecting native HanCell Cell8 and Excel workbooks. Cell results include saved values, formula evidence, and a citation with the original file's SHA-256 hash, sheet ID, and cell address.
 
 ## Quickstart
 
-Download the CLI archive for your platform from [GitHub Releases](https://github.com/LimePencil/untack/releases). Compare the archive's SHA-256 hash with `SHA256SUMS` on the release page. Extract the archive and open a terminal in the directory that contains the executable and the bundled `settlement.cell` workbook.
+Download the CLI archive for your platform from [GitHub Releases](https://github.com/LimePencil/untack/releases). Compare the archive's SHA-256 hash with `SHA256SUMS` on the release page. Extract the archive and open a terminal in the directory that contains the executable. If the archive does not include the native Cell8 sample, download [linked-report-native.cell](fixtures/hancell/linked-report-native.cell?raw=1) into that directory.
 
-### Find the label
+The sample report links to another workbook. Read the six formula results saved in the report itself.
 
 **Linux or macOS**
 
 ```bash
-./untack find settlement.cell --query "Travel allowance" --context 0
+./untack read linked-report-native.cell --sheet "Linked Report" --range B2:B7 --cells-only
 ```
 
 **Windows PowerShell**
 
 ```powershell
-.\untack.exe find settlement.cell --query "Travel allowance" --context 0
+.\untack.exe read linked-report-native.cell --sheet "Linked Report" --range B2:B7 --cells-only
 ```
 
-The match is at `Archive!A3`. Its `source.sheet_id` is `sheet:2` and its `source.range` is `A3`.
+The command prints JSON and exits with code `2`. The `extraction_status` is `partial` for the workbook, which contains unsupported Cell8 extension records. The `response_status` is `complete` because all six requested cells are present.
 
-### Read the cells next to the label
+The saved result in `B2` is `23`, and its freshness is unknown. Untack reconstructs `'[source-native.cell]Source Data'!$B$2` from the report's binary formula tokens and returns it in the cell item's `data.formula.derived_expression.value`. The example includes only the report, so the linked workbook is absent.
 
-Pass the returned sheet ID to `--sheet-id`. The two cells to the right of `A3` are `B3:C3`.
+To cite `B2`, use `source.file_hash` for the original report's SHA-256 hash, `source.sheet_id` for `sheet2`, and `source.range` for `B2`.
 
-**Linux or macOS**
+[![Watch the OOXML settlement.cell demo about finding and citing cells](docs/media/untack-demo.jpg)](docs/media/untack-demo.mp4?raw=1)
 
-```bash
-./untack read settlement.cell --sheet-id sheet:2 --range B3:C3 --cells-only
-```
-
-**Windows PowerShell**
-
-```powershell
-.\untack.exe read settlement.cell --sheet-id sheet:2 --range B3:C3 --cells-only
-```
-
-The response reports `read_scope.sheet_visibility` as `hidden`. `B3` has stored formula text `B4*2` and a saved result of 12. `C3` has a saved result of 16 and empty formula text. Untack provides its reconstructed formula, `C4*2`, in a separate field. The freshness of both saved results is unknown. To cite a cell, use the workbook hash, sheet ID, and address from its `source` object.
-
-[![Watch the 20-second Untack demo tracing a spreadsheet row from lookup to citation](docs/media/untack-demo.jpg)](docs/media/untack-demo.mp4?raw=1)
-
-[Watch the demo (MP4, 20 seconds)](docs/media/untack-demo.mp4?raw=1)
+[Watch the OOXML `settlement.cell` demo (MP4, 20 seconds)](docs/media/untack-demo.mp4?raw=1)
 
 ## Choose a command
 
@@ -57,7 +43,7 @@ The response reports `read_scope.sheet_visibility` as `hidden`. `B3` has stored 
 
 To extract saved chart data, run `untack extract workbook.xlsx --charts`.
 
-To save passages from the example workbook, run `./untack chunks settlement.cell --output settlement.jsonl` on Linux or macOS. Use `.\untack.exe` in PowerShell. Untack saves the passages as JSON Lines in `settlement.jsonl` and prints a JSON receipt to standard output. After retrieving a passage, pass its sheet ID and cell range to `read --cells-only` to verify the source cells.
+To save passages from the OOXML example workbook `settlement.cell`, run `./untack chunks settlement.cell --output settlement.jsonl` on Linux or macOS. Use `.\untack.exe` in PowerShell. Untack saves the passages as JSON Lines in `settlement.jsonl` and prints a JSON receipt to standard output. After retrieving a passage, pass its sheet ID and cell range to `read --cells-only` to verify the source cells.
 
 ## Documentation
 
@@ -70,6 +56,6 @@ To save passages from the example workbook, run `./untack chunks settlement.cell
 - [Contributing](CONTRIBUTING.md)
 - [Changelog](CHANGELOG.md)
 
-To install from a checkout, run `cargo install --path crates/untack-cli --locked` with the pinned Rust 1.99.0 toolchain and a platform C linker. For the quickstart, call `untack` from your `PATH` and use `fixtures/synthetic/settlement.cell` as input.
+To install from a checkout, run `cargo install --path crates/untack-cli --locked` with the pinned Rust 1.99.0 toolchain and a platform C linker. For the quickstart, call `untack` from your `PATH` and use `fixtures/hancell/linked-report-native.cell` as input.
 
 Untack is available under the [MIT License](LICENSE). See [third-party notices](third_party/UNICODE-NOTICE.txt) for the Unicode data.
