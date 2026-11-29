@@ -5,6 +5,8 @@
 - Read a compact, bounded sheet view with `loadUntackSpreadsheet()`. Open a
   snapshot once and read selected sheets or row ranges without reopening the
   workbook.
+- Open a compact snapshot by source sheet index while retaining the sheet
+  catalog and original positions.
 - Extract saved OOXML title, author, description, and timestamps from core
   document properties.
 - Read usable worksheets when another OOXML sheet is missing or malformed
