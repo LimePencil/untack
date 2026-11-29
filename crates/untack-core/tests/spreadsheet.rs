@@ -275,6 +275,28 @@ fn recovery_propagates_resource_errors_and_requires_a_usable_sheet() {
 }
 
 #[test]
+fn recovering_malformed_metadata_still_charges_compacted_cells() {
+    let input = ooxml_with_sheet_bodies([
+        Some(
+            r#"<sheetFormatPr zeroHeight="invalid"/><sheetData><row r="1"><c r="A1"/><c r="B1"/></row></sheetData>"#,
+        ),
+        Some(SHEET_BODY),
+    ]);
+    let limits = Limits {
+        max_cells: 2,
+        ..Limits::default()
+    };
+    let options = OpenOptions {
+        recover_sheets: true,
+        ..OpenOptions::default()
+    };
+    assert!(matches!(
+        spreadsheet::extract_bytes_with_options(input, &limits, options),
+        Err(PackageError::Limit(error)) if error.resource == "cells"
+    ));
+}
+
+#[test]
 fn sparse_rows_caches_and_styles_keep_their_saved_values() {
     let original = include_bytes!("../../../fixtures/synthetic/cell-semantics.cell");
     let snapshot =
