@@ -76,7 +76,9 @@ initial sheets, subject to the extraction sheet ceiling. Pass
 worksheet parts when another selected sheet is usable. A failed slot has
 empty content and a `missing_worksheet_part` or `malformed_worksheet_part`
 diagnostic. Invalid hyperlink anchors are omitted with a diagnostic, while
-the sheet cells and valid links remain available. When the limit truncates the workbook, `sheet_limit_reached`
+the sheet cells and valid links remain available. The reader can recover a
+canonical styles or shared-string part without a workbook relationship when
+the manifest explicitly declares its role and the XML root matches. When the limit truncates the workbook, `sheet_limit_reached`
 reports how many sheets were retained and how many were declared.
 In BIFF8, `recoverSheets: true` skips scalar value records outside the
 supported grid and reports `legacy_out_of_bounds_cell`.

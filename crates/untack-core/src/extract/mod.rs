@@ -290,6 +290,7 @@ fn workbook_resource<'a>(
     package: &'a Package,
     relationships: &'a [Relationship],
     kind: &str,
+    recover_declared: bool,
 ) -> Result<Option<WorkbookResource<'a>>, PackageError> {
     if let Some(rel) = singleton_relationship(relationships, kind)? {
         return Ok(Some(WorkbookResource {
@@ -301,7 +302,7 @@ fn workbook_resource<'a>(
     let content_type =
         format!("application/vnd.openxmlformats-officedocument.spreadsheetml.{kind}+xml");
     Ok(package
-        .implicit_workbook_resource(&path, &content_type, relationships)
+        .implicit_workbook_resource(&path, &content_type, relationships, recover_declared)
         .map(|part| WorkbookResource {
             part,
             implicit: true,
@@ -825,7 +826,8 @@ fn extract_package(
         });
         mark(&mut features, "calculation_properties", part, false);
     }
-    if let Some(resource) = workbook_resource(package, &relationships, "styles")?
+    let recover_declared = budget.snapshot_options.recover_sheets;
+    if let Some(resource) = workbook_resource(package, &relationships, "styles", recover_declared)?
         && let Some(styles) = parse_styles(package, resource, budget, &mut workbook.diagnostics)?
     {
         resource.report_inference("styles", &mut workbook.diagnostics, budget)?;
@@ -834,7 +836,7 @@ fn extract_package(
         mark(&mut features, "number_formats", resource.part, false);
     }
     let strings = if let Some(resource) =
-        workbook_resource(package, &relationships, "sharedStrings")?
+        workbook_resource(package, &relationships, "sharedStrings", recover_declared)?
         && let Some(strings) = parse_strings(package, resource, budget)?
     {
         resource.report_inference("sharedStrings", &mut workbook.diagnostics, budget)?;
