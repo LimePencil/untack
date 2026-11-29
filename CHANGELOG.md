@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Read a compact, bounded sheet view with `loadUntackSpreadsheet()`. Open a
+  snapshot once and read selected sheets or row ranges without reopening the
+  workbook.
+- Extract saved OOXML title, author, description, and timestamps from core
+  document properties.
+- Read usable worksheets when another OOXML sheet is missing or malformed
+  by opting into sheet recovery. Use the large input profile for supported
+  workbooks with larger XML parts.
+- Recognize safe worksheet locations in incomplete OOXML packages and keep
+  valid cells when corrupt cell references are outside the sheet grid.
+- Distinguish BIFF workbook padding from trailing content and preserve inherited
+  number-format IDs in the compact sheet view.
+
 ## [0.1.1] (2026-11-30)
 
 - Extract saved chart titles, series, values, and source locations from
