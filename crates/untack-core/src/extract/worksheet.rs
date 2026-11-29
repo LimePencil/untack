@@ -778,7 +778,20 @@ pub(super) fn parse_sheet(
         None => parse_xml_rows::<PackageError>(bytes, &remaining, &mut on_row),
     }
     .map_err(|error| global_time_error(error, budget));
-    let document = match parsed {
+    // Finish interpreting the worksheet itself before reading any related part.
+    let document = match parsed.and_then(|document| {
+        parse_worksheet_metadata(
+            &document.root,
+            sheet,
+            &cell_inputs,
+            hash,
+            budget,
+            features,
+            &mut row_ids,
+            prepared.as_ref(),
+        )?;
+        Ok(document)
+    }) {
         Err(
             cause @ (PackageError::Xml(XmlError::Malformed(_)) | PackageError::MalformedPackage(_)),
         ) if recover => {
@@ -789,126 +802,7 @@ pub(super) fn parse_sheet(
         }
         result => result?,
     };
-    budget.check_time()?;
-    if document.root.local_name() != "worksheet" || !spreadsheet(&document.root) {
-        let cause = malformed(format!("invalid worksheet root in {}", sheet.part));
-        return if recover {
-            Ok(SheetRead::Unavailable {
-                code: "malformed_worksheet_part",
-                cause,
-            })
-        } else {
-            Err(cause)
-        };
-    }
     let root = &document.root;
-    if let Some(format) = singleton(root, "sheetFormatPr")? {
-        sheet.rows_hidden_by_default = optional_bool(format, "zeroHeight")?.unwrap_or(false);
-    }
-    if let Some(dimension) = singleton(root, "dimension")? {
-        let declared = required_attr(dimension, "ref")?;
-        sheet.declared_bounds_raw = Some(copied(declared, budget)?);
-        // Bad dimensions never determine enumeration or cause dense allocation.
-        match declared.parse::<CellRange>() {
-            Ok(bounds) => sheet.declared_bounds = Some(bounds),
-            Err(_) => diagnostic(
-                &mut sheet.diagnostics,
-                budget,
-                "invalid_declared_bounds",
-                "Declared worksheet dimension is invalid; actual cell records are still extracted",
-                &sheet.part,
-                None,
-                Severity::Info,
-            )?,
-        }
-    }
-    // The streaming helper retains unusual MC-wrapped rows in metadata rather
-    // than silently dropping them; consume these effective rows once here.
-    if let Some(data) = singleton(root, "sheetData")? {
-        for row in children(data, "row") {
-            parse_row(
-                row,
-                sheet,
-                &cell_inputs,
-                hash,
-                budget,
-                features,
-                &mut row_ids,
-            )?;
-        }
-    }
-    if let Some(prepared) = &prepared {
-        budget.cells = budget.cells.saturating_add(prepared.omitted);
-        Limits::check("cells", budget.cells, budget.limits.max_cells)?;
-        sheet.observed_bounds = prepared.observed_bounds;
-        if prepared.omitted != 0 {
-            mark(features, "typed_values", &sheet.part, false);
-        }
-    }
-    sheet.cells.sort_by_key(|cell| cell.address);
-    sheet.rows.sort_by_key(|row| row.row);
-    let mut checkpoints = 0u64;
-    crate::formula_metadata::validate(&sheet.cells, |finding| {
-        if checkpoints % TIME_CHECK_INTERVAL == 0 {
-            budget.check_time()?;
-        }
-        checkpoints += 1;
-        if let Some(finding) = finding {
-            mark(features, "formula_metadata", &sheet.part, true);
-            diagnostic(
-                &mut sheet.diagnostics,
-                budget,
-                finding.code,
-                finding.message,
-                &sheet.part,
-                Some(source(hash, &sheet.id, finding.address)),
-                Severity::Warning,
-            )?;
-        }
-        Ok::<(), PackageError>(())
-    })?;
-    if budget.derive_formula_text {
-        shared_formulas::derive(sheet, hash, budget, features)?;
-    }
-    for columns in children(root, "cols") {
-        for node in children(columns, "col") {
-            let first = uint(required_attr(node, "min")?, "first column")?;
-            let last = uint(required_attr(node, "max")?, "last column")?;
-            if first == 0 || first > last || last > crate::address::MAX_COLUMNS {
-                return Err(malformed("invalid column bounds"));
-            }
-            let metadata = ColumnMetadata {
-                first,
-                last,
-                hidden: optional_bool(node, "hidden")?.unwrap_or(false),
-                style_index: optional_uint(node, "style")?,
-                attributes: counted_attributes(node, budget)?,
-            };
-            budget.metadata_item()?;
-            sheet.columns.push(metadata);
-        }
-    }
-    resolve_inherited_formats(sheet, styles, cell_inputs.formats, budget, features)?;
-    if let Some(merges) = singleton(root, "mergeCells")? {
-        let mut count = 0;
-        for node in children(merges, "mergeCell") {
-            budget.metadata_item()?;
-            count += 1;
-            if let Some(range) = worksheet_merge(required_attr(node, "ref")?, sheet, budget)? {
-                sheet.merges.push(MergedRange::new(range));
-            }
-        }
-        count_hint(merges, count, &sheet.part, budget, &mut sheet.diagnostics)?;
-        if count != 0 {
-            mark(
-                features,
-                "merged_ranges",
-                &sheet.part,
-                count != sheet.merges.len(),
-            );
-        }
-    }
-    sheet_rules::extract(root, sheet, budget, features)?;
     let relationships = package.relationships(&sheet.part)?;
     drawing_text::extract(package, root, &relationships, sheet, budget, features)?;
     if let Some(links) = singleton(root, "hyperlinks")? {
@@ -981,6 +875,124 @@ pub(super) fn parse_sheet(
         reader.apply(sheet, prepared);
     }
     Ok(SheetRead::Available(comment_parts, observed))
+}
+
+fn parse_worksheet_metadata(
+    root: &XmlNode,
+    sheet: &mut Sheet,
+    inputs: &CellInputs<'_>,
+    hash: &FileHash,
+    budget: &mut Budget<'_>,
+    features: &mut Features,
+    row_ids: &mut SeenIds,
+    prepared: Option<&crate::content::PreparedSheet>,
+) -> Result<(), PackageError> {
+    budget.check_time()?;
+    if root.local_name() != "worksheet" || !spreadsheet(root) {
+        return Err(malformed(format!(
+            "invalid worksheet root in {}",
+            sheet.part
+        )));
+    }
+    if let Some(format) = singleton(root, "sheetFormatPr")? {
+        sheet.rows_hidden_by_default = optional_bool(format, "zeroHeight")?.unwrap_or(false);
+    }
+    if let Some(dimension) = singleton(root, "dimension")? {
+        let declared = required_attr(dimension, "ref")?;
+        sheet.declared_bounds_raw = Some(copied(declared, budget)?);
+        // Bad dimensions never determine enumeration or cause dense allocation.
+        match declared.parse::<CellRange>() {
+            Ok(bounds) => sheet.declared_bounds = Some(bounds),
+            Err(_) => diagnostic(
+                &mut sheet.diagnostics,
+                budget,
+                "invalid_declared_bounds",
+                "Declared worksheet dimension is invalid; actual cell records are still extracted",
+                &sheet.part,
+                None,
+                Severity::Info,
+            )?,
+        }
+    }
+    // The streaming helper retains unusual MC-wrapped rows in metadata rather
+    // than silently dropping them; consume these effective rows once here.
+    if let Some(data) = singleton(root, "sheetData")? {
+        for row in children(data, "row") {
+            parse_row(row, sheet, inputs, hash, budget, features, row_ids)?;
+        }
+    }
+    if let Some(prepared) = prepared {
+        budget.cells = budget.cells.saturating_add(prepared.omitted);
+        Limits::check("cells", budget.cells, budget.limits.max_cells)?;
+        sheet.observed_bounds = prepared.observed_bounds;
+        if prepared.omitted != 0 {
+            mark(features, "typed_values", &sheet.part, false);
+        }
+    }
+    sheet.cells.sort_by_key(|cell| cell.address);
+    sheet.rows.sort_by_key(|row| row.row);
+    let mut checkpoints = 0u64;
+    crate::formula_metadata::validate(&sheet.cells, |finding| {
+        if checkpoints % TIME_CHECK_INTERVAL == 0 {
+            budget.check_time()?;
+        }
+        checkpoints += 1;
+        if let Some(finding) = finding {
+            mark(features, "formula_metadata", &sheet.part, true);
+            diagnostic(
+                &mut sheet.diagnostics,
+                budget,
+                finding.code,
+                finding.message,
+                &sheet.part,
+                Some(source(hash, &sheet.id, finding.address)),
+                Severity::Warning,
+            )?;
+        }
+        Ok::<(), PackageError>(())
+    })?;
+    if budget.derive_formula_text {
+        shared_formulas::derive(sheet, hash, budget, features)?;
+    }
+    for columns in children(root, "cols") {
+        for node in children(columns, "col") {
+            let first = uint(required_attr(node, "min")?, "first column")?;
+            let last = uint(required_attr(node, "max")?, "last column")?;
+            if first == 0 || first > last || last > crate::address::MAX_COLUMNS {
+                return Err(malformed("invalid column bounds"));
+            }
+            let metadata = ColumnMetadata {
+                first,
+                last,
+                hidden: optional_bool(node, "hidden")?.unwrap_or(false),
+                style_index: optional_uint(node, "style")?,
+                attributes: counted_attributes(node, budget)?,
+            };
+            budget.metadata_item()?;
+            sheet.columns.push(metadata);
+        }
+    }
+    resolve_inherited_formats(sheet, inputs.styles, inputs.formats, budget, features)?;
+    if let Some(merges) = singleton(root, "mergeCells")? {
+        let mut count = 0;
+        for node in children(merges, "mergeCell") {
+            budget.metadata_item()?;
+            count += 1;
+            if let Some(range) = worksheet_merge(required_attr(node, "ref")?, sheet, budget)? {
+                sheet.merges.push(MergedRange::new(range));
+            }
+        }
+        count_hint(merges, count, &sheet.part, budget, &mut sheet.diagnostics)?;
+        if count != 0 {
+            mark(
+                features,
+                "merged_ranges",
+                &sheet.part,
+                count != sheet.merges.len(),
+            );
+        }
+    }
+    sheet_rules::extract(root, sheet, budget, features)
 }
 
 fn parse_comments(
