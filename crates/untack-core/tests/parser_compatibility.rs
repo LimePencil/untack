@@ -1011,7 +1011,7 @@ fn row_column_and_base_formats_resolve_with_explicit_cell_precedence() {
     </cellXfs><numFmts><numFmt numFmtId="165" formatCode="000000"/></numFmts></styleSheet>"#
         ),
     );
-    let workbook = extract(package);
+    let workbook = extract(package.clone());
     let sheet = &workbook.sheets[0];
     for (address, origin, id) in [
         ("A1", "row", 9),
@@ -1052,6 +1052,14 @@ fn row_column_and_base_formats_resolve_with_explicit_cell_precedence() {
         status(&workbook, "style_inheritance"),
         CoverageStatus::Extracted
     );
+    let limits = Limits::default();
+    let snapshot = untack_core::spreadsheet::extract_bytes(bytes(package), &limits, false).unwrap();
+    let json = snapshot.bounded_json(Default::default(), &limits).unwrap();
+    let projected: serde_json::Value = serde_json::from_slice(&json).unwrap();
+    let cells = projected["sheets"][0]["cells"].as_array().unwrap();
+    assert!(cells.contains(&serde_json::json!([
+        2, 2, "2016-10-20", {"kind":"number","raw":"42663","number_format_id":165,"effective_number_format_id":14}
+    ])));
 }
 
 #[test]

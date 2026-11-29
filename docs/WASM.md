@@ -88,7 +88,8 @@ its original expression. A tuple without a `details.kind` represents a
 string. Other kinds are `number`, `date`, `boolean`, `error`, `blank`,
 and `unsupported`. Where display formatting changes numeric text,
 `details.raw` preserves the saved text. `details.number_format_id` identifies
-a nonzero cell number format.
+a nonzero number format on the cell style. When inheritance resolves to a
+different format, `details.effective_number_format_id` identifies that format.
 
 Sheet metadata includes A1 `merges`, `hyperlinks` with saved targets and
 locations, `comments` with addresses and authors, `threaded_comments`,
