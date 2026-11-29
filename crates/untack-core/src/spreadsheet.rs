@@ -26,8 +26,8 @@ pub struct Spreadsheet {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct OpenOptions {
     pub include_charts: bool,
-    /// For OOXML only, retain the original slot of an unreadable worksheet
-    /// when another selected sheet is usable.
+    /// Retain the original slot of an unreadable OOXML worksheet when
+    /// another sheet is usable. In BIFF8, skip out-of-grid scalar records.
     pub recover_sheets: bool,
     /// For OOXML only, read this many initial sheets at most, subject to the
     /// configured sheet ceiling. The projected count is the retained count.
