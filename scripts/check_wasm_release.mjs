@@ -187,6 +187,9 @@ try {
     await writeFile(examplePath, example);
     execFileSync(process.execPath, [examplePath], { cwd: scratch, stdio: 'pipe' });
   }
+  await rm(join(scratch, 'spreadsheet.mjs'));
+  await writeFile(examplePath, examples[0][1]);
+  execFileSync(process.execPath, [examplePath], { cwd: scratch, stdio: 'pipe' });
   console.log('Verified WASI CLI, Markdown, canonical and compact extraction, limit recovery, and README examples.');
 } finally {
   await rm(scratch, { recursive: true, force: true });

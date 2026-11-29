@@ -1,8 +1,8 @@
 # Use Untack from Node.js
 
 Extract the `wasm32-wasip1` release archive. Use Node.js 20 or later with
-built-in WASI Preview 1. Keep `untack.mjs`, `spreadsheet.mjs`, and
-`untack_markdown.wasm` in the same directory.
+built-in WASI Preview 1. Keep `untack.mjs` and `untack_markdown.wasm` in the
+same directory. For compact extraction, also keep `spreadsheet.mjs` there.
 
 ## Extract structured workbook data
 
@@ -73,6 +73,8 @@ Both forms accept the same chart and output limits as
 The response has `schema_version: 1`, the detected `format`, the
 `date_system`, the full `sheet_count`, `extraction_status`, and `sheets` in
 source order. `number_formats` lists custom formats as `{ id, code }`.
+`core_properties` has the saved title, creator, description, and creation
+and modification timestamps when present.
 `diagnostics` and `coverage` report warnings and unsupported or unverified
 features.
 

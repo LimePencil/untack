@@ -152,12 +152,17 @@ impl Serialize for WorkbookView<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let workbook = self.workbook;
         let metadata = self.mode != ProjectionMode::Cells;
-        let mut output = serializer.serialize_struct("Spreadsheet", 9)?;
+        let core_properties = workbook.core_properties.as_ref().filter(|_| metadata);
+        let mut output = serializer
+            .serialize_struct("Spreadsheet", 9 + usize::from(core_properties.is_some()))?;
         output.serialize_field("schema_version", &1)?;
         output.serialize_field("format", &workbook.format)?;
         output.serialize_field("date_system", &workbook.date_system)?;
         output.serialize_field("extraction_status", &workbook.extraction_status)?;
         output.serialize_field("sheet_count", &workbook.sheets.len())?;
+        if let Some(properties) = core_properties {
+            output.serialize_field("core_properties", properties)?;
+        }
         output.serialize_field(
             "number_formats",
             &Items(

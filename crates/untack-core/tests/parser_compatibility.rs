@@ -729,8 +729,34 @@ fn core_properties_preserve_saved_text_and_require_the_expected_qnames() {
             .coverage,
         CoverageStatus::Extracted
     );
-    let saved = extract_saved_values_bytes(bytes(package), &Limits::default()).unwrap();
+    let input = bytes(package);
+    let saved = extract_saved_values_bytes(input.clone(), &Limits::default()).unwrap();
     assert_eq!(saved.workbook().core_properties.as_ref(), Some(&expected));
+    let limits = Limits::default();
+    let snapshot = untack_core::spreadsheet::extract_bytes(input, &limits, false).unwrap();
+    for mode in [
+        untack_core::spreadsheet::ProjectionMode::Metadata,
+        untack_core::spreadsheet::ProjectionMode::Cells,
+    ] {
+        let output = snapshot
+            .bounded_json(
+                untack_core::spreadsheet::Selection {
+                    mode,
+                    ..Default::default()
+                },
+                &limits,
+            )
+            .unwrap();
+        let projection: serde_json::Value = serde_json::from_slice(&output).unwrap();
+        if mode == untack_core::spreadsheet::ProjectionMode::Metadata {
+            assert_eq!(
+                projection["core_properties"],
+                serde_json::to_value(&expected).unwrap()
+            );
+        } else {
+            assert!(projection.get("core_properties").is_none());
+        }
+    }
 }
 
 #[test]
