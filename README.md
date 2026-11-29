@@ -63,7 +63,7 @@ To save passages from the example workbook, run `./untack chunks settlement.cell
 
 - [Supported formats and extraction limits](docs/CAPABILITIES.md)
 - [CLI commands, output formats, exit codes, and sessions](docs/CLI.md)
-- [Call Untack from Node.js with the WASI archive](docs/WASM.md)
+- [Extract Markdown or structured workbook data from Node.js](docs/WASM.md)
 - [Documentation index and research reports](docs/README.md)
 - [Current status](docs/CURRENT_STATUS.md)
 - [Development and public checks](docs/DEVELOPMENT.md)
