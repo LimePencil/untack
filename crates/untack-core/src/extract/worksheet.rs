@@ -7,14 +7,14 @@ use super::strings::{
 };
 use super::styles::{NumberFormatIndex, WorkbookStyles, resolve_inherited_formats};
 use super::{
-    Budget, Features, TIME_CHECK_INTERVAL, address, boolean, cell_metadata, children, clone_raw,
-    copied, copied_option, count_hint, counted_attributes, diagnostic, drawing_text,
-    extended_metadata, extensions, global_time_error, internal_target, malformed, mark,
-    optional_bool, optional_uint, range, relationship, relationship_id, remaining_xml_limits,
-    required_attr, scalar_text, shared_formulas, sheet_rules, simple_text, singleton, source,
-    spreadsheet, standard_relationship, uint, vendor_extensions, xml_part,
+    Budget, Features, TIME_CHECK_INTERVAL, boolean, cell_metadata, children, clone_raw, copied,
+    copied_option, count_hint, counted_attributes, diagnostic, drawing_text, extended_metadata,
+    extensions, global_time_error, internal_target, malformed, mark, optional_bool, optional_uint,
+    range, relationship, relationship_id, remaining_xml_limits, required_attr, scalar_text,
+    shared_formulas, sheet_rules, simple_text, singleton, source, spreadsheet,
+    standard_relationship, uint, vendor_extensions, xml_part,
 };
-use crate::address::{CellAddress, CellRange};
+use crate::address::{AddressError, CellAddress, CellRange};
 use crate::limits::Limits;
 use crate::model::{
     CacheFreshness, CachedResult, Cell, CellStorageType, CellStyle, CellValue, ColumnMetadata,
@@ -244,7 +244,6 @@ fn parse_cell(
     features: &mut Features,
     inherited_style: bool,
 ) -> Result<Cell, PackageError> {
-    budget.cell()?;
     let part = citation.part;
     let type_attribute = node.attr("t");
     let storage = storage_type(type_attribute);
@@ -562,6 +561,7 @@ fn parse_row(
     let mut previous_column = 0;
     let mut marked = false;
     for node in children(row, "c") {
+        budget.cell()?;
         if !marked {
             // Marking is idempotent; each cell of this part would repeat it.
             mark(features, "typed_values", &sheet.part, false);
@@ -571,7 +571,23 @@ fn parse_row(
         // column immediately after the preceding cell in this row collection.
         // This is document order, not the greatest column observed so far.
         let cell_address = match node.attr("r") {
-            Some(reference) => address(reference)?,
+            Some(reference) => match reference.parse() {
+                Ok(address) => address,
+                Err(AddressError::OutOfBounds) if CellAddress::parse_clipped(reference).is_ok() => {
+                    diagnostic(
+                        &mut sheet.diagnostics,
+                        budget,
+                        "out_of_bounds_cell",
+                        &format!("Skipped cell {reference} outside worksheet bounds"),
+                        &sheet.part,
+                        None,
+                        Severity::Warning,
+                    )?;
+                    mark(features, "cells", &sheet.part, true);
+                    continue;
+                }
+                Err(_) => return Err(malformed(format!("invalid cell address: {reference}"))),
+            },
             None => CellAddress::new(index, previous_column + 1)
                 .map_err(|_| malformed("implicit cell address exceeds worksheet bounds"))?,
         };
@@ -616,6 +632,47 @@ fn parse_row(
         sheet.cells.push(cell);
     }
     Ok(())
+}
+
+fn worksheet_merge(
+    reference: &str,
+    sheet: &mut Sheet,
+    budget: &mut Budget<'_>,
+) -> Result<Option<CellRange>, PackageError> {
+    match reference.parse() {
+        Ok(range) => return Ok(Some(range)),
+        Err(AddressError::OutOfBounds) => {}
+        Err(_) => return Err(malformed(format!("invalid cell range: {reference}"))),
+    }
+    let invalid = || malformed(format!("invalid cell range: {reference}"));
+    let (start, end) = reference.split_once(':').unwrap_or((reference, reference));
+    let end = CellAddress::parse_clipped(end).map_err(|_| invalid())?;
+    let (code, message, range) = match start.parse() {
+        Ok(start) => {
+            let range = CellRange::new(start, end).map_err(|_| invalid())?;
+            (
+                "clipped_merge_range",
+                format!("Clipped merge range {reference} to worksheet bounds ({range})"),
+                Some(range),
+            )
+        }
+        Err(AddressError::OutOfBounds) if CellAddress::parse_clipped(start).is_ok() => (
+            "out_of_bounds_merge",
+            format!("Skipped merge range {reference} with an anchor outside worksheet bounds"),
+            None,
+        ),
+        Err(_) => return Err(invalid()),
+    };
+    diagnostic(
+        &mut sheet.diagnostics,
+        budget,
+        code,
+        &message,
+        &sheet.part,
+        None,
+        Severity::Warning,
+    )?;
+    Ok(range)
 }
 
 pub(super) fn parse_sheet(
@@ -779,16 +836,22 @@ pub(super) fn parse_sheet(
     }
     resolve_inherited_formats(sheet, styles, cell_inputs.formats, budget, features)?;
     if let Some(merges) = singleton(root, "mergeCells")? {
-        let before = sheet.merges.len();
+        let mut count = 0;
         for node in children(merges, "mergeCell") {
-            let range = range(required_attr(node, "ref")?)?;
             budget.metadata_item()?;
-            sheet.merges.push(MergedRange::new(range));
+            count += 1;
+            if let Some(range) = worksheet_merge(required_attr(node, "ref")?, sheet, budget)? {
+                sheet.merges.push(MergedRange::new(range));
+            }
         }
-        let count = sheet.merges.len() - before;
         count_hint(merges, count, &sheet.part, budget, &mut sheet.diagnostics)?;
         if count != 0 {
-            mark(features, "merged_ranges", &sheet.part, false);
+            mark(
+                features,
+                "merged_ranges",
+                &sheet.part,
+                count != sheet.merges.len(),
+            );
         }
     }
     sheet_rules::extract(root, sheet, budget, features)?;

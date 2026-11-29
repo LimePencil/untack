@@ -45,6 +45,73 @@ fn workbook(body: &str) -> Workbook {
 }
 
 #[test]
+fn explicit_out_of_bounds_cells_and_merges_keep_valid_sheet_content() {
+    let body = r#"<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="A5000000000"><v>99</v></c><c><v>2</v></c><c r="XFE1"><v>99</v></c></row></sheetData><mergeCells count="3"><mergeCell ref="A1:B5000000000"/><mergeCell ref="B1:XFE1"/><mergeCell ref="XFE1:XFF1"/></mergeCells>"#;
+    for book in [
+        workbook(body),
+        content::extract_saved_values_bytes(zip(parts(body)), &Limits::default())
+            .unwrap()
+            .workbook()
+            .clone(),
+    ] {
+        let sheet = &book.sheets[0];
+        assert_eq!(
+            sheet
+                .cells
+                .iter()
+                .map(|cell| cell.address.to_string())
+                .collect::<Vec<_>>(),
+            ["A1", "B1"]
+        );
+        assert_eq!(sheet.observed_bounds.unwrap().to_string(), "A1:B1");
+        assert_eq!(
+            sheet
+                .merges
+                .iter()
+                .map(|merge| merge.range.to_string())
+                .collect::<Vec<_>>(),
+            ["A1:B1048576", "B1:XFD1"]
+        );
+        assert_eq!(
+            sheet
+                .diagnostics
+                .iter()
+                .map(|warning| warning.code.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "out_of_bounds_cell",
+                "out_of_bounds_cell",
+                "clipped_merge_range",
+                "clipped_merge_range",
+                "out_of_bounds_merge"
+            ]
+        );
+    }
+
+    let limits = Limits {
+        max_cells: 3,
+        ..Limits::default()
+    };
+    let error = extract_bytes(zip(parts(body)), &limits).unwrap_err();
+    assert!(error.to_string().contains("cells"), "{error}");
+}
+
+#[test]
+fn malformed_coordinate_syntax_does_not_trigger_bounds_recovery() {
+    for body in [
+        r#"<sheetData><row r="1"><c r="XFE?"/></row></sheetData>"#,
+        r#"<mergeCells><mergeCell ref="A1:XFE0"/></mergeCells>"#,
+        r#"<mergeCells><mergeCell ref="B2:A5000000000"/></mergeCells>"#,
+    ] {
+        let error = extract_bytes(zip(parts(body)), &Limits::default()).unwrap_err();
+        assert!(
+            error.to_string().contains("invalid cell"),
+            "{body}: {error}"
+        );
+    }
+}
+
+#[test]
 fn visible_only_evidence_skips_annotations_on_implicit_default_hidden_rows() {
     use untack_core::{
         chunks,

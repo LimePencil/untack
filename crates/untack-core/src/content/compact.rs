@@ -1,6 +1,6 @@
 use super::{PreparedSheet, check_time};
 use crate::{
-    address::{CellAddress, CellRange},
+    address::{AddressError, CellAddress, CellRange},
     extract::{BaseNumberFormat, base_number_format},
     limits::Limits,
     model::Styles,
@@ -235,9 +235,13 @@ pub(super) fn compact_sheet(
                     let Some(reference) = reference else {
                         return Ok(Compaction::Canonical);
                     };
-                    let address: CellAddress = reference
-                        .parse()
-                        .map_err(|_| malformed(format!("invalid cell address: {reference}")))?;
+                    let address: CellAddress = match reference.parse() {
+                        Ok(address) => address,
+                        Err(AddressError::OutOfBounds) => return Ok(Compaction::Canonical),
+                        Err(_) => {
+                            return Err(malformed(format!("invalid cell address: {reference}")));
+                        }
+                    };
                     if Some(address.row()) != row {
                         return Err(malformed(format!(
                             "cell {address} is outside containing row"
