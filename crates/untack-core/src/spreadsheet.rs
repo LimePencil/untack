@@ -9,7 +9,7 @@ use crate::{
         RawValue, Severity, Sheet, ThreadedComment, Workbook,
     },
     package::PackageError,
-    query,
+    query::{BoundedJsonError, write_bounded_json},
 };
 use serde::{
     Serialize, Serializer,
@@ -111,15 +111,16 @@ impl Spreadsheet {
             end,
             mode: selection.mode,
         };
-        let output = query::bounded_json(&view, limits.max_output_bytes).map_err(|error| {
-            if error.code == "output_limit" {
-                ProjectionError::OutputLimit
-            } else {
-                ProjectionError::Serialization(error.message)
+        write_bounded_json(&view, limits.max_output_bytes, || {
+            limits.check_processing_time(started)
+        })
+        .map_err(|error| match error {
+            BoundedJsonError::OutputLimit => ProjectionError::OutputLimit,
+            BoundedJsonError::Limit(error) => ProjectionError::Limit(error),
+            BoundedJsonError::Serialization(error) => {
+                ProjectionError::Serialization(error.to_string())
             }
-        })?;
-        limits.check_processing_time(started)?;
-        Ok(output)
+        })
     }
 }
 
