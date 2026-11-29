@@ -142,12 +142,63 @@ pub(super) fn inventory_xml(
     }
 }
 
+fn unselected_parts<'a>(
+    package: &'a Package,
+    sheet_parts: &BTreeSet<&'a str>,
+    supported: &BTreeSet<String>,
+    unavailable: &BTreeSet<String>,
+    budget: &Budget<'_>,
+) -> Result<BTreeSet<&'a str>, PackageError> {
+    if sheet_parts.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let graph: BTreeMap<_, _> = package.all_relationships().collect();
+    let targets = |owner: &str| {
+        graph
+            .get(owner)
+            .into_iter()
+            .flat_map(|rels| rels.iter())
+            .filter_map(|rel| rel.resolved_target.as_deref())
+    };
+    let roots: BTreeSet<_> = sheet_parts
+        .iter()
+        .copied()
+        .filter(|part| !supported.contains(*part) && !unavailable.contains(*part))
+        .collect();
+    let mut omitted = roots.clone();
+    let mut pending: Vec<_> = roots.iter().copied().collect();
+    while let Some(owner) = pending.pop() {
+        budget.check_time()?;
+        for target in targets(owner) {
+            if !supported.contains(target)
+                && !unavailable.contains(target)
+                && omitted.insert(target)
+            {
+                pending.push(target);
+            }
+        }
+    }
+    // A part shared with a retained worksheet or workbook resource still has
+    // an owner outside the omitted sheets. Keep it and its dependencies.
+    for owner in graph.keys().filter(|owner| !omitted.contains(**owner)) {
+        pending.extend(targets(owner));
+    }
+    while let Some(part) = pending.pop() {
+        budget.check_time()?;
+        if !roots.contains(part) && omitted.remove(part) {
+            pending.extend(targets(part));
+        }
+    }
+    Ok(omitted)
+}
+
 pub(super) fn inventory_package(
     package: &Package,
     supported: &BTreeSet<String>,
     inventoried_worksheets: &BTreeSet<String>,
     mut observed_worksheets: BTreeMap<String, extensions::ObservedPart>,
     unavailable_sheet_parts: &BTreeSet<String>,
+    unselected_sheet_parts: &BTreeSet<&str>,
     budget: &mut Budget<'_>,
     features: &mut Features,
     workbook: &mut Workbook,
@@ -170,7 +221,17 @@ pub(super) fn inventory_package(
         };
     // Inventory relationships first so each target's PackagePart coverage
     // includes features identified independently of its path/content type.
+    let omitted = unselected_parts(
+        package,
+        unselected_sheet_parts,
+        supported,
+        unavailable_sheet_parts,
+        budget,
+    )?;
     for (owner, relationships) in package.all_relationships() {
+        if omitted.contains(owner) {
+            continue;
+        }
         for rel in relationships {
             if budget.include_charts
                 && standard_relationship(rel, "chart")
@@ -217,6 +278,15 @@ pub(super) fn inventory_package(
     }
     for part in package.part_names() {
         budget.check_time()?;
+        if omitted.contains(part) {
+            result.push(PackagePart {
+                path: copied(part, budget)?,
+                content_type: copied_option(package.content_type(part), budget)?,
+                size_bytes: package.part_size(part).unwrap_or(0),
+                coverage: CoverageStatus::Unverified,
+            });
+            continue;
+        }
         let lower = part.to_ascii_lowercase();
         let mut unsupported = false;
         let extracted_picture = features

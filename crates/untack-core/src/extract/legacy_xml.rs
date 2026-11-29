@@ -486,14 +486,17 @@ fn worksheet(
     );
     budget.text(&sheet.id)?;
     budget.text(&sheet.part)?;
-    names(
-        node,
-        NameScope::Sheet {
-            sheet_id: copied(&sheet.id, budget)?,
-        },
-        workbook,
-        budget,
-    )?;
+    let selected = budget.includes_sheet(order);
+    if selected {
+        names(
+            node,
+            NameScope::Sheet {
+                sheet_id: copied(&sheet.id, budget)?,
+            },
+            workbook,
+            budget,
+        )?;
+    }
     if let Some(options) = node
         .children
         .iter()
@@ -519,6 +522,9 @@ fn worksheet(
                 }
             };
         }
+    }
+    if !selected {
+        return Ok(sheet);
     }
     // Excel's documented behavior is to consume the first Table. Other tables
     // remain in the complete source tree, without merging their grids.

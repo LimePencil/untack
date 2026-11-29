@@ -23,7 +23,7 @@ pub struct Spreadsheet {
 }
 
 /// Options for opening a compact spreadsheet snapshot.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct OpenOptions {
     pub include_charts: bool,
     /// Retain the original slot of an unreadable OOXML worksheet when
@@ -32,6 +32,14 @@ pub struct OpenOptions {
     /// For OOXML only, read this many initial sheets at most, subject to the
     /// configured sheet ceiling. The projected count is the retained count.
     pub sheet_limit: Option<NonZeroU32>,
+    /// Decode these original zero-based sheet orders. An empty list reads the
+    /// catalog only. Omitted sheets retain their original slots and metadata.
+    /// Repeated or nonexistent indices have no effect.
+    pub sheet_indices: Option<Vec<u32>>,
+}
+
+pub(crate) fn includes_sheet(sorted_indices: Option<&[u32]>, order: u32) -> bool {
+    sorted_indices.is_none_or(|indices| indices.binary_search(&order).is_ok())
 }
 
 /// The portion of each selected sheet to serialize.

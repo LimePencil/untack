@@ -5,7 +5,8 @@ use untack_core::{
     extract::extract_bytes,
     limits::Limits,
     model::{CacheFreshness, CellValue, RawValue},
-    package::PackageError,
+    package::{PackageError, PackageFormat},
+    spreadsheet::{self, OpenOptions, Selection},
 };
 
 const FREE: u32 = 0xffff_ffff;
@@ -207,6 +208,46 @@ fn malformed(stream: &[u8]) {
         parse(stream),
         Err(PackageError::MalformedPackage(_))
     ));
+}
+
+#[test]
+fn legacy_source_sheet_selection_keeps_slots_and_checks_encryption() {
+    let limits = Limits {
+        max_cells: 1,
+        ..Limits::default()
+    };
+    let options = OpenOptions {
+        sheet_indices: Some(vec![1]),
+        ..OpenOptions::default()
+    };
+    for cell8 in [false, true] {
+        let selected = vec![number(cell8, 0, 0, 13.0)];
+        let stream = workbook(cell8, &[], &[vec![rec(0x0203, &[0, 0])], selected.clone()]);
+        malformed(&stream);
+        let snapshot =
+            spreadsheet::extract_bytes_with_options(compound(&stream), &limits, options.clone())
+                .unwrap();
+        let view: serde_json::Value = serde_json::from_slice(
+            &snapshot
+                .bounded_json(Selection::default(), &limits)
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(view["sheet_count"], 2);
+        assert_eq!(view["sheets"][0]["id"], "sheet1");
+        assert_eq!(view["sheets"][0]["cells"], serde_json::json!([]));
+        assert_eq!(view["sheets"][1]["order"], 1);
+        assert_eq!(view["sheets"][1]["cells"][0][2], "13");
+
+        let encrypted = workbook(cell8, &[], &[vec![rec(0x002f, &[0, 0])], selected]);
+        assert!(matches!(
+            spreadsheet::extract_bytes_with_options(compound(&encrypted), &limits, options.clone()),
+            Err(PackageError::UnsupportedFormat {
+                format: PackageFormat::Encrypted,
+                ..
+            })
+        ));
+    }
 }
 
 #[test]

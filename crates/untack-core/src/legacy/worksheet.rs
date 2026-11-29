@@ -1,7 +1,7 @@
 use super::{
     Budget, SheetFeatureCounts, auto_filters, comments, coordinate, data_tables, drawing_text,
-    error_value, formula, formula_groups, group_coverage, hyperlinks, insert_cell,
-    modern_substream_end, native_tables, physical_cell, pivots,
+    encrypted_filepass, error_value, formula, formula_groups, group_coverage, hyperlinks,
+    insert_cell, modern_substream_end, native_tables, physical_cell, pivots,
     record::{Record, exact, malformed, read_f64, read_u16, read_u32},
     rk_number, row_repeats, scalar_number, sheet_rules, strings, unsupported,
 };
@@ -13,7 +13,7 @@ use crate::{
         DerivationProvenance, DerivedContent, Diagnostic, Formula, FormulaKind, MergedRange,
         RawValue, RowMetadata, Severity, Sheet, StoredCell, Styles,
     },
-    package::{PackageError, PackageFormat},
+    package::PackageError,
 };
 use std::collections::BTreeMap;
 
@@ -106,12 +106,7 @@ pub(super) fn parse_sheet(
             ));
         }
         match record.id {
-            0x002f => {
-                return Err(PackageError::UnsupportedFormat {
-                    format: PackageFormat::Encrypted,
-                    reason: "encrypted BIFF FILEPASS records require an explicit password; use --password-file or the password extraction API".into(),
-                });
-            }
+            0x002f => return Err(encrypted_filepass()),
             0x01b6
                 if cell8
                     && !extracted_comments
