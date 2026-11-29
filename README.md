@@ -66,6 +66,7 @@ Evidence queries emit JSON and `chunks` emits JSON Lines. Exit `0` means complet
 - [Changelog](CHANGELOG.md)
 - [Current status](docs/CURRENT_STATUS.md): latest coverage report and remaining limits
 - [Development](docs/DEVELOPMENT.md): reproducible public checks and private-data prerequisites
+- [Contributing](CONTRIBUTING.md): bug reports and pull requests
 
 Run the public check runner with `python3 scripts/check_project.py`. Genuine workbook corpora and some historical artifacts remain local; dated reports retain their original measurements and executable identities.
 
