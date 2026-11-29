@@ -2,78 +2,74 @@
 
 [한국어](README.ko.md)
 
-A read-only Rust library and CLI for extracting saved spreadsheet context for agents, with original-file hashes and cell citations.
+Untack is a read-only CLI and Rust library for looking up saved cell values and formulas in Excel and HanCell workbooks. Cell query results include the original file's SHA-256 hash, sheet ID, and cell address.
+
+## Quickstart
+
+Download the CLI archive for your platform from [GitHub Releases](https://github.com/LimePencil/untack/releases). Compare the archive's SHA-256 hash with `SHA256SUMS` on the release page. Extract the archive and open a terminal in the directory that contains the executable and the bundled `settlement.cell` workbook.
+
+### Find the label
+
+**Linux or macOS**
+
+```bash
+./untack find settlement.cell --query "Travel allowance" --context 0
+```
+
+**Windows PowerShell**
+
+```powershell
+.\untack.exe find settlement.cell --query "Travel allowance" --context 0
+```
+
+The match is at `Archive!A3`. Its `source.sheet_id` is `sheet:2` and its `source.range` is `A3`.
+
+### Read the cells next to the label
+
+Pass the returned sheet ID to `--sheet-id`. The two cells to the right of `A3` are `B3:C3`.
+
+**Linux or macOS**
+
+```bash
+./untack read settlement.cell --sheet-id sheet:2 --range B3:C3 --cells-only
+```
+
+**Windows PowerShell**
+
+```powershell
+.\untack.exe read settlement.cell --sheet-id sheet:2 --range B3:C3 --cells-only
+```
+
+The response reports `read_scope.sheet_visibility` as `hidden`. `B3` has stored formula text `B4*2` and a saved result of 12. `C3` has a saved result of 16 and empty formula text. Untack provides its reconstructed formula, `C4*2`, in a separate field. The freshness of both saved results is unknown. To cite a cell, use the workbook hash, sheet ID, and address from its `source` object.
 
 [![Watch the 20-second Untack demo tracing a spreadsheet row from lookup to citation](docs/media/untack-demo.jpg)](docs/media/untack-demo.mp4?raw=1)
 
 [Watch the demo (MP4, 20 seconds)](docs/media/untack-demo.mp4?raw=1)
 
-Inputs are detected by content: OOXML workbooks (including supported Strict and pre-release variants), HanCell Cell8 binary `.cell`, Excel BIFF2–8/Nexcel workbooks, and Excel 2002/2003 XML Spreadsheet files. Selected password-to-open schemes work with an explicit password. Acceptance does not mean every stored feature is interpreted; inspect each document's coverage. See the [capability matrix](docs/CAPABILITIES.md) for boundaries.
+## Choose a command
 
-Number formats, merges and visibility remain because they affect content meaning. Worksheet pictures are listed and can be saved with `untack images`. Use `untack extract workbook.xlsx --charts` for saved chart data. Fonts, colors, fills, borders, table styling and conditional formatting are omitted.
-
-## Install
-
-Download the archive for your platform from [GitHub Releases](https://github.com/LimePencil/untack/releases). Check its SHA-256 against `SHA256SUMS` on the release page. Extract the archive and open a terminal in the directory containing the executable and `settlement.cell`.
-
-Use the `wasm32-wasip1` archive to [call Untack from Node.js](docs/WASM.md) with workbook bytes and get Markdown back.
-
-## Choose an output
-
-| What you need | Command | What to consume |
+| What you need | Command | What you get |
 | --- | --- | --- |
-| Find a label and read the cells around it | `find`, `read --cells-only` | Saved values, formula text, sheet visibility, and cell citations |
-| Build a search index | `chunks` | One JSON record per passage. Embed its `text` and store the rest as citation metadata |
+| Find a label and check nearby cells | `find`, `read --cells-only` | Saved values, formula text, sheet visibility, and cell citations |
+| Build a search index | `chunks` | One JSON record per passage with text to embed and source locations to keep as metadata |
 | Read the workbook as a document | `export` | Markdown with saved values and readable tables |
-| Audit everything the reader retained | `extract` | Canonical JSON with workbook and sheet metadata, cell records, coverage and diagnostics |
+| Inspect the full extraction | `extract` | JSON with the full workbook model, including cells, metadata, coverage, and diagnostics |
 
-For a question about a specific cell, start with `find` and pass the smallest
-range that answers it to `read --cells-only`. For passages with source
-addresses, start with `chunks` and read just the cited cells.
+To extract saved chart data, run `untack extract workbook.xlsx --charts`.
 
-## Read a saved formula
+To save passages from the example workbook, run `./untack chunks settlement.cell --output settlement.jsonl` on Linux or macOS. Use `.\untack.exe` in PowerShell. Untack saves the passages as JSON Lines in `settlement.jsonl` and prints a JSON receipt to standard output. After retrieving a passage, pass its sheet ID and cell range to `read --cells-only` to verify the source cells.
 
-Run these commands from the extracted archive directory on Linux or macOS.
+## Documentation
 
-```bash
-./untack find settlement.cell --query "Travel allowance" --context 0
-./untack read settlement.cell --sheet sheet:2 --range B3:C3 --cells-only
-```
-
-In Windows PowerShell, run the same lookup with `untack.exe`.
-
-```powershell
-.\untack.exe find settlement.cell --query "Travel allowance" --context 0
-.\untack.exe read settlement.cell --sheet sheet:2 --range B3:C3 --cells-only
-```
-
-The match locates the label at `Archive!A3` on `sheet:2`. The range read reports
-that the sheet is hidden. B3 stores `B4*2` and the saved result 12. C3 stores
-the saved result 16 and has empty formula text. The reader supplies `C4*2` in a
-separate derived-expression field. Both caches have unknown freshness. Cite each
-cell with its `source` fields for the workbook hash, sheet ID, and address.
-
-To index the same workbook, run `./untack chunks settlement.cell --output settlement.jsonl`
-on Linux or macOS. Use `.\untack.exe` in PowerShell.
-After retrieving a passage, use its sheet ID and coordinates with
-`read --cells-only` to check the underlying cells. Use `read` or `inspect`
-when a question depends on merges, names, or other workbook metadata.
-
-Use `sheets` to discover names and ranges, `inspect` for coverage and metadata, and `extract` for the canonical JSON model. To save a workbook as Markdown, run `untack export report.cell --output report.md`. `view` and `read-table` provide bounded HTML and table views. `session` answers repeated queries from one workbook snapshot.
-
-Evidence queries emit JSON and `chunks` emits JSON Lines. Exit `0` means complete supported extraction and response, `2` means usable partial extraction or response truncation, and `1` means failure. `export` emits Markdown unless saving to a file. Hidden content is included by default. Formula results are saved values of unknown freshness; formulas, macros, external links and DDE services are never executed. Native visual rendering and workbook editing are outside the scope.
-
-- [Documentation index](docs/README.md): current references and historical evidence
-- [CLI guide](docs/CLI.md): all commands, flags, passwords, pagination and sessions
+- [Supported formats and extraction limits](docs/CAPABILITIES.md)
+- [CLI commands, output formats, exit codes, and sessions](docs/CLI.md)
+- [Call Untack from Node.js with the WASI archive](docs/WASM.md)
+- [Documentation index and research reports](docs/README.md)
+- [Current status](docs/CURRENT_STATUS.md)
+- [Development and public checks](docs/DEVELOPMENT.md)
+- [Contributing](CONTRIBUTING.md)
 - [Changelog](CHANGELOG.md)
-- [Current status](docs/CURRENT_STATUS.md): latest coverage report and remaining limits
-- [Development](docs/DEVELOPMENT.md): reproducible public checks and private-data prerequisites
-- [Contributing](CONTRIBUTING.md): bug reports and pull requests
 
-Run the public check runner with `python3 scripts/check_project.py`. Genuine workbook corpora and some historical artifacts remain local; dated reports retain their original measurements and executable identities.
-
-To install from a checkout, run `cargo install --path crates/untack-cli --locked`
-with the pinned Rust 1.99.0 toolchain and a platform C linker. Run the examples
-with `untack` on your `PATH` and `fixtures/synthetic/settlement.cell` as the input.
+To install from a checkout, run `cargo install --path crates/untack-cli --locked` with the pinned Rust 1.99.0 toolchain and a platform C linker. For the quickstart, call `untack` from your `PATH` and use `fixtures/synthetic/settlement.cell` as input.
 
 Untack is available under the [MIT License](LICENSE). See [third-party notices](third_party/UNICODE-NOTICE.txt) for the Unicode data.
