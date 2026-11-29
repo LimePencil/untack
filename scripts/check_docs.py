@@ -14,7 +14,8 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 MAINTAINED_DOCS = (
-    "README.md", "docs/README.md", "docs/CURRENT_STATUS.md", "docs/RESEARCH_INDEX.md",
+    "README.md", "CONTRIBUTING.md",
+    "docs/README.md", "docs/CURRENT_STATUS.md", "docs/RESEARCH_INDEX.md",
     "docs/CAPABILITIES.md", "docs/CLI.md", "docs/SCHEMA.md",
     "docs/LIMITS.md", "docs/TABLES.md", "docs/DEVELOPMENT.md",
     "docs/ARCHITECTURE.md", "docs/FIXTURES.md", "docs/FORMULA_CONTEXT.md", "scripts/README.md",
