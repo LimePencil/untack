@@ -268,7 +268,7 @@ fn optional_recovery_reads_a_declared_unlinked_shared_string_part() {
         ..OpenOptions::default()
     };
     let untyped = zip_parts(&entries, CompressionMethod::Stored);
-    assert!(spreadsheet::extract_bytes_with_options(untyped, &limits, options).is_err());
+    assert!(spreadsheet::extract_bytes_with_options(untyped, &limits, options.clone()).is_err());
     let (_, manifest) = entries
         .iter_mut()
         .find(|(name, _)| name == "[Content_Types].xml")
