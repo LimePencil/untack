@@ -37,17 +37,43 @@ enum Status {
     InvalidSelection = 7,
 }
 
+fn spreadsheet_limits(input_profile: u32) -> Option<Limits> {
+    match input_profile {
+        0 => Some(Limits::default()),
+        1 => Some(Limits {
+            // ZIP containers can be larger than their content due to framing.
+            max_input_bytes: 128 * 1024 * 1024,
+            max_part_bytes: 100 * 1024 * 1024,
+            max_xml_part_bytes: 100 * 1024 * 1024,
+            max_xml_nodes: 8_000_000,
+            max_processing_millis: 90_000,
+            ..Limits::default()
+        }),
+        _ => None,
+    }
+}
+
 // The host fills the returned slice of WASM memory before calling an export function.
 #[unsafe(no_mangle)]
 pub extern "C" fn input_buffer(len: u32) -> *mut u8 {
+    allocate_input(len, Limits::default().max_input_bytes)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn spreadsheet_input_buffer(len: u32, input_profile: u32) -> *mut u8 {
+    let Some(limits) = spreadsheet_limits(input_profile) else {
+        BUFFERS.with_borrow_mut(|buffers| buffers.input = None);
+        spreadsheet_error(Status::InvalidSelection, "Unknown input profile");
+        return ptr::null_mut();
+    };
+    allocate_input(len, limits.max_input_bytes)
+}
+
+fn allocate_input(len: u32, max_bytes: u64) -> *mut u8 {
     BUFFERS.with_borrow_mut(|buffers| {
         buffers.input = None;
         buffers.output.clear();
-        if let Err(error) = Limits::check(
-            "input bytes",
-            u64::from(len),
-            Limits::default().max_input_bytes,
-        ) {
+        if let Err(error) = Limits::check("input bytes", u64::from(len), max_bytes) {
             buffers.output = error.to_string().into_bytes();
             return ptr::null_mut();
         }
@@ -132,16 +158,8 @@ pub extern "C" fn open_spreadsheet_with_options(
         1 => true,
         _ => return spreadsheet_error(Status::InvalidSelection, "recoverSheets must be 0 or 1"),
     };
-    let limits = match input_profile {
-        0 => Limits::default(),
-        1 => Limits {
-            max_part_bytes: 100 * 1024 * 1024,
-            max_xml_part_bytes: 100 * 1024 * 1024,
-            max_xml_nodes: 8_000_000,
-            max_processing_millis: 90_000,
-            ..Limits::default()
-        },
-        _ => return spreadsheet_error(Status::InvalidSelection, "Unknown input profile"),
+    let Some(limits) = spreadsheet_limits(input_profile) else {
+        return spreadsheet_error(Status::InvalidSelection, "Unknown input profile");
     };
     let options = spreadsheet::OpenOptions {
         include_charts,

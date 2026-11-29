@@ -84,9 +84,9 @@ supported grid and reports `legacy_out_of_bounds_cell`.
 Use `inputProfile: 'large'` when a spreadsheet exceeds the default
 per-part XML size or node count. This profile allows ZIP parts and XML
 parts up to 100 MiB, up to eight million XML nodes per part, and a
-90-second processing budget. The 64 MiB compressed input and 256 MiB
-expanded archive limits still apply, along with the normal cell, metadata,
-retained text, and output limits.
+90-second processing budget. It accepts up to 128 MiB of original workbook
+bytes, including ZIP framing. The 256 MiB expanded archive limit and the
+normal cell, metadata, retained text, and output limits still apply.
 
 The response has `schema_version: 1`, the detected `format`, the
 `date_system`, the retained `sheet_count`, `extraction_status`, and `sheets` in
