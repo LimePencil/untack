@@ -813,6 +813,7 @@ pub(super) fn parse_sheet(
     drawing_text::extract(package, root, &relationships, sheet, budget, features)?;
     if let Some(links) = singleton(root, "hyperlinks")? {
         for node in children(links, "hyperlink") {
+            budget.metadata_item()?;
             let id = relationship_id(node);
             let target = match id {
                 None => None,
@@ -826,15 +827,30 @@ pub(super) fn parse_sheet(
                     Some(copied(&rel.target, budget)?)
                 }
             };
+            let anchor = match required_attr(node, "ref").and_then(range) {
+                Err(PackageError::MalformedPackage(message)) if recover => {
+                    mark(features, "hyperlinks", &sheet.part, true);
+                    diagnostic(
+                        &mut sheet.diagnostics,
+                        budget,
+                        "invalid_hyperlink_range",
+                        &message,
+                        &sheet.part,
+                        None,
+                        Severity::Warning,
+                    )?;
+                    continue;
+                }
+                result => result?,
+            };
             let link = Hyperlink {
-                range: range(required_attr(node, "ref")?)?,
+                range: anchor,
                 target,
                 location: copied_option(node.attr("location"), budget)?,
                 display: copied_option(node.attr("display"), budget)?,
                 tooltip: copied_option(node.attr("tooltip"), budget)?,
                 relationship_id: copied_option(id, budget)?,
             };
-            budget.metadata_item()?;
             sheet.hyperlinks.push(link);
             mark(features, "hyperlinks", &sheet.part, false);
         }
