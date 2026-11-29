@@ -1,5 +1,8 @@
 use super::*;
-use crate::{limits::Limits, model::Workbook};
+use crate::{
+    limits::{LimitError, Limits},
+    model::Workbook,
+};
 use serde::Serialize;
 use serde_json::Value;
 use std::time::Instant;
@@ -502,18 +505,54 @@ pub(super) fn check_time(started: Instant, max_processing_millis: u64) -> Result
 /// Serialize either a query response or the canonical workbook with a strict
 /// encoded-byte budget. Oversized canonical extraction fails without dropping fields.
 pub fn bounded_json<T: Serialize>(value: &T, max_bytes: u64) -> Result<Vec<u8>, QueryError> {
-    // The bounded writer stops serde as soon as the encoded output exceeds the cap.
-    struct BoundedWriter {
+    if max_bytes == 0 {
+        return Err(output_error());
+    }
+    write_bounded_json(value, max_bytes, || Ok(())).map_err(|error| match error {
+        BoundedJsonError::OutputLimit => QueryError::new(
+            "output_limit",
+            "canonical JSON exceeds the output budget; use inspect, find, and read to recover bounded evidence, or raise the configured output limit",
+        ),
+        BoundedJsonError::Limit(error) => QueryError::new("processing_limit", error.to_string()),
+        BoundedJsonError::Serialization(error) => serialization_error(error),
+    })
+}
+
+#[derive(Debug)]
+pub(crate) enum BoundedJsonError {
+    OutputLimit,
+    Limit(LimitError),
+    Serialization(serde_json::Error),
+}
+
+pub(crate) fn write_bounded_json<T: Serialize>(
+    value: &T,
+    max_bytes: u64,
+    checkpoint: impl FnMut() -> Result<(), LimitError>,
+) -> Result<Vec<u8>, BoundedJsonError> {
+    const CHECKPOINT_BYTES: u64 = 16 * 1024;
+
+    struct BoundedWriter<F> {
         data: Vec<u8>,
         maximum: u64,
+        next_checkpoint: u64,
+        checkpoint: F,
+        limit_error: Option<LimitError>,
     }
-    impl std::io::Write for BoundedWriter {
+    impl<F: FnMut() -> Result<(), LimitError>> std::io::Write for BoundedWriter<F> {
         fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            if (self.data.len() as u64)
+            let Some(end) = (self.data.len() as u64)
                 .checked_add(bytes.len() as u64)
-                .is_none_or(|n| n > self.maximum)
-            {
+                .filter(|end| *end <= self.maximum)
+            else {
                 return Err(std::io::Error::other("encoded output byte limit exceeded"));
+            };
+            if end >= self.next_checkpoint {
+                if let Err(error) = (self.checkpoint)() {
+                    self.limit_error = Some(error);
+                    return Err(std::io::Error::other("JSON serialization limit exceeded"));
+                }
+                self.next_checkpoint = end.saturating_add(CHECKPOINT_BYTES);
             }
             self.data.extend_from_slice(bytes);
             Ok(bytes.len())
@@ -522,17 +561,51 @@ pub fn bounded_json<T: Serialize>(value: &T, max_bytes: u64) -> Result<Vec<u8>, 
             Ok(())
         }
     }
-    let Some(json_budget) = max_bytes.checked_sub(1) else {
-        return Err(output_error());
-    };
     let mut writer = BoundedWriter {
         data: Vec::new(),
-        maximum: json_budget,
+        maximum: max_bytes
+            .checked_sub(1)
+            .ok_or(BoundedJsonError::OutputLimit)?,
+        next_checkpoint: CHECKPOINT_BYTES,
+        checkpoint,
+        limit_error: None,
     };
     serde_json::to_writer(&mut writer, value).map_err(|error| {
-        if error.is_io() { QueryError::new("output_limit", "canonical JSON exceeds the output budget; use inspect, find, and read to recover bounded evidence, or raise the configured output limit") }
-        else { serialization_error(error) }
+        if let Some(error) = writer.limit_error.take() {
+            BoundedJsonError::Limit(error)
+        } else if error.is_io() {
+            BoundedJsonError::OutputLimit
+        } else {
+            BoundedJsonError::Serialization(error)
+        }
     })?;
+    (writer.checkpoint)().map_err(BoundedJsonError::Limit)?;
     writer.data.push(b'\n');
     Ok(writer.data)
+}
+
+#[cfg(test)]
+mod bounded_json_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn processing_limit_interrupts_serialization_before_remaining_items() {
+        struct Item<'a>(&'a Cell<usize>, &'a str);
+
+        impl Serialize for Item<'_> {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                self.0.set(self.0.get() + 1);
+                serializer.serialize_str(self.1)
+            }
+        }
+
+        let visited = Cell::new(0);
+        let text = "x".repeat(1024);
+        let items: Vec<_> = (0..128).map(|_| Item(&visited, &text)).collect();
+        let limit = LimitError::new("processing milliseconds", 1, 2);
+        let error = write_bounded_json(&items, 1024 * 1024, || Err(limit.clone())).unwrap_err();
+        assert!(matches!(error, BoundedJsonError::Limit(error) if error == limit));
+        assert!((1..items.len()).contains(&visited.get()));
+    }
 }

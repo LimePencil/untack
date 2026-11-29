@@ -13,6 +13,7 @@ use projection::*;
 mod pagination;
 pub use pagination::bounded_json;
 use pagination::*;
+pub(crate) use pagination::{BoundedJsonError, write_bounded_json};
 mod selection;
 use selection::*;
 pub(crate) use selection::{OrderedCells, VisibilityIndex, ordered_sheets};
