@@ -357,6 +357,8 @@ struct CellDetails<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     number_format_id: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    effective_number_format_id: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     formula: Option<&'a str>,
 }
 
@@ -365,6 +367,7 @@ impl CellDetails<'_> {
         self.kind.is_none()
             && self.raw.is_none()
             && self.number_format_id.is_none()
+            && self.effective_number_format_id.is_none()
             && self.formula.is_none()
     }
 }
@@ -392,14 +395,17 @@ impl Serialize for CellView<'_> {
         let raw = raw
             .as_text()
             .filter(|raw| kind.is_some() && Some(*raw) != display.as_deref());
-        let number_format_id = match kind {
-            Some(CellKind::Number) => cell
-                .style
-                .as_ref()
-                .and_then(|style| style.number_format_id)
-                .filter(|id| *id != 0),
+        let style = match kind {
+            Some(CellKind::Number) => cell.style.as_ref(),
             _ => None,
         };
+        let number_format_id = style
+            .and_then(|style| style.number_format_id)
+            .filter(|id| *id != 0);
+        let effective_number_format_id = style
+            .and_then(|style| style.effective_number_format.as_deref())
+            .map(|format| format.number_format_id)
+            .filter(|id| *id != number_format_id.unwrap_or(0));
         let formula = cell
             .formula
             .as_ref()
@@ -409,6 +415,7 @@ impl Serialize for CellView<'_> {
             kind,
             raw,
             number_format_id,
+            effective_number_format_id,
             formula,
         };
         let has_details = !details.is_empty();
