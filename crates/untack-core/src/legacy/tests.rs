@@ -508,7 +508,17 @@ fn biff_value_outside_column_iv_does_not_hide_valid_cells() {
     let mut invalid_column = numeric(1, 0, 2.);
     invalid_column[6..8].copy_from_slice(&256u16.to_le_bytes());
     let stream = biff8_stream(Vec::new(), vec![invalid_column, numeric(0, 0, 3.)], 0);
-    let workbook = parse(&stream);
+    assert!(parse_error(&stream).contains("BIFF8 cell coordinate is out of range"));
+    let workbook = extract_bytes_with_options(
+        &stream,
+        None,
+        &Limits::default(),
+        ExtractOptions {
+            recover_value_columns: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let sheet = &workbook.sheets[0];
     assert_eq!(sheet.cells.len(), 1);
     assert_eq!(sheet.cells[0].stored.value, Some(CellValue::Number(3.)));

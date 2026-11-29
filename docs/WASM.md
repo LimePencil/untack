@@ -77,6 +77,8 @@ worksheet parts when another selected sheet is usable. A failed slot has
 empty content and a `missing_worksheet_part` or `malformed_worksheet_part`
 diagnostic. When the limit truncates the workbook, `sheet_limit_reached`
 reports how many sheets were retained and how many were declared.
+In BIFF8, `recoverSheets: true` skips scalar value records outside the
+supported grid and reports `legacy_out_of_bounds_cell`.
 
 Use `inputProfile: 'large'` when a spreadsheet exceeds the default
 per-part XML size or node count. This profile allows ZIP parts and XML

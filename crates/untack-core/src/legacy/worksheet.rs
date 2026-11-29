@@ -22,6 +22,7 @@ pub(super) struct SheetSources<'a> {
     pub(super) stream_name: &'a str,
     pub(super) shared: &'a strings::SharedStrings,
     pub(super) styles: &'a Styles,
+    pub(super) recover_value_columns: bool,
 }
 
 enum FormulaSequence {
@@ -43,6 +44,7 @@ pub(super) fn parse_sheet(
         stream_name,
         shared,
         styles,
+        recover_value_columns,
     } = sources;
     let cell8 = formula_context.cell8;
     sheet_rules::extract(records, stream, stream_name, cell8, sheet, budget)?;
@@ -189,7 +191,12 @@ pub(super) fn parse_sheet(
                 // Value records outside column IV cannot refer to a BIFF8 cell.
                 // Keep going after a misplaced value; formula records and their
                 // associated STRING records still go through the state machine.
-                if !cell8 && record.id != 0x0006 && b.len() >= 6 && read_u16(b, 2)? >= 256 {
+                if recover_value_columns
+                    && !cell8
+                    && record.id != 0x0006
+                    && b.len() >= 6
+                    && read_u16(b, 2)? >= 256
+                {
                     invalid_cell_columns += 1;
                     continue;
                 }

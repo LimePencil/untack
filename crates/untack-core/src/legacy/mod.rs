@@ -228,14 +228,20 @@ pub fn extract_bytes(
     file_name: Option<String>,
     limits: &Limits,
 ) -> Result<Workbook, PackageError> {
-    extract_bytes_with_charts(bytes, file_name, limits, false)
+    extract_bytes_with_options(bytes, file_name, limits, ExtractOptions::default())
 }
 
-pub(crate) fn extract_bytes_with_charts(
+#[derive(Clone, Copy, Default)]
+pub(crate) struct ExtractOptions {
+    pub include_charts: bool,
+    pub recover_value_columns: bool,
+}
+
+pub(crate) fn extract_bytes_with_options(
     bytes: &[u8],
     file_name: Option<String>,
     limits: &Limits,
-    include_charts: bool,
+    options: ExtractOptions,
 ) -> Result<Workbook, PackageError> {
     let started = Instant::now();
     limits.validate()?;
@@ -247,7 +253,8 @@ pub(crate) fn extract_bytes_with_charts(
             size_bytes: bytes.len() as u64,
             file_name,
         };
-        let mut workbook = parse_stream(bytes, "raw-biff", source, limits, started)?;
+        let mut workbook =
+            parse_stream_with_pivots(bytes, "raw-biff", source, limits, started, None, options)?;
         workbook.package_parts = vec![PackagePart {
             path: "raw-biff".into(),
             content_type: None,
@@ -295,7 +302,7 @@ pub(crate) fn extract_bytes_with_charts(
         &parse_limits,
         started,
         Some(&container.pivot_streams),
-        include_charts,
+        options,
     )?;
     workbook.producer = producer;
     for message in container.diagnostics {
@@ -338,6 +345,7 @@ struct SheetInfo {
     kind: u8,
 }
 
+#[cfg(test)]
 fn parse_stream(
     stream: &[u8],
     stream_name: &str,
@@ -345,7 +353,15 @@ fn parse_stream(
     limits: &Limits,
     started: Instant,
 ) -> Result<Workbook, PackageError> {
-    parse_stream_with_pivots(stream, stream_name, source, limits, started, None, false)
+    parse_stream_with_pivots(
+        stream,
+        stream_name,
+        source,
+        limits,
+        started,
+        None,
+        ExtractOptions::default(),
+    )
 }
 
 fn parse_stream_with_pivots(
@@ -355,7 +371,7 @@ fn parse_stream_with_pivots(
     limits: &Limits,
     started: Instant,
     pivot_streams: Option<&BTreeMap<String, Vec<u8>>>,
-    include_charts: bool,
+    options: ExtractOptions,
 ) -> Result<Workbook, PackageError> {
     let mut budget = Budget {
         limits,
@@ -1076,13 +1092,14 @@ fn parse_stream_with_pivots(
                     stream_name,
                     shared: &shared,
                     styles: &workbook.styles,
+                    recover_value_columns: options.recover_value_columns,
                 },
                 &sheet_context,
                 &mut sheet,
                 &mut budget,
                 &mut unknown,
             )?;
-            if include_charts && cell8 && info.kind == 0 {
+            if options.include_charts && cell8 && info.kind == 0 {
                 chart_content::extract_native_sheet(
                     &records[begin + 1..end],
                     stream_name,
@@ -1233,7 +1250,7 @@ fn parse_stream_with_pivots(
         workbook.sheets.push(sheet);
     }
     native_tables::associate(&mut workbook, &mut budget)?;
-    if include_charts && cell8 {
+    if options.include_charts && cell8 {
         let mut coverage = FeatureCoverage::new("chart_content", CoverageStatus::Extracted);
         for sheet in &workbook.sheets {
             let unsupported = sheet

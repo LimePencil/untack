@@ -525,11 +525,14 @@ fn legacy_content(
     file_name: Option<String>,
     budget: &Budget<'_>,
 ) -> Result<crate::content::ContentWorkbook, PackageError> {
-    let workbook = crate::legacy::extract_bytes_with_charts(
+    let workbook = crate::legacy::extract_bytes_with_options(
         bytes,
         file_name,
         budget.limits,
-        budget.include_charts,
+        crate::legacy::ExtractOptions {
+            include_charts: budget.include_charts,
+            recover_value_columns: budget.snapshot_options.recover_sheets,
+        },
     )
     .map_err(|error| global_time_error(error, budget))?;
     budget.check_time()?;
@@ -638,11 +641,14 @@ fn extract_input(
         return legacy_xml::extract(&bytes, file_name, budget);
     }
     if bytes.starts_with(crate::legacy::cfb::MAGIC) || crate::legacy::is_raw_biff(&bytes) {
-        let result = crate::legacy::extract_bytes_with_charts(
+        let result = crate::legacy::extract_bytes_with_options(
             &bytes,
             file_name,
             budget.limits,
-            budget.include_charts,
+            crate::legacy::ExtractOptions {
+                include_charts: budget.include_charts,
+                ..Default::default()
+            },
         )
         .map_err(|error| global_time_error(error, budget))?;
         budget.check_time()?;
