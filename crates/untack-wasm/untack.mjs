@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { types } from 'node:util';
 import { WASI } from 'node:wasi';
-import { createUntackSpreadsheet } from './spreadsheet.mjs';
 
 const COMPLETE = 0;
 const ERROR = 1;
@@ -37,7 +36,10 @@ export async function loadUntackWorkbook() {
 }
 
 export async function loadUntackSpreadsheet() {
-  const module = await loadModule();
+  const [module, { createUntackSpreadsheet }] = await Promise.all([
+    loadModule(),
+    import('./spreadsheet.mjs'),
+  ]);
   return createUntackSpreadsheet(() => createExports(module));
 }
 
