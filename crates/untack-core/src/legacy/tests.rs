@@ -490,6 +490,20 @@ fn complete_biff_tail_is_opaque_evidence_and_a_missing_sheet_is_an_error() {
 }
 
 #[test]
+fn complete_biff_zero_padding_is_informational() {
+    let mut stream = biff8_stream(Vec::new(), vec![numeric(0, 0, 3.)], 0);
+    stream.extend([0; 17]);
+    let workbook = parse(&stream);
+    let tail = workbook
+        .diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.code == "legacy_workbook_trailing_bytes")
+        .unwrap();
+    assert_eq!(tail.severity, Severity::Info);
+    assert!(tail.message.contains("17 zero padding bytes"));
+}
+
+#[test]
 fn cfb_compatibility_messages_share_the_parsers_text_budget() {
     // Authored single normal-stream CFB; its DIFAT names the FAT correctly,
     // while the FAT's redundant self-marker is END instead of FATSECT.
