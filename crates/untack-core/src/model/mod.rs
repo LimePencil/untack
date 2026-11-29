@@ -136,6 +136,22 @@ pub struct ProducerInfo {
     pub source_part: String,
 }
 
+/// Saved OOXML core document properties. Dates retain their original text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CoreProperties {
+    pub source_part: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub creator: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modified: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ExtractionStatus {
@@ -251,6 +267,8 @@ pub struct Workbook {
     pub format: DetectedFormat,
     pub format_version: Option<String>,
     pub producer: Option<ProducerInfo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub core_properties: Option<CoreProperties>,
     pub extractor: ExtractorInfo,
     pub extraction_status: ExtractionStatus,
     pub coverage: Vec<FeatureCoverage>,
@@ -296,6 +314,7 @@ impl Workbook {
             extractor,
             format_version: None,
             producer: None,
+            core_properties: None,
             extraction_status: ExtractionStatus::CompleteForSupportedScope,
             coverage: Vec::new(),
             diagnostics: Vec::new(),
