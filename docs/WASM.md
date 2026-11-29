@@ -78,6 +78,13 @@ empty content and a `missing_worksheet_part` or `malformed_worksheet_part`
 diagnostic. When the limit truncates the workbook, `sheet_limit_reached`
 reports how many sheets were retained and how many were declared.
 
+Use `inputProfile: 'large'` when a spreadsheet exceeds the default
+per-part XML size or node count. This profile allows ZIP parts and XML
+parts up to 100 MiB, up to eight million XML nodes per part, and a
+90-second processing budget. The 64 MiB compressed input and 256 MiB
+expanded archive limits still apply, along with the normal cell, metadata,
+retained text, and output limits.
+
 The response has `schema_version: 1`, the detected `format`, the
 `date_system`, the retained `sheet_count`, `extraction_status`, and `sheets` in
 source order. `number_formats` lists custom formats as `{ id, code }`.

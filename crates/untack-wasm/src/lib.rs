@@ -108,7 +108,7 @@ pub extern "C" fn export_workbook(include_charts: u32, max_output_bytes: u32) ->
 
 #[unsafe(no_mangle)]
 pub extern "C" fn open_spreadsheet(include_charts: u32) -> u32 {
-    open_spreadsheet_with_options(include_charts, 0, 0)
+    open_spreadsheet_with_options(include_charts, 0, 0, 0)
 }
 
 #[unsafe(no_mangle)]
@@ -116,6 +116,7 @@ pub extern "C" fn open_spreadsheet_with_options(
     include_charts: u32,
     recover_sheets: u32,
     sheet_limit: u32,
+    input_profile: u32,
 ) -> u32 {
     SPREADSHEET.with_borrow_mut(|snapshot| *snapshot = None);
     let Some(input) = BUFFERS.with_borrow_mut(|buffers| buffers.input.take()) else {
@@ -131,13 +132,23 @@ pub extern "C" fn open_spreadsheet_with_options(
         1 => true,
         _ => return spreadsheet_error(Status::InvalidSelection, "recoverSheets must be 0 or 1"),
     };
+    let limits = match input_profile {
+        0 => Limits::default(),
+        1 => Limits {
+            max_part_bytes: 100 * 1024 * 1024,
+            max_xml_part_bytes: 100 * 1024 * 1024,
+            max_xml_nodes: 8_000_000,
+            max_processing_millis: 90_000,
+            ..Limits::default()
+        },
+        _ => return spreadsheet_error(Status::InvalidSelection, "Unknown input profile"),
+    };
     let options = spreadsheet::OpenOptions {
         include_charts,
         recover_sheets,
         sheet_limit: std::num::NonZeroU32::new(sheet_limit),
     };
-    let snapshot = match spreadsheet::extract_bytes_with_options(input, &Limits::default(), options)
-    {
+    let snapshot = match spreadsheet::extract_bytes_with_options(input, &limits, options) {
         Ok(snapshot) => snapshot,
         Err(error) => {
             let status = match error {

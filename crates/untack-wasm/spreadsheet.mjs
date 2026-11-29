@@ -72,7 +72,12 @@ function readArguments({
 export function createUntackSpreadsheet(createExports) {
   const decoder = new TextDecoder('utf-8', { fatal: true });
 
-  function open(bytes, { charts = false, recoverSheets = false, sheetLimit } = {}) {
+  function open(bytes, {
+    charts = false,
+    recoverSheets = false,
+    sheetLimit,
+    inputProfile = 'default',
+  } = {}) {
     if (typedArrayBrand.call(bytes) !== 'Uint8Array') {
       throw new TypeError('Untack expects workbook bytes as a Uint8Array');
     }
@@ -81,6 +86,9 @@ export function createUntackSpreadsheet(createExports) {
       throw new TypeError('recoverSheets must be a boolean');
     }
     if (sheetLimit !== undefined) validateInteger(sheetLimit, 1, ALL_SHEETS, 'sheetLimit');
+    if (inputProfile !== 'default' && inputProfile !== 'large') {
+      throw new RangeError("inputProfile must be 'default' or 'large'");
+    }
     const length = bytes.byteLength;
     if (length > 0xffff_ffff) {
       throw workbookError('resource_limit', 'Workbook byte length exceeds the WASM input range');
@@ -92,8 +100,10 @@ export function createUntackSpreadsheet(createExports) {
       throw workbookError('resource_limit', decoder.decode(outputBytes(wasm)));
     }
     new Uint8Array(wasm.memory.buffer, input, length).set(bytes);
-    const status = recoverSheets || sheetLimit !== undefined
-      ? wasm.open_spreadsheet_with_options(Number(charts), Number(recoverSheets), sheetLimit ?? 0)
+    const status = recoverSheets || sheetLimit !== undefined || inputProfile === 'large'
+      ? wasm.open_spreadsheet_with_options(
+          Number(charts), Number(recoverSheets), sheetLimit ?? 0, Number(inputProfile === 'large'),
+        )
       : wasm.open_spreadsheet(Number(charts));
     checkStatus(wasm, status, decoder);
 
@@ -115,9 +125,11 @@ export function createUntackSpreadsheet(createExports) {
     }
   }
 
-  function extractSpreadsheet(bytes, { charts, recoverSheets, sheetLimit, ...options } = {}) {
+  function extractSpreadsheet(bytes, {
+    charts, recoverSheets, sheetLimit, inputProfile, ...options
+  } = {}) {
     const args = readArguments(options);
-    const snapshot = open(bytes, { charts, recoverSheets, sheetLimit });
+    const snapshot = open(bytes, { charts, recoverSheets, sheetLimit, inputProfile });
     try {
       return snapshot.readWithArguments(args);
     } finally {

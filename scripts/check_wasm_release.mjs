@@ -137,6 +137,8 @@ try {
   assert.throws(() => extractSpreadsheet(settlementBytes, { charts: 'yes' }), TypeError);
   assert.throws(() => extractSpreadsheet.open(settlementBytes, { recoverSheets: 'yes' }), TypeError);
   assert.throws(() => extractSpreadsheet.open(settlementBytes, { sheetLimit: 0 }), RangeError);
+  assert.throws(() => extractSpreadsheet.open(settlementBytes, { inputProfile: 'other' }), RangeError);
+  assert.deepEqual(extractSpreadsheet(settlementBytes, { inputProfile: 'large' }), projection);
   const capped = extractSpreadsheet(settlementBytes, { recoverSheets: true, sheetLimit: 1 });
   assert.equal(capped.sheet_count, 1);
   assert.equal(capped.sheets[0].order, 0);
