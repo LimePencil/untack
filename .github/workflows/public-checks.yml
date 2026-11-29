@@ -21,3 +21,6 @@ jobs:
         run: rustup toolchain install --no-self-update
       - name: Run Untack public checks
         run: python3 scripts/check_project.py
+
+  wasm-checks:
+    uses: ./.github/workflows/wasm-checks.yml

@@ -1,0 +1,75 @@
+name: WASM checks
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build-wasm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '20'
+      - name: Install the pinned Rust toolchain and WASI target
+        run: |
+          rustup toolchain install --no-self-update
+          rustup target add wasm32-wasip1
+      - name: Build the WASI CLI and Node.js module
+        run: cargo build --locked --release --target wasm32-wasip1 -p untack-cli -p untack-wasm
+      - name: Package and verify the WASI archive
+        run: >-
+          python scripts/package_release.py --target wasm32-wasip1
+          --binary target/wasm32-wasip1/release/untack.wasm
+          --wasm-module target/wasm32-wasip1/release/untack_markdown.wasm
+          --output release-assets
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: untack-wasm32-wasip1
+          path: release-assets/*
+          if-no-files-found: error
+
+  verify-wasm:
+    name: Verify WASM on Node.js ${{ matrix.node-version }}
+    needs: build-wasm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: ['20', '22', '24']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ matrix.node-version }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: untack-wasm32-wasip1
+          path: ${{ runner.temp }}/wasm-release
+      - name: Verify the extracted WASI archive
+        run: |
+          download_dir="$RUNNER_TEMP/wasm-release"
+          archives=("$download_dir"/untack-v*-wasm32-wasip1.tar.gz)
+          if [[ ${#archives[@]} -ne 1 || ! -f "${archives[0]}" ]]; then
+            echo "Expected exactly one Untack WASI archive" >&2
+            exit 1
+          fi
+          archive="${archives[0]}"
+          archive_root="$(basename "$archive" .tar.gz)"
+          version="${archive_root#untack-v}"
+          version="${version%-wasm32-wasip1}"
+          extract_dir="$(mktemp -d "$RUNNER_TEMP/untack-wasm.XXXXXX")"
+          tar -xzf "$archive" -C "$extract_dir"
+          TMPDIR="$RUNNER_TEMP" node scripts/check_wasm_release.mjs "$extract_dir/$archive_root" "$version"
