@@ -2,7 +2,13 @@
 
 [한국어](README.ko.md)
 
-Untack is a read-only CLI and Rust library for inspecting native HanCell Cell8 and Excel workbooks. Cell results include saved values, formula evidence, and a citation with the original file's SHA-256 hash, sheet ID, and cell address.
+Untack is a read-only CLI and Rust library for inspecting native HanCell Cell8 and Excel workbooks.
+
+[![Demo of reading saved formula results and citing cells in a native HanCell Cell8 workbook](docs/media/untack-demo.jpg)](docs/media/untack-demo.mp4?raw=1)
+
+[Watch the native HanCell Cell8 demo (MP4, 22 seconds)](docs/media/untack-demo.mp4?raw=1)
+
+Cell results include saved values, formula evidence, and a citation with the original file's SHA-256 hash, sheet ID, and cell address.
 
 ## Quickstart
 
@@ -27,10 +33,6 @@ The command prints JSON and exits with code `2`. The `extraction_status` is `par
 The saved result in `B2` is `23`, and its freshness is unknown. Untack reconstructs `'[source-native.cell]Source Data'!$B$2` from the report's binary formula tokens and returns it in the cell item's `data.formula.derived_expression.value`. The example includes only the report, so the linked workbook is absent.
 
 To cite `B2`, use `source.file_hash` for the original report's SHA-256 hash, `source.sheet_id` for `sheet2`, and `source.range` for `B2`.
-
-[![Watch the OOXML settlement.cell demo about finding and citing cells](docs/media/untack-demo.jpg)](docs/media/untack-demo.mp4?raw=1)
-
-[Watch the OOXML `settlement.cell` demo (MP4, 20 seconds)](docs/media/untack-demo.mp4?raw=1)
 
 ## Choose a command
 

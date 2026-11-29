@@ -2,7 +2,13 @@
 
 [English](README.md)
 
-Untack은 네이티브 Cell8 형식의 한셀 통합 문서와 Excel 통합 문서에서 셀을 조회하는 읽기 전용 CLI이자 Rust 라이브러리입니다. 조회 결과에는 저장된 값과 수식 정보가 나옵니다. 각 셀의 출처에는 원본 파일의 SHA-256 해시, 시트 ID, 셀 주소가 포함됩니다.
+Untack은 네이티브 Cell8 형식의 한셀 통합 문서와 Excel 통합 문서에서 셀을 조회하는 읽기 전용 CLI이자 Rust 라이브러리입니다.
+
+[![한셀 네이티브 Cell8 통합 문서에서 저장된 수식 계산 결과를 읽고 셀 출처를 확인하는 시연 영상](docs/media/untack-demo.ko.jpg)](docs/media/untack-demo.ko.mp4?raw=1)
+
+[한셀 네이티브 Cell8 시연 영상 보기 (MP4, 22초)](docs/media/untack-demo.ko.mp4?raw=1)
+
+조회 결과에는 저장된 값과 수식 정보가 나옵니다. 각 셀의 출처에는 원본 파일의 SHA-256 해시, 시트 ID, 셀 주소가 포함됩니다.
 
 ## 빠른 시작
 
@@ -27,10 +33,6 @@ Untack은 네이티브 Cell8 형식의 한셀 통합 문서와 Excel 통합 문�
 `B2`에 저장된 계산 결과는 `23`이며 최신인지는 알 수 없습니다. Untack은 보고서의 바이너리 수식 토큰에서 `'[source-native.cell]Source Data'!$B$2`를 재구성해 셀 항목의 `data.formula.derived_expression.value`에 표시합니다. 예제에는 보고서만 들어 있으므로 참조 대상인 통합 문서는 없습니다.
 
 `B2`를 인용할 때는 `source.file_hash`의 원본 보고서 SHA-256 해시, `source.sheet_id`의 시트 ID `sheet2`, `source.range`의 셀 주소 `B2`를 사용하세요.
-
-[![OOXML 예제 settlement.cell에서 셀을 찾고 출처를 확인하는 시연 영상](docs/media/untack-demo.jpg)](docs/media/untack-demo.mp4?raw=1)
-
-[OOXML 예제 `settlement.cell` 시연 영상 보기 (MP4, 20초)](docs/media/untack-demo.mp4?raw=1)
 
 ## 목적에 맞는 명령 선택
 
