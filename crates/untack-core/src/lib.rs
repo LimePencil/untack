@@ -16,6 +16,7 @@ pub mod model;
 pub mod package;
 pub mod password;
 pub mod query;
+pub mod spreadsheet;
 pub mod tables;
 pub mod xml;
 mod xstring;

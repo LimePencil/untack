@@ -141,6 +141,7 @@ def main():
         if wasm:
             copy(args.wasm_module, folder / "untack_markdown.wasm")
             copy(ROOT / "crates/untack-wasm/untack.mjs", folder)
+            copy(ROOT / "crates/untack-wasm/spreadsheet.mjs", folder)
             copy(ROOT / "docs/WASM.md", folder / "README.md")
         else:
             copy(NATIVE_FIXTURE, folder)

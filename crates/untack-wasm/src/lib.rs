@@ -6,7 +6,9 @@ use untack_core::{
     extract::{self, ExtractOptions},
     limits::Limits,
     model::ExtractionStatus,
-    query,
+    package::{PackageError, PackageFormat},
+    query, spreadsheet,
+    xml::XmlError,
 };
 
 const MAX_WORKBOOK_OUTPUT_BYTES: u32 = 64 * 1024 * 1024;
@@ -20,6 +22,7 @@ thread_local! {
     static BUFFERS: RefCell<Buffers> = const {
         RefCell::new(Buffers { input: None, output: Vec::new() })
     };
+    static SPREADSHEET: RefCell<Option<spreadsheet::Spreadsheet>> = const { RefCell::new(None) };
 }
 
 #[repr(u32)]
@@ -27,6 +30,11 @@ enum Status {
     Complete = 0,
     Error = 1,
     Partial = 2,
+    OutputLimit = 3,
+    ResourceLimit = 4,
+    Encrypted = 5,
+    Unsupported = 6,
+    InvalidSelection = 7,
 }
 
 // The host fills the returned slice of WASM memory before calling an export function.
@@ -98,6 +106,118 @@ pub extern "C" fn export_workbook(include_charts: u32, max_output_bytes: u32) ->
     })
 }
 
+#[unsafe(no_mangle)]
+pub extern "C" fn open_spreadsheet(include_charts: u32) -> u32 {
+    SPREADSHEET.with_borrow_mut(|snapshot| *snapshot = None);
+    let Some(input) = BUFFERS.with_borrow_mut(|buffers| buffers.input.take()) else {
+        return spreadsheet_error(Status::Error, "missing workbook input");
+    };
+    let include_charts = match include_charts {
+        0 => false,
+        1 => true,
+        _ => return spreadsheet_error(Status::InvalidSelection, "charts must be 0 or 1"),
+    };
+    let snapshot = match spreadsheet::extract_bytes(input, &Limits::default(), include_charts) {
+        Ok(snapshot) => snapshot,
+        Err(error) => {
+            let status = match error {
+                PackageError::Limit(_) | PackageError::Xml(XmlError::Limit(_)) => {
+                    Status::ResourceLimit
+                }
+                PackageError::UnsupportedFormat {
+                    format: PackageFormat::Encrypted,
+                    ..
+                } => Status::Encrypted,
+                PackageError::UnsupportedFormat { .. } => Status::Unsupported,
+                _ => Status::Error,
+            };
+            return spreadsheet_error(status, error);
+        }
+    };
+    let status = match extraction_status(&snapshot.extraction_status()) {
+        Ok(status) => status,
+        Err(error) => {
+            let status = match snapshot.extraction_status() {
+                ExtractionStatus::Unsupported => Status::Unsupported,
+                _ => Status::Error,
+            };
+            return spreadsheet_error(status, error);
+        }
+    };
+    SPREADSHEET.with_borrow_mut(|spreadsheet| *spreadsheet = Some(snapshot));
+    write_output(status, Vec::new())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn read_spreadsheet(
+    sheet_index: u32,
+    start_row: u32,
+    end_row: u32,
+    mode: u32,
+    max_output_bytes: u32,
+) -> u32 {
+    use spreadsheet::{ProjectionError, ProjectionMode, Selection};
+
+    let mode = match mode {
+        0 => ProjectionMode::All,
+        1 => ProjectionMode::Metadata,
+        2 => ProjectionMode::Cells,
+        _ => return spreadsheet_error(Status::InvalidSelection, "invalid projection mode"),
+    };
+    if !(1..=MAX_WORKBOOK_OUTPUT_BYTES).contains(&max_output_bytes) {
+        return spreadsheet_error(
+            Status::InvalidSelection,
+            format!("max_output_bytes must be between 1 and {MAX_WORKBOOK_OUTPUT_BYTES}"),
+        );
+    }
+    let selection = Selection {
+        sheet_index: (sheet_index != u32::MAX).then_some(sheet_index as usize),
+        start_row: (start_row != 0).then_some(start_row),
+        end_row: (end_row != 0).then_some(end_row),
+        mode,
+    };
+    let limits = Limits {
+        max_output_bytes: u64::from(max_output_bytes),
+        ..Limits::default()
+    };
+    SPREADSHEET.with_borrow(|spreadsheet| {
+        let Some(snapshot) = spreadsheet.as_ref() else {
+            return spreadsheet_error(Status::Error, "spreadsheet snapshot is closed");
+        };
+        match snapshot.bounded_json(selection, &limits) {
+            Ok(json) => {
+                let status = if snapshot.extraction_status() == ExtractionStatus::Partial {
+                    Status::Partial
+                } else {
+                    Status::Complete
+                };
+                write_output(status, json)
+            }
+            Err(error) => {
+                let status = match error {
+                    ProjectionError::OutputLimit => Status::OutputLimit,
+                    ProjectionError::Limit(_) => Status::ResourceLimit,
+                    ProjectionError::SheetIndex(_)
+                    | ProjectionError::MissingSheet
+                    | ProjectionError::RowBounds => Status::InvalidSelection,
+                    ProjectionError::Serialization(_) => Status::Error,
+                };
+                spreadsheet_error(status, error)
+            }
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn close_spreadsheet() {
+    SPREADSHEET.with_borrow_mut(|snapshot| *snapshot = None);
+    BUFFERS.with_borrow_mut(|buffers| buffers.output = Vec::new());
+}
+
+fn spreadsheet_error(status: Status, error: impl std::fmt::Display) -> u32 {
+    write_output(status, error.to_string().into_bytes())
+}
+
 fn export_input(export: impl FnOnce(Vec<u8>) -> Result<(Status, Vec<u8>), String>) -> u32 {
     let input = BUFFERS.with_borrow_mut(|buffers| buffers.input.take());
     let result = input
@@ -107,6 +227,10 @@ fn export_input(export: impl FnOnce(Vec<u8>) -> Result<(Status, Vec<u8>), String
         Ok(result) => result,
         Err(error) => (Status::Error, error.into_bytes()),
     };
+    write_output(status, output)
+}
+
+fn write_output(status: Status, output: Vec<u8>) -> u32 {
     BUFFERS.with_borrow_mut(|buffers| buffers.output = output);
     status as u32
 }

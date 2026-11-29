@@ -1,0 +1,506 @@
+//! Compact saved spreadsheet content with bounded, sparse row selection.
+
+use crate::{
+    address::{CellAddress, CellRange, MAX_ROWS},
+    export::{saved_cell_text, saved_scalar},
+    limits::{LimitError, Limits},
+    model::{
+        Cell, CellValue, Comment, CoverageStatus, Diagnostic, ExtractionStatus, Hyperlink,
+        RawValue, Severity, Sheet, ThreadedComment, Workbook,
+    },
+    package::PackageError,
+    query,
+};
+use serde::{
+    Serialize, Serializer,
+    ser::{SerializeStruct, SerializeTuple},
+};
+use std::time::Instant;
+
+/// A saved-content snapshot that can be read repeatedly without reopening the source.
+pub struct Spreadsheet {
+    workbook: Workbook,
+}
+
+/// The portion of each selected sheet to serialize.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ProjectionMode {
+    #[default]
+    All,
+    Metadata,
+    Cells,
+}
+
+/// A zero-based workbook sheet index and optional one-based inclusive row bounds.
+/// Row bounds require an explicit sheet index.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Selection {
+    pub sheet_index: Option<usize>,
+    pub start_row: Option<u32>,
+    pub end_row: Option<u32>,
+    pub mode: ProjectionMode,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ProjectionError {
+    #[error("sheet index {0} is outside the workbook")]
+    SheetIndex(usize),
+    #[error("row selection requires a sheet index")]
+    MissingSheet,
+    #[error("row bounds must be ordered and between 1 and {MAX_ROWS}")]
+    RowBounds,
+    #[error(
+        "spreadsheet JSON exceeds the output budget; select a sheet or row range, or raise the configured output limit"
+    )]
+    OutputLimit,
+    #[error(transparent)]
+    Limit(#[from] LimitError),
+    #[error("{0}")]
+    Serialization(String),
+}
+
+/// Extract saved values from workbook bytes without recalculating formulas.
+/// Charts are opt-in. The same input and extraction limits apply as for other readers.
+pub fn extract_bytes(
+    bytes: Vec<u8>,
+    limits: &Limits,
+    include_charts: bool,
+) -> Result<Spreadsheet, PackageError> {
+    let content = crate::extract::extract_content_bytes(bytes, limits, false, include_charts)?;
+    Ok(Spreadsheet {
+        workbook: content.workbook,
+    })
+}
+
+impl Spreadsheet {
+    pub fn extraction_status(&self) -> ExtractionStatus {
+        self.workbook.extraction_status
+    }
+
+    /// Serialize the requested projection within the encoded byte budget.
+    /// The writer stops on overflow and returns no partial JSON.
+    pub fn bounded_json(
+        &self,
+        selection: Selection,
+        limits: &Limits,
+    ) -> Result<Vec<u8>, ProjectionError> {
+        let started = Instant::now();
+        let workbook = &self.workbook;
+        limits.check_processing_time(started)?;
+        let sheets = match selection.sheet_index {
+            Some(index) => std::slice::from_ref(
+                workbook
+                    .sheets
+                    .get(index)
+                    .ok_or(ProjectionError::SheetIndex(index))?,
+            ),
+            None if selection.start_row.is_some() || selection.end_row.is_some() => {
+                return Err(ProjectionError::MissingSheet);
+            }
+            None => &workbook.sheets,
+        };
+        let start = selection.start_row.unwrap_or(1);
+        let end = selection.end_row.unwrap_or(MAX_ROWS);
+        if start == 0 || start > end || end > MAX_ROWS {
+            return Err(ProjectionError::RowBounds);
+        }
+        let view = WorkbookView {
+            workbook,
+            sheets,
+            start,
+            end,
+            mode: selection.mode,
+        };
+        let output = query::bounded_json(&view, limits.max_output_bytes).map_err(|error| {
+            if error.code == "output_limit" {
+                ProjectionError::OutputLimit
+            } else {
+                ProjectionError::Serialization(error.message)
+            }
+        })?;
+        limits.check_processing_time(started)?;
+        Ok(output)
+    }
+}
+
+/// Serialize borrowed items lazily so large projections need no intermediate tree.
+struct Items<I>(I);
+
+impl<I> Serialize for Items<I>
+where
+    I: Iterator + Clone,
+    I::Item: Serialize,
+{
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.0.clone())
+    }
+}
+
+fn when<T>(included: bool, items: &[T]) -> &[T] {
+    if included { items } else { &[] }
+}
+
+struct WorkbookView<'a> {
+    workbook: &'a Workbook,
+    sheets: &'a [Sheet],
+    start: u32,
+    end: u32,
+    mode: ProjectionMode,
+}
+
+impl Serialize for WorkbookView<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let workbook = self.workbook;
+        let metadata = self.mode != ProjectionMode::Cells;
+        let mut output = serializer.serialize_struct("Spreadsheet", 9)?;
+        output.serialize_field("schema_version", &1)?;
+        output.serialize_field("format", &workbook.format)?;
+        output.serialize_field("date_system", &workbook.date_system)?;
+        output.serialize_field("extraction_status", &workbook.extraction_status)?;
+        output.serialize_field("sheet_count", &workbook.sheets.len())?;
+        output.serialize_field(
+            "number_formats",
+            &Items(
+                when(metadata, &workbook.styles.number_formats)
+                    .iter()
+                    .map(|format| NumberFormatView {
+                        id: format.id,
+                        code: format
+                            .decoded_code
+                            .as_deref()
+                            .unwrap_or(&format.format_code),
+                    }),
+            ),
+        )?;
+        output.serialize_field(
+            "diagnostics",
+            &Items(
+                when(metadata, &workbook.diagnostics)
+                    .iter()
+                    .map(DiagnosticView::from),
+            ),
+        )?;
+        output.serialize_field(
+            "coverage",
+            &Items(when(metadata, &workbook.coverage).iter().filter(|scope| {
+                matches!(
+                    scope.status,
+                    CoverageStatus::PresentButUnsupported | CoverageStatus::Unverified
+                )
+            })),
+        )?;
+        output.serialize_field(
+            "sheets",
+            &Items(
+                self.sheets
+                    .iter()
+                    .map(|sheet| SheetView { sheet, scope: self }),
+            ),
+        )?;
+        output.end()
+    }
+}
+
+#[derive(Serialize)]
+struct NumberFormatView<'a> {
+    id: u32,
+    code: &'a str,
+}
+
+struct SheetView<'a> {
+    sheet: &'a Sheet,
+    scope: &'a WorkbookView<'a>,
+}
+
+impl Serialize for SheetView<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let sheet = self.sheet;
+        let scope = self.scope;
+        let metadata = scope.mode != ProjectionMode::Cells;
+        let in_rows = |address: CellAddress| (scope.start..=scope.end).contains(&address.row());
+        let intersects =
+            |range: CellRange| range.start().row() <= scope.end && range.end().row() >= scope.start;
+        let includes = |range: Option<CellRange>| range.is_none_or(intersects);
+        let rows = cells_in_rows(sheet, scope.start, scope.end);
+
+        let mut output = serializer.serialize_struct("Sheet", 14)?;
+        output.serialize_field("id", &sheet.id)?;
+        output.serialize_field("name", &sheet.name)?;
+        output.serialize_field("order", &sheet.order)?;
+        output.serialize_field("part", &sheet.part)?;
+        output.serialize_field("visibility", &sheet.visibility)?;
+        output.serialize_field("observed_bounds", &sheet.observed_bounds)?;
+        output.serialize_field(
+            "cells",
+            &Items(
+                when(scope.mode != ProjectionMode::Metadata, rows)
+                    .iter()
+                    .filter(has_saved_content)
+                    .map(|cell| CellView(cell, scope.workbook)),
+            ),
+        )?;
+        output.serialize_field(
+            "merges",
+            &Items(
+                when(metadata, &sheet.merges)
+                    .iter()
+                    .filter(|merge| intersects(merge.range))
+                    .map(|merge| merge.range),
+            ),
+        )?;
+        output.serialize_field(
+            "hyperlinks",
+            &Items(
+                when(metadata, &sheet.hyperlinks)
+                    .iter()
+                    .filter(|link| intersects(link.range))
+                    .map(HyperlinkView::from),
+            ),
+        )?;
+        output.serialize_field(
+            "comments",
+            &Items(
+                when(metadata, rows)
+                    .iter()
+                    .flat_map(|cell| {
+                        cell.comments
+                            .iter()
+                            .map(move |comment| CommentView::new(cell.address, comment))
+                    })
+                    .chain(
+                        when(metadata, &sheet.unattached_comments)
+                            .iter()
+                            .filter(|entry| in_rows(entry.address))
+                            .map(|entry| CommentView::new(entry.address, &entry.comment)),
+                    ),
+            ),
+        )?;
+        output.serialize_field(
+            "threaded_comments",
+            &Items(
+                when(metadata, &sheet.threaded_comments)
+                    .iter()
+                    .filter(|comment| includes(comment.range))
+                    .map(ThreadedCommentView::from),
+            ),
+        )?;
+        output.serialize_field(
+            "drawing_text",
+            &Items(
+                when(metadata, &sheet.drawing_text)
+                    .iter()
+                    .filter(|shape| includes(shape.anchor)),
+            ),
+        )?;
+        output.serialize_field(
+            "charts",
+            &Items(
+                when(metadata, &sheet.charts)
+                    .iter()
+                    .filter(|chart| includes(chart.anchor)),
+            ),
+        )?;
+        output.serialize_field(
+            "diagnostics",
+            &Items(
+                when(metadata, &sheet.diagnostics)
+                    .iter()
+                    .filter(|diagnostic| {
+                        includes(diagnostic.source.as_ref().map(|source| source.range))
+                    })
+                    .map(DiagnosticView::from),
+            ),
+        )?;
+        output.end()
+    }
+}
+
+fn cells_in_rows(sheet: &Sheet, start: u32, end: u32) -> &[Cell] {
+    let first = sheet
+        .cells
+        .partition_point(|cell| cell.address.row() < start);
+    let last = sheet
+        .cells
+        .partition_point(|cell| cell.address.row() <= end);
+    &sheet.cells[first..last]
+}
+
+fn has_saved_content(cell: &&Cell) -> bool {
+    cell.formula.is_some()
+        || !matches!(cell.stored.value, None | Some(CellValue::Blank))
+        || matches!(cell.stored.raw_value, RawValue::Text(_))
+        || cell.stored.source_text.is_some()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+enum CellKind {
+    Number,
+    Date,
+    Boolean,
+    Error,
+    Blank,
+    Unsupported,
+}
+
+#[derive(Serialize)]
+struct CellDetails<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kind: Option<CellKind>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    raw: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    number_format_id: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    formula: Option<&'a str>,
+}
+
+impl CellDetails<'_> {
+    fn is_empty(&self) -> bool {
+        self.kind.is_none()
+            && self.raw.is_none()
+            && self.number_format_id.is_none()
+            && self.formula.is_none()
+    }
+}
+
+struct CellView<'a>(&'a Cell, &'a Workbook);
+
+impl Serialize for CellView<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let Self(cell, workbook) = *self;
+        let display = saved_cell_text(cell, workbook);
+        let (value, raw) = saved_scalar(cell);
+        let kind = match value {
+            Some(CellValue::String(_)) => None,
+            Some(CellValue::Number(_)) => Some(CellKind::Number),
+            Some(CellValue::Date(_)) => Some(CellKind::Date),
+            Some(CellValue::Boolean(_)) => Some(CellKind::Boolean),
+            Some(CellValue::Error(_)) => Some(CellKind::Error),
+            Some(CellValue::Blank) => Some(CellKind::Blank),
+            Some(CellValue::Unsupported { .. }) => Some(CellKind::Unsupported),
+            None if display.as_deref().is_some_and(|text| !text.is_empty()) => {
+                Some(CellKind::Unsupported)
+            }
+            None => Some(CellKind::Blank),
+        };
+        let raw = raw
+            .as_text()
+            .filter(|raw| kind.is_some() && Some(*raw) != display.as_deref());
+        let number_format_id = match kind {
+            Some(CellKind::Number) => cell
+                .style
+                .as_ref()
+                .and_then(|style| style.number_format_id)
+                .filter(|id| *id != 0),
+            _ => None,
+        };
+        let formula = cell
+            .formula
+            .as_ref()
+            .filter(|_| display.as_deref().is_none_or(str::is_empty))
+            .map(|formula| formula.text.as_str());
+        let details = CellDetails {
+            kind,
+            raw,
+            number_format_id,
+            formula,
+        };
+        let has_details = !details.is_empty();
+        let mut tuple = serializer.serialize_tuple(if has_details { 4 } else { 3 })?;
+        tuple.serialize_element(&cell.address.row())?;
+        tuple.serialize_element(&cell.address.column())?;
+        tuple.serialize_element(&display)?;
+        if has_details {
+            tuple.serialize_element(&details)?;
+        }
+        tuple.end()
+    }
+}
+
+#[derive(Serialize)]
+struct DiagnosticView<'a> {
+    code: &'a str,
+    severity: Severity,
+    message: &'a str,
+    part: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sheet_id: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    range: Option<CellRange>,
+}
+
+impl<'a> From<&'a Diagnostic> for DiagnosticView<'a> {
+    fn from(diagnostic: &'a Diagnostic) -> Self {
+        Self {
+            code: &diagnostic.code,
+            severity: diagnostic.severity,
+            message: &diagnostic.message,
+            part: diagnostic.part.as_deref(),
+            sheet_id: diagnostic
+                .source
+                .as_ref()
+                .map(|source| source.sheet_id.as_str()),
+            range: diagnostic.source.as_ref().map(|source| source.range),
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct HyperlinkView<'a> {
+    range: CellRange,
+    target: Option<&'a str>,
+    location: Option<&'a str>,
+    display: Option<&'a str>,
+    tooltip: Option<&'a str>,
+}
+
+impl<'a> From<&'a Hyperlink> for HyperlinkView<'a> {
+    fn from(link: &'a Hyperlink) -> Self {
+        Self {
+            range: link.range,
+            target: link.target.as_deref(),
+            location: link.location.as_deref(),
+            display: link.display.as_deref(),
+            tooltip: link.tooltip.as_deref(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct CommentView<'a> {
+    address: CellAddress,
+    author: Option<&'a str>,
+    text: &'a str,
+}
+
+impl<'a> CommentView<'a> {
+    fn new(address: CellAddress, comment: &'a Comment) -> Self {
+        Self {
+            address,
+            author: comment.author.as_deref(),
+            text: &comment.text,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct ThreadedCommentView<'a> {
+    range: Option<CellRange>,
+    text: Option<&'a str>,
+    person_id: Option<&'a str>,
+    id: Option<&'a str>,
+    parent_id: Option<&'a str>,
+}
+
+impl<'a> From<&'a ThreadedComment> for ThreadedCommentView<'a> {
+    fn from(comment: &'a ThreadedComment) -> Self {
+        Self {
+            range: comment.range,
+            text: comment.text.as_deref(),
+            person_id: comment.person_id.as_deref(),
+            id: comment.id.as_deref(),
+            parent_id: comment.parent_id.as_deref(),
+        }
+    }
+}

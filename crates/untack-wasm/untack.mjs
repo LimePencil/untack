@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { types } from 'node:util';
 import { WASI } from 'node:wasi';
+import { createUntackSpreadsheet } from './spreadsheet.mjs';
 
 const COMPLETE = 0;
 const ERROR = 1;
@@ -35,10 +36,26 @@ export async function loadUntackWorkbook() {
   };
 }
 
-async function loadExporter() {
-  const module = await WebAssembly.compile(
+export async function loadUntackSpreadsheet() {
+  const module = await loadModule();
+  return createUntackSpreadsheet(() => createExports(module));
+}
+
+async function loadModule() {
+  return WebAssembly.compile(
     await readFile(new URL('./untack_markdown.wasm', import.meta.url)),
   );
+}
+
+function createExports(module) {
+  const wasi = new WASI({ version: 'preview1', returnOnExit: true });
+  const instance = new WebAssembly.Instance(module, wasi.getImportObject());
+  wasi.initialize(instance);
+  return instance.exports;
+}
+
+async function loadExporter() {
+  const module = await loadModule();
   const decoder = new TextDecoder('utf-8', { fatal: true });
 
   return function run(bytes, exportWorkbook) {
@@ -50,11 +67,7 @@ async function loadExporter() {
       throw new RangeError('Workbook byte length exceeds the WASM input range');
     }
 
-    const wasi = new WASI({ version: 'preview1', returnOnExit: true });
-    const instance = new WebAssembly.Instance(module, wasi.getImportObject());
-    wasi.initialize(instance);
-
-    const wasm = instance.exports;
+    const wasm = createExports(module);
     const input = wasm.input_buffer(length) >>> 0;
     let status = ERROR;
     if (input !== 0) {

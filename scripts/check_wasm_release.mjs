@@ -65,7 +65,9 @@ try {
   assert.equal(await readFile(savedPath, 'utf8'), settlement.stdout);
   assert.deepEqual((await readdir(scratch)).sort(), ['settlement.md', 'stderr', 'stdout']);
 
-  const { loadUntack, loadUntackWorkbook } = await import(pathToFileURL(join(folder, 'untack.mjs')));
+  const { loadUntack, loadUntackWorkbook, loadUntackSpreadsheet } = await import(
+    pathToFileURL(join(folder, 'untack.mjs'))
+  );
   const exportMarkdown = await loadUntack();
   const settlementBytes = await readFile(join(folder, 'settlement.cell'));
   assert.deepEqual(exportMarkdown(settlementBytes), {
@@ -82,6 +84,7 @@ try {
   assert.throws(() => exportMarkdown(Buffer.from('invalid workbook')), Error);
   assert.equal(exportMarkdown(settlementBytes).markdown, settlement.stdout);
   const extractWorkbook = await loadUntackWorkbook();
+  const extractSpreadsheet = await loadUntackSpreadsheet();
   const evidence = await cli(['extract', '/workbooks/settlement.cell']);
   assert.equal(evidence.status, 0, evidence.stderr);
   const expectedSettlement = JSON.parse(evidence.stdout);
@@ -109,7 +112,56 @@ try {
     assert.equal(result.extraction_status, reference.status === 2 ? 'partial' : 'complete_for_supported_scope');
     assert.ok(result.sheets.some(sheet => sheet.cells.length > 0));
     assert.deepEqual(result, expected);
+
+    const projected = extractSpreadsheet(bytes, { charts: true });
+    assert.equal(projected.format, format);
+    assert.equal(projected.extraction_status, result.extraction_status);
+    assert.equal(projected.sheet_count, result.sheets.length);
+    for (const [index, sheet] of projected.sheets.entries()) {
+      assert.equal(sheet.part, result.sheets[index].part);
+      assert.deepEqual(sheet.charts, result.sheets[index].charts ?? []);
+      assert.deepEqual(sheet.drawing_text, result.sheets[index].drawing_text ?? []);
+    }
   }
+
+  const projection = extractSpreadsheet(settlementBytes);
+  assert.equal(projection.schema_version, 1);
+  assert.equal(projection.sheet_count, 2);
+  assert.equal(projection.sheets[0].cells[0][2], 'Rate adjustment');
+  assert.equal(projection.sheets[1].visibility, 'hidden');
+  assert.deepEqual(
+    projection.sheets[1].cells.find(([row, column]) => row === 3 && column === 2),
+    [3, 2, '12', { kind: 'number' }],
+  );
+  assert.throws(() => extractSpreadsheet('settlement.cell'), TypeError);
+  assert.throws(() => extractSpreadsheet(settlementBytes, { charts: 'yes' }), TypeError);
+  assert.throws(
+    () => extractSpreadsheet(Buffer.from('invalid workbook')),
+    { code: 'unsupported' },
+  );
+  assert.throws(
+    () => extractSpreadsheet(new Uint8Array(64 * 1024 * 1024 + 1)),
+    { code: 'resource_limit' },
+  );
+  const snapshot = extractSpreadsheet.open(settlementBytes);
+  try {
+    assert.throws(() => snapshot.read({ maxOutputBytes: 64 }), { code: 'output_limit' });
+    const inventory = snapshot.read({ metadataOnly: true });
+    assert.equal(inventory.sheet_count, 2);
+    assert.ok(inventory.sheets.every(sheet => sheet.cells.length === 0));
+    assert.throws(() => snapshot.read({ sheetIndex: 2 }), { code: 'invalid_selection' });
+    assert.throws(() => snapshot.read({ startRow: 2 }), RangeError);
+    assert.throws(() => snapshot.read({ sheetIndex: 1, startRow: 3, endRow: 1 }), RangeError);
+    assert.throws(() => snapshot.read({ metadataOnly: true, cellsOnly: true }), RangeError);
+    const window = snapshot.read({ sheetIndex: 1, startRow: 3, endRow: 3, cellsOnly: true });
+    assert.equal(window.sheet_count, 2);
+    assert.equal(window.sheets[0].order, 1);
+    assert.deepEqual(window.sheets[0].cells, projection.sheets[1].cells.filter(([row]) => row === 3));
+    assert.deepEqual(snapshot.read(), projection);
+  } finally {
+    snapshot.close();
+  }
+  assert.throws(() => snapshot.read(), /closed/);
 
   assert.throws(() => extractWorkbook('settlement.cell'), TypeError);
   assert.throws(() => extractWorkbook(settlementBytes, { charts: 'yes' }), TypeError);
@@ -127,7 +179,7 @@ try {
   const readme = await readFile(join(folder, 'README.md'), 'utf8');
   const examples = [...readme.matchAll(/^```js\r?\n([\s\S]*?)^```$/gm)];
   assert.ok(examples.length >= 2);
-  for (const file of ['untack.mjs', 'untack_markdown.wasm', 'settlement.cell']) {
+  for (const file of ['untack.mjs', 'spreadsheet.mjs', 'untack_markdown.wasm', 'settlement.cell']) {
     await copyFile(join(folder, file), join(scratch, file));
   }
   const examplePath = join(scratch, 'README-example.mjs');
@@ -135,7 +187,7 @@ try {
     await writeFile(examplePath, example);
     execFileSync(process.execPath, [examplePath], { cwd: scratch, stdio: 'pipe' });
   }
-  console.log('Verified WASI CLI, Markdown and structured extraction, output limits, recovery, and README examples.');
+  console.log('Verified WASI CLI, Markdown, canonical and compact extraction, limit recovery, and README examples.');
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }
