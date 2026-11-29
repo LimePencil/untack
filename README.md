@@ -1,5 +1,7 @@
 # Untack
 
+[한국어](README.ko.md)
+
 A read-only Rust library and CLI for extracting saved spreadsheet context for agents, with original-file hashes and cell citations.
 
 [![Watch the 20-second Untack demo tracing a spreadsheet row from lookup to citation](docs/media/untack-demo.jpg)](docs/media/untack-demo.mp4?raw=1)
