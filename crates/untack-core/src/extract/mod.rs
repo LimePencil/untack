@@ -245,6 +245,34 @@ fn internal_target(rel: &Relationship) -> Result<&str, PackageError> {
         .ok_or_else(|| malformed(format!("relationship {} has no resolved part", rel.id)))
 }
 
+fn workbook_resource<'a>(
+    package: &'a Package,
+    relationships: &'a [Relationship],
+    kind: &str,
+    diagnostics: &mut Vec<Diagnostic>,
+    budget: &mut Budget<'_>,
+) -> Result<Option<&'a str>, PackageError> {
+    if let Some(rel) = singleton_relationship(relationships, kind)? {
+        return internal_target(rel).map(Some);
+    }
+    let path = format!("xl/{kind}.xml");
+    let content_type =
+        format!("application/vnd.openxmlformats-officedocument.spreadsheetml.{kind}+xml");
+    let target = package.implicit_workbook_resource(&path, &content_type, relationships);
+    if let Some(target) = target {
+        diagnostic(
+            diagnostics,
+            budget,
+            "implicit_workbook_resource",
+            &format!("Workbook has no {kind} relationship; read its canonical SpreadsheetML part"),
+            target,
+            None,
+            Severity::Warning,
+        )?;
+    }
+    Ok(target)
+}
+
 fn xml_part(
     package: &Package,
     part: &str,
@@ -366,12 +394,6 @@ fn counted_attributes(
         result.insert(key, value);
     }
     Ok(result)
-}
-
-fn address(value: &str) -> Result<CellAddress, PackageError> {
-    value
-        .parse()
-        .map_err(|_| malformed(format!("invalid cell address: {value}")))
 }
 
 fn range(value: &str) -> Result<CellRange, PackageError> {
@@ -760,14 +782,24 @@ fn extract_package(
         });
         mark(&mut features, "calculation_properties", part, false);
     }
-    if let Some(rel) = singleton_relationship(&relationships, "styles")? {
-        let target = internal_target(rel)?;
+    if let Some(target) = workbook_resource(
+        package,
+        &relationships,
+        "styles",
+        &mut workbook.diagnostics,
+        budget,
+    )? {
         workbook.styles = parse_styles(package, target, budget, &mut workbook.diagnostics)?;
         supported.insert(target.to_owned());
         mark(&mut features, "number_formats", target, false);
     }
-    let strings = if let Some(rel) = singleton_relationship(&relationships, "sharedStrings")? {
-        let target = internal_target(rel)?;
+    let strings = if let Some(target) = workbook_resource(
+        package,
+        &relationships,
+        "sharedStrings",
+        &mut workbook.diagnostics,
+        budget,
+    )? {
         supported.insert(target.to_owned());
         mark(&mut features, "shared_strings", target, false);
         parse_strings(package, target, budget)?
@@ -810,10 +842,30 @@ fn extract_package(
             if !sheet_ids.insert(id.clone()) {
                 return Err(malformed("sheet identifiers cannot be made unique"));
             }
-            let rel_id =
-                relationship_id(node).ok_or_else(|| malformed("sheet has no relationship id"))?;
-            let rel = relationship(&relationships, rel_id)?;
-            let target = internal_target(rel)?;
+            let rel_id = relationship_id(node);
+            let (rel, target) = if let Some(target) =
+                package.implicit_worksheet(part, source_sheet_id)
+            {
+                if supported.contains(target) {
+                    return Err(malformed(format!(
+                        "multiple sheets would use inferred worksheet part {target}"
+                    )));
+                }
+                diagnostic(
+                    &mut workbook.diagnostics,
+                    budget,
+                    "implicit_worksheet_part",
+                    "Workbook relationships are absent; used the canonical worksheet path matching the sheetId",
+                    target,
+                    None,
+                    Severity::Warning,
+                )?;
+                (None, target)
+            } else {
+                let rel_id = rel_id.ok_or_else(|| malformed("sheet has no relationship id"))?;
+                let rel = relationship(&relationships, rel_id)?;
+                (Some(rel), internal_target(rel)?)
+            };
             let mut sheet = Sheet::new(
                 copied(&id, budget)?,
                 copied(required_attr(node, "name")?, budget)?,
@@ -821,14 +873,14 @@ fn extract_package(
                 copied(target, budget)?,
             );
             sheet.source_sheet_id = copied_option(source_sheet_id, budget)?;
-            sheet.relationship_id = Some(copied(rel_id, budget)?);
+            sheet.relationship_id = copied_option(rel_id, budget)?;
             sheet.visibility = match node.attr("state") {
                 None | Some("visible") => SheetVisibility::Visible,
                 Some("hidden") => SheetVisibility::Hidden,
                 Some("veryHidden") => SheetVisibility::VeryHidden,
                 Some(state) => return Err(malformed(format!("invalid sheet visibility {state}"))),
             };
-            if standard_relationship(rel, "worksheet") {
+            if rel.is_none_or(|rel| standard_relationship(rel, "worksheet")) {
                 let (comment_parts, observed) = worksheet::parse_sheet(
                     package,
                     &mut sheet,
@@ -847,38 +899,40 @@ fn extract_package(
                     None => observed_worksheets.remove(target),
                 };
                 supported.extend(comment_parts);
-            } else if standard_relationship(rel, "chartsheet") {
-                let document = xml_part(package, target, budget)?;
-                if !spreadsheet(&document.root) || document.root.local_name() != "chartsheet" {
-                    return Err(malformed("chartsheet part has an invalid root"));
+            } else if let Some(rel) = rel {
+                if standard_relationship(rel, "chartsheet") {
+                    let document = xml_part(package, target, budget)?;
+                    if !spreadsheet(&document.root) || document.root.local_name() != "chartsheet" {
+                        return Err(malformed("chartsheet part has an invalid root"));
+                    }
+                    let sheet_relationships = package.relationships(target)?;
+                    drawing_text::extract(
+                        package,
+                        &document.root,
+                        &sheet_relationships,
+                        &mut sheet,
+                        budget,
+                        &mut features,
+                    )?;
+                    supported.insert(target.to_owned());
+                } else {
+                    // Preserve sheet inventory for macro sheets, while
+                    // making the absence of extracted cells explicit.
+                    package.read_part(target)?;
+                    mark(&mut features, "unsupported_sheet_types", target, true);
+                    diagnostic(
+                        &mut sheet.diagnostics,
+                        budget,
+                        "unsupported_sheet_type",
+                        &format!(
+                            "Sheet relationship type {} is inventoried but not extracted",
+                            rel.relationship_type
+                        ),
+                        target,
+                        None,
+                        Severity::Warning,
+                    )?;
                 }
-                let sheet_relationships = package.relationships(target)?;
-                drawing_text::extract(
-                    package,
-                    &document.root,
-                    &sheet_relationships,
-                    &mut sheet,
-                    budget,
-                    &mut features,
-                )?;
-                supported.insert(target.to_owned());
-            } else {
-                // Preserve sheet inventory for macro sheets, while
-                // making the absence of extracted cells explicit.
-                package.read_part(target)?;
-                mark(&mut features, "unsupported_sheet_types", target, true);
-                diagnostic(
-                    &mut sheet.diagnostics,
-                    budget,
-                    "unsupported_sheet_type",
-                    &format!(
-                        "Sheet relationship type {} is inventoried but not extracted",
-                        rel.relationship_type
-                    ),
-                    target,
-                    None,
-                    Severity::Warning,
-                )?;
             }
             workbook.sheets.push(sheet);
         }

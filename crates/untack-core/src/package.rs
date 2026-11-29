@@ -26,6 +26,12 @@ const OFFICE_DOCUMENT_REL: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
 const STRICT_OFFICE_DOCUMENT_REL: &str =
     "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument";
+const WORKBOOK_PART: &str = "xl/workbook.xml";
+const WORKBOOK_RELS: &str = "xl/_rels/workbook.xml.rels";
+const CONTENT_TYPES_PART: &str = "[Content_Types].xml";
+const ROOT_RELS: &str = "_rels/.rels";
+const WORKSHEET_CONTENT_TYPE: &str =
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PackageFormat {
@@ -337,14 +343,16 @@ impl Package {
             compatibility_warnings,
             unaddressable_external_relationship_sources: BTreeSet::new(),
         };
-        if !package.contains("[Content_Types].xml") {
+        let has_types = package.contains(CONTENT_TYPES_PART);
+        if has_types {
+            package.content_types =
+                parse_content_types(&package.read_part(CONTENT_TYPES_PART)?, limits)?;
+        } else if !package.contains(WORKBOOK_PART) {
             return Err(unsupported(
                 PackageFormat::ZipWithoutWorkbook,
                 "ZIP has no OOXML content-types part",
             ));
         }
-        package.content_types =
-            parse_content_types(&package.read_part("[Content_Types].xml")?, limits)?;
         let relationship_parts: Vec<String> = package
             .part_names()
             .filter(|name| is_relationship_part(name))
@@ -441,7 +449,17 @@ impl Package {
                 return Err(malformed("duplicate relationship source part"));
             }
         }
-        let roots = package
+        package.workbook_part = package.identify_workbook(has_types, &mut warning_bytes)?;
+        package.check_elapsed()?;
+        Ok(package)
+    }
+
+    fn identify_workbook(
+        &mut self,
+        has_types: bool,
+        warning_bytes: &mut u64,
+    ) -> Result<String, PackageError> {
+        let mut roots = self
             .relationships
             .get("")
             .into_iter()
@@ -451,10 +469,31 @@ impl Package {
                     rel.relationship_type.as_str(),
                     OFFICE_DOCUMENT_REL | STRICT_OFFICE_DOCUMENT_REL
                 )
-            })
-            .collect::<Vec<_>>();
-        if roots.is_empty() {
-            let has_workbook_type = package
+            });
+        let root = roots.next();
+        if roots.next().is_some() {
+            return Err(malformed("multiple package officeDocument relationships"));
+        }
+        let missing_root = !self.contains(ROOT_RELS);
+        let canonical = self.part(WORKBOOK_PART).map(|(part, _)| part);
+        let workbook = if let Some(root) = root {
+            if root.target_mode == TargetMode::External {
+                return Err(malformed("workbook relationship cannot be external"));
+            }
+            root.resolved_target
+                .clone()
+                .ok_or_else(|| malformed("workbook has no internal target"))?
+        } else if let Some(canonical) = canonical.filter(|_| {
+            missing_root
+                && !self
+                    .content_types
+                    .overrides
+                    .iter()
+                    .any(|(part, kind)| part != WORKBOOK_PART && workbook_content_type(kind))
+        }) {
+            canonical.to_owned()
+        } else {
+            let has_workbook_type = self
                 .content_types
                 .overrides
                 .values()
@@ -468,38 +507,155 @@ impl Package {
                 PackageFormat::ZipWithoutWorkbook,
                 "OOXML ZIP contains no spreadsheet workbook",
             ));
-        }
-        if roots.len() != 1 {
-            return Err(malformed("multiple package officeDocument relationships"));
-        }
-        let root = roots[0];
-        if root.target_mode == TargetMode::External {
-            return Err(malformed("workbook relationship cannot be external"));
-        }
-        let workbook = root
-            .resolved_target
-            .clone()
-            .ok_or_else(|| malformed("workbook has no internal target"))?;
-        let content_type = package
-            .content_type(&workbook)
-            .ok_or_else(|| malformed("workbook has no content type"))?;
-        if !workbook_content_type(content_type) {
+        };
+        if has_types {
+            let content_type = self
+                .content_type(&workbook)
+                .ok_or_else(|| malformed("workbook has no content type"))?;
+            if !workbook_content_type(content_type) {
+                return Err(unsupported(
+                    PackageFormat::ZipWithoutWorkbook,
+                    "officeDocument is not an XML spreadsheet workbook",
+                ));
+            }
+        } else if !workbook.eq_ignore_ascii_case(WORKBOOK_PART) {
             return Err(unsupported(
                 PackageFormat::ZipWithoutWorkbook,
-                "officeDocument is not an XML spreadsheet workbook",
+                "ZIP has no OOXML content-types part",
             ));
         }
-        let doc = parse_xml(&package.read_part(&workbook)?, limits)?;
-        if doc.root.local_name() != "workbook"
-            || !xml::is_spreadsheet_namespace(doc.root.namespace())
-        {
+        let document = parse_xml(&self.read_part(&workbook)?, &self.limits)?;
+        let is_workbook = document.root.local_name() == "workbook"
+            && xml::is_spreadsheet_namespace(document.root.namespace());
+        if missing_root || !has_types {
+            if !is_workbook || !self.has_recoverable_worksheet(&workbook, &document.root)? {
+                return Err(unsupported(
+                    PackageFormat::ZipWithoutWorkbook,
+                    "incomplete ZIP has no identifiable SpreadsheetML workbook and worksheet",
+                ));
+            }
+            for (missing, code, part, message) in [
+                (
+                    !has_types,
+                    "missing_package_content_types",
+                    CONTENT_TYPES_PART,
+                    "Package content types are absent; identified the workbook by its canonical path, SpreadsheetML root, and worksheet binding",
+                ),
+                (
+                    missing_root,
+                    "missing_package_relationships",
+                    ROOT_RELS,
+                    "Package root relationships are absent; identified the workbook by its canonical path, SpreadsheetML root, and worksheet binding",
+                ),
+            ] {
+                if missing {
+                    push_compatibility_warning(
+                        &mut self.compatibility_warnings,
+                        warning_bytes,
+                        PackageCompatibilityWarning {
+                            code,
+                            part: Some(part.to_owned()),
+                            message: message.to_owned(),
+                        },
+                        &self.limits,
+                    )?;
+                }
+            }
+        } else if !is_workbook {
             return Err(malformed(
                 "workbook part has an unexpected root or namespace",
             ));
         }
-        package.workbook_part = workbook;
-        package.check_elapsed()?;
-        Ok(package)
+        Ok(workbook)
+    }
+
+    fn has_recoverable_worksheet(
+        &self,
+        workbook: &str,
+        root: &XmlNode,
+    ) -> Result<bool, PackageError> {
+        let relationships = self
+            .relationships
+            .get(workbook)
+            .map_or(&[][..], Vec::as_slice);
+        let is_spreadsheet = |node: &&XmlNode| xml::is_spreadsheet_namespace(node.namespace());
+        let nodes = root
+            .children
+            .iter()
+            .filter(is_spreadsheet)
+            .filter(|node| node.local_name() == "sheets")
+            .flat_map(|node| &node.children)
+            .filter(is_spreadsheet)
+            .filter(|node| node.local_name() == "sheet");
+        for (index, node) in nodes.enumerate() {
+            self.check_elapsed()?;
+            Limits::check("sheets", index as u64 + 1, self.limits.max_sheets)?;
+            if node.attr("name").is_none_or(str::is_empty) {
+                continue;
+            }
+            let id = node
+                .attr_ns(xml::OFFICE_REL_NS, "id")
+                .or_else(|| node.attr_ns(xml::STRICT_OFFICE_REL_NS, "id"));
+            if relationships.iter().any(|rel| {
+                Some(rel.id.as_str()) == id
+                    && matches!(
+                        rel.relationship_type.as_str(),
+                        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
+                            | "http://purl.oclc.org/ooxml/officeDocument/relationships/worksheet"
+                    )
+                    && rel.resolved_target.as_deref().is_some_and(|target| {
+                        self.canonical_compatible_part(target, WORKSHEET_CONTENT_TYPE).is_some()
+                    })
+            }) || self.implicit_worksheet(workbook, node.attr("sheetId")).is_some()
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    pub(crate) fn implicit_worksheet(
+        &self,
+        workbook: &str,
+        sheet_id: Option<&str>,
+    ) -> Option<&str> {
+        if !workbook.eq_ignore_ascii_case(WORKBOOK_PART) || self.contains(WORKBOOK_RELS) {
+            return None;
+        }
+        let sheet_id = sheet_id?;
+        let id = sheet_id.parse::<u32>().ok()?;
+        if id == 0 || id.to_string() != sheet_id {
+            return None;
+        }
+        let target = format!("xl/worksheets/sheet{id}.xml");
+        self.canonical_compatible_part(&target, WORKSHEET_CONTENT_TYPE)
+    }
+
+    pub(crate) fn implicit_workbook_resource(
+        &self,
+        target: &str,
+        content_type: &str,
+        relationships: &[Relationship],
+    ) -> Option<&str> {
+        if !self.workbook_part.eq_ignore_ascii_case(WORKBOOK_PART)
+            || relationships.iter().any(|rel| {
+                rel.resolved_target
+                    .as_deref()
+                    .is_some_and(|part| part.eq_ignore_ascii_case(target))
+            })
+        {
+            return None;
+        }
+        self.canonical_compatible_part(target, content_type)
+    }
+
+    fn canonical_compatible_part(&self, part: &str, content_type: &str) -> Option<&str> {
+        let (canonical, _) = self.part(part)?;
+        self.content_type(canonical)
+            .is_none_or(|declared| {
+                declared == content_type || matches!(declared, "application/xml" | "text/xml")
+            })
+            .then_some(canonical)
     }
 
     pub fn sha256(&self) -> &str {

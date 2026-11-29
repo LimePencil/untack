@@ -37,23 +37,23 @@ impl CellAddress {
     pub fn zero_based(self) -> (u32, u32) {
         (self.row - 1, self.column - 1)
     }
-}
-
-impl FromStr for CellAddress {
-    type Err = AddressError;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
+    /// Recognize a syntactically valid address with its high coordinates
+    /// clipped to worksheet bounds. Use only for compatibility recovery.
+    pub(crate) fn parse_clipped(value: &str) -> Result<Self, AddressError> {
+        Self::parse_with_bounds(value, true)
+    }
+    fn parse_with_bounds(value: &str, clip: bool) -> Result<Self, AddressError> {
         let bytes = value.as_bytes();
         let mut index = usize::from(bytes.first() == Some(&b'$'));
         let column_start = index;
         let mut column = 0_u32;
         while let Some(byte) = bytes.get(index).filter(|byte| byte.is_ascii_alphabetic()) {
-            column = column
-                .checked_mul(26)
-                .and_then(|n| n.checked_add(u32::from(byte.to_ascii_uppercase() - b'A' + 1)))
-                .ok_or(AddressError::OutOfBounds)?;
+            column = column * 26 + u32::from(byte.to_ascii_uppercase() - b'A' + 1);
             if column > MAX_COLUMNS {
-                return Err(AddressError::OutOfBounds);
+                if !clip {
+                    return Err(AddressError::OutOfBounds);
+                }
+                column = MAX_COLUMNS;
             }
             index += 1;
         }
@@ -70,15 +70,23 @@ impl FromStr for CellAddress {
         }
         let mut row = 0_u32;
         for byte in row_bytes {
-            row = row
-                .checked_mul(10)
-                .and_then(|n| n.checked_add(u32::from(byte - b'0')))
-                .ok_or(AddressError::OutOfBounds)?;
+            row = row * 10 + u32::from(byte - b'0');
             if row > MAX_ROWS {
-                return Err(AddressError::OutOfBounds);
+                if !clip {
+                    return Err(AddressError::OutOfBounds);
+                }
+                row = MAX_ROWS;
             }
         }
-        Self::new(row, column)
+        Ok(Self { row, column })
+    }
+}
+
+impl FromStr for CellAddress {
+    type Err = AddressError;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        Self::parse_with_bounds(value, false)
     }
 }
 

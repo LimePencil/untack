@@ -1,9 +1,11 @@
 use sha2::{Digest, Sha256};
 use std::io::{Cursor, Write};
 use untack_core::{
+    content::extract_saved_values_bytes,
     extract::extract_bytes,
     limits::Limits,
-    package::{Package, PackageError},
+    model::CellValue,
+    package::{Package, PackageError, PackageFormat},
 };
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
@@ -81,6 +83,180 @@ fn assert_malformed(bytes: Vec<u8>, reason: &str) {
         matches!(error, PackageError::MalformedPackage(_)),
         "{reason}: {error}"
     );
+}
+
+#[test]
+fn spreadsheet_shape_recovers_missing_package_metadata() {
+    for omitted in [
+        &["[Content_Types].xml"][..],
+        &["_rels/.rels"][..],
+        &["[Content_Types].xml", "_rels/.rels"][..],
+    ] {
+        let mut entries = parts();
+        entries.retain(|(name, _)| !omitted.contains(&name.as_str()));
+        let bytes = zip_parts(&entries, CompressionMethod::Deflated);
+        let hash = hex::encode(Sha256::digest(&bytes));
+        let limits = Limits::default();
+        let package = Package::from_bytes(bytes.clone(), &limits).unwrap();
+        assert_eq!(package.sha256(), hash);
+        assert_eq!(package.workbook_part(), "xl/workbook.xml");
+        let warnings = package.compatibility_warnings();
+        assert_eq!(warnings.len(), omitted.len());
+        for part in omitted {
+            assert!(
+                warnings
+                    .iter()
+                    .any(|warning| warning.part.as_deref() == Some(part))
+            );
+            assert!(!package.contains(part));
+        }
+        let book = extract_saved_values_bytes(bytes, &limits).unwrap();
+        assert_eq!(
+            book.workbook().sheets[0].cells[1].stored.value,
+            Some(CellValue::Number(42.0))
+        );
+    }
+}
+
+#[test]
+fn missing_workbook_relationships_allow_only_canonical_sheet_ids() {
+    let mut entries = parts();
+    entries.retain(|(name, _)| name != "xl/_rels/workbook.xml.rels");
+    let limits = Limits::default();
+    let book = extract_bytes(zip_parts(&entries, CompressionMethod::Stored), &limits).unwrap();
+    assert_eq!(book.sheets[0].part, "xl/worksheets/sheet1.xml");
+    assert_eq!(book.sheets[0].relationship_id.as_deref(), Some("sheet"));
+    assert!(
+        book.diagnostics
+            .iter()
+            .any(|warning| warning.code == "implicit_worksheet_part")
+    );
+
+    let (_, worksheet) = entries
+        .iter_mut()
+        .find(|(part, _)| part == "xl/worksheets/sheet1.xml")
+        .unwrap();
+    *worksheet = format!(r#"<chartsheet xmlns="{MAIN}"/>"#).into_bytes();
+    let error = extract_bytes(zip_parts(&entries, CompressionMethod::Stored), &limits).unwrap_err();
+    assert!(
+        error.to_string().contains("invalid worksheet root"),
+        "{error}"
+    );
+
+    let (name, _) = entries
+        .iter_mut()
+        .find(|(part, _)| part == "xl/worksheets/sheet1.xml")
+        .unwrap();
+    *name = "xl/worksheets/sheet2.xml".into();
+    let error = extract_bytes(zip_parts(&entries, CompressionMethod::Stored), &limits).unwrap_err();
+    assert!(
+        error.to_string().contains("missing relationship"),
+        "{error}"
+    );
+}
+
+#[test]
+fn incomplete_packages_keep_xml_relationship_and_format_validation() {
+    let mut entries = parts();
+    entries.retain(|(name, _)| !matches!(name.as_str(), "[Content_Types].xml" | "_rels/.rels"));
+    let limits = Limits::default();
+    let mut foreign = entries.clone();
+    let (_, workbook) = foreign
+        .iter_mut()
+        .find(|(name, _)| name == "xl/workbook.xml")
+        .unwrap();
+    *workbook = String::from_utf8_lossy(workbook)
+        .replace(MAIN, "urn:lookalike")
+        .into_bytes();
+    assert!(matches!(
+        Package::from_bytes(zip_parts(&foreign, CompressionMethod::Stored), &limits),
+        Err(PackageError::UnsupportedFormat {
+            format: PackageFormat::ZipWithoutWorkbook,
+            ..
+        })
+    ));
+
+    let mut wrong_id = entries.clone();
+    let (_, rels) = wrong_id
+        .iter_mut()
+        .find(|(name, _)| name == "xl/_rels/workbook.xml.rels")
+        .unwrap();
+    *rels = String::from_utf8_lossy(rels)
+        .replace("Id=\"sheet\"", "Id=\"other\"")
+        .into_bytes();
+    assert!(matches!(
+        Package::from_bytes(zip_parts(&wrong_id, CompressionMethod::Stored), &limits),
+        Err(PackageError::UnsupportedFormat {
+            format: PackageFormat::ZipWithoutWorkbook,
+            ..
+        })
+    ));
+
+    let (_, rels) = entries
+        .iter_mut()
+        .find(|(name, _)| name == "xl/_rels/workbook.xml.rels")
+        .unwrap();
+    *rels = String::from_utf8_lossy(rels)
+        .replace("worksheets/sheet1.xml", "../../outside.xml")
+        .into_bytes();
+    assert_malformed(
+        zip_parts(&entries, CompressionMethod::Stored),
+        "relationship traversal without package metadata",
+    );
+}
+
+#[test]
+fn unlinked_canonical_workbook_parts_use_their_spreadsheet_contents() {
+    let mut entries = parts();
+    let (_, worksheet) = entries
+        .iter_mut()
+        .find(|(name, _)| name == "xl/worksheets/sheet1.xml")
+        .unwrap();
+    *worksheet = format!(r#"<x:worksheet xmlns:x="{MAIN}"><x:mergeCells count="1"><x:mergeCell ref="A1:B1"/></x:mergeCells><x:sheetData><x:row><x:c t="s"><x:v>0</x:v></x:c><x:c s="1"><x:v>45306</x:v></x:c></x:row><x:row r="4"><x:c r="C4"><x:v>4</x:v></x:c><x:c t="inlineStr"><x:is><x:t><![CDATA[kept </row>]]></x:t></x:is></x:c></x:row><x:row><x:c><x:v>5</x:v></x:c></x:row></x:sheetData></x:worksheet>"#).into_bytes();
+    entries.extend([
+        ("xl/sharedStrings.xml".into(), format!(r#"<x:sst xmlns:x="{MAIN}"><x:si><x:r><x:t>漢字</x:t></x:r><x:rPh sb="0" eb="2"><x:t>かんじ</x:t></x:rPh></x:si></x:sst>"#).into_bytes()),
+        ("xl/styles.xml".into(), format!(r#"<x:styleSheet xmlns:x="{MAIN}"><x:cellXfs count="2"><x:xf numFmtId="0"/><x:xf numFmtId="14"/></x:cellXfs></x:styleSheet>"#).into_bytes()),
+    ]);
+    let limits = Limits::default();
+    let input = zip_parts(&entries, CompressionMethod::Stored);
+    let result = extract_saved_values_bytes(input, &limits).unwrap();
+    let book = result.workbook();
+    let sheet = &book.sheets[0];
+    let cells = &sheet.cells;
+    assert_eq!(
+        cells
+            .iter()
+            .map(|cell| cell.address.to_string())
+            .collect::<Vec<_>>(),
+        ["A1", "B1", "C4", "D4", "A5"]
+    );
+    assert_eq!(
+        cells[0].stored.value,
+        Some(CellValue::String("漢字".into()))
+    );
+    assert_eq!(cells[1].style.as_ref().unwrap().number_format_id, Some(14));
+    assert_eq!(
+        cells[3].stored.value,
+        Some(CellValue::String("kept </row>".into()))
+    );
+    assert_eq!(sheet.merges[0].range.to_string(), "A1:B1");
+    assert_eq!(
+        book.diagnostics
+            .iter()
+            .filter(|warning| warning.code == "implicit_workbook_resource")
+            .count(),
+        2
+    );
+
+    let (_, rels) = entries
+        .iter_mut()
+        .find(|(name, _)| name == "xl/_rels/workbook.xml.rels")
+        .unwrap();
+    *rels = String::from_utf8_lossy(rels).replace("</Relationships>", &format!(r#"<Relationship Id="strings" Type="{REL}/sharedStrings" Target="missing.xml"/></Relationships>"#)).into_bytes();
+    assert!(matches!(
+        extract_bytes(zip_parts(&entries, CompressionMethod::Stored), &limits),
+        Err(PackageError::MissingPart(part)) if part == "xl/missing.xml"
+    ));
 }
 
 #[test]
