@@ -28,6 +28,8 @@ pub const STRICT_OFFICE_REL_NS: &str = "http://purl.oclc.org/ooxml/officeDocumen
 pub const PACKAGE_REL_NS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
 pub const CONTENT_TYPES_NS: &str = "http://schemas.openxmlformats.org/package/2006/content-types";
 pub const MC_NS: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+pub(crate) const CHART_NS: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+pub(crate) const STRICT_CHART_NS: &str = "http://purl.oclc.org/ooxml/drawingml/chart";
 const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
 const XMLNS_NS: &str = "http://www.w3.org/2000/xmlns/";
 const DRAWING_MAIN_NS: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
@@ -428,9 +430,6 @@ fn supported_namespace(ns: &str) -> bool {
             | CONTENT_TYPES_NS
             | MC_NS
             | XML_NS
-            // DrawingML text is supported. Chart vocabularies are not: a
-            // choice requiring them must use its saved fallback, if present.
-            // This list must stay namespace-specific.
             | DRAWING_MAIN_NS
             | STRICT_DRAWING_MAIN_NS
             | SPREADSHEET_DRAWING_NS
@@ -539,7 +538,14 @@ fn append_text(
 /// Parse one bounded XML part. DTDs and user-defined entities are rejected;
 /// neither local files nor remote entities are read.
 pub fn parse_xml(bytes: &[u8], limits: &Limits) -> Result<XmlDocument, XmlError> {
-    parse_xml_impl(bytes, limits, StreamTarget::None, None, None)
+    parse_xml_impl(bytes, limits, false, StreamTarget::None, None, None)
+}
+
+pub(crate) fn parse_xml_with_charts(
+    bytes: &[u8],
+    limits: &Limits,
+) -> Result<XmlDocument, XmlError> {
+    parse_xml_impl(bytes, limits, true, StreamTarget::None, None, None)
 }
 
 /// Stream direct worksheet/sheetData/row records, retaining at most one row's
@@ -610,6 +616,7 @@ pub fn parse_xml_inventory_with_observer<E: From<XmlError>>(
         parse_xml_impl(
             bytes,
             limits,
+            false,
             StreamTarget::Inventory,
             Some(&mut visitor),
             Some(&mut observer),
@@ -652,6 +659,7 @@ pub(crate) fn parse_xml_rows_with_observer<E: From<XmlError>>(
         parse_xml_impl(
             bytes,
             limits,
+            false,
             StreamTarget::Rows,
             Some(&mut visitor),
             Some(&mut observer),
@@ -678,7 +686,7 @@ fn parse_xml_stream<E: From<XmlError>>(
                 Err(XmlError::Malformed("row consumer stopped parsing".into()))
             }
         };
-        parse_xml_impl(bytes, limits, target, Some(&mut visitor), None)
+        parse_xml_impl(bytes, limits, false, target, Some(&mut visitor), None)
     };
     if let Some(error) = callback_error {
         return Err(error);
@@ -926,6 +934,7 @@ fn finish_node(
 fn parse_xml_impl<'a>(
     bytes: &[u8],
     limits: &Limits,
+    include_chart_choices: bool,
     target: StreamTarget<'a>,
     visitor: RowVisitor<'a>,
     observer: NodeObserver<'a>,
@@ -1291,7 +1300,9 @@ fn parse_xml_impl<'a>(
                                 .ok_or_else(|| {
                                     XmlError::Malformed("unbound mc:Choice Requires prefix".into())
                                 })?;
-                        supported &= supported_namespace(&ns);
+                        supported &= supported_namespace(&ns)
+                            || (include_chart_choices
+                                && matches!(ns.as_str(), CHART_NS | STRICT_CHART_NS));
                     }
                     node.mc_choice_supported = supported;
                 }
@@ -2155,11 +2166,13 @@ mod tests {
     }
 
     #[test]
-    fn unsupported_chart_choices_select_saved_fallback_and_keep_raw_inventory() {
+    fn chart_choices_select_standard_charts_only_in_chart_mode() {
         for chart_ns in [
-            "http://schemas.openxmlformats.org/drawingml/2006/chart",
-            "http://purl.oclc.org/ooxml/drawingml/chart",
+            CHART_NS,
+            STRICT_CHART_NS,
+            "http://schemas.microsoft.com/office/drawing/2014/chartex",
         ] {
+            let standard_chart = matches!(chart_ns, CHART_NS | STRICT_CHART_NS);
             let xml = format!(
                 r#"<x:wsDr xmlns:x="{SPREADSHEET_DRAWING_NS}" xmlns:c="{chart_ns}" xmlns:a="{DRAWING_MAIN_NS}" xmlns:mc="{MC_NS}"><mc:AlternateContent><mc:Choice Requires="c a"><x:twoCellAnchor><c:chart/></x:twoCellAnchor></mc:Choice><mc:Fallback><x:oneCellAnchor><x:pic/><x:sp/></x:oneCellAnchor></mc:Fallback></mc:AlternateContent></x:wsDr>"#
             );
@@ -2179,6 +2192,13 @@ mod tests {
                 r#"<x:wsDr xmlns:x="{SPREADSHEET_DRAWING_NS}" xmlns:c="{chart_ns}" xmlns:mc="{MC_NS}" mc:MustUnderstand="c"/>"#
             );
             assert!(parse_xml(required.as_bytes(), &Limits::default()).is_err());
+
+            let charts = parse_xml_with_charts(xml.as_bytes(), &Limits::default()).unwrap();
+            assert_eq!(charts.root.child("twoCellAnchor").is_some(), standard_chart);
+            assert_eq!(charts.root.child("oneCellAnchor").is_none(), standard_chart);
+            assert_eq!(charts.alternate_choices, u64::from(standard_chart));
+            assert_eq!(charts.alternate_fallbacks, u64::from(!standard_chart));
+            assert!(parse_xml_with_charts(required.as_bytes(), &Limits::default()).is_err());
         }
     }
 

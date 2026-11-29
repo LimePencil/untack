@@ -646,7 +646,7 @@ fn utf16z(bytes: &[u8]) -> Option<String> {
 
 /// OfficeArtClientAnchorSheet: BIFF8 uses 16-bit rows (18 bytes); Cell8 uses
 /// 32-bit rows (22 bytes). Offsets inside the cells are not kept.
-fn anchor(body: &[u8], cell8: bool) -> Option<CellRange> {
+pub(super) fn anchor(body: &[u8], cell8: bool) -> Option<CellRange> {
     let u16_at = |at| read_u16(body, at).ok().map(u32::from);
     let u32_at = |at| read_u32(body, at).ok();
     let (left, top, right, bottom) = if cell8 && body.len() >= 22 {

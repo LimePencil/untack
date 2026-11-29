@@ -4,13 +4,14 @@ use crate::address::{CellAddress, CellRange};
 use crate::limits::Limits;
 use crate::model::*;
 use crate::package::{Package, PackageError, Relationship, TargetMode, read_input_bytes};
-use crate::xml::{XmlDocument, XmlError, XmlNode, parse_xml};
+use crate::xml::{XmlDocument, XmlError, XmlNode, parse_xml, parse_xml_with_charts};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Instant;
 use strings::parse_strings;
 use styles::{WorkbookStyles, parse_styles};
 
+mod chart_content;
 mod drawing_text;
 
 mod cell_metadata;
@@ -47,6 +48,7 @@ struct Budget<'a> {
     rich_text_nodes: BTreeMap<String, u64>,
     decoded_escape_contexts: BTreeMap<String, u64>,
     derive_formula_text: bool,
+    include_charts: bool,
 }
 
 impl<'a> Budget<'a> {
@@ -60,6 +62,7 @@ impl<'a> Budget<'a> {
             rich_text_nodes: BTreeMap::new(),
             decoded_escape_contexts: BTreeMap::new(),
             derive_formula_text: true,
+            include_charts: false,
         }
     }
 
@@ -246,12 +249,29 @@ fn xml_part(
     part: &str,
     budget: &Budget<'_>,
 ) -> Result<XmlDocument, PackageError> {
+    read_xml_part(package, part, budget, parse_xml)
+}
+
+fn xml_part_with_charts(
+    package: &Package,
+    part: &str,
+    budget: &Budget<'_>,
+) -> Result<XmlDocument, PackageError> {
+    read_xml_part(package, part, budget, parse_xml_with_charts)
+}
+
+fn read_xml_part(
+    package: &Package,
+    part: &str,
+    budget: &Budget<'_>,
+    parse: fn(&[u8], &Limits) -> Result<XmlDocument, XmlError>,
+) -> Result<XmlDocument, PackageError> {
     budget.check_time()?;
     let bytes = package.read_part(part)?;
     budget.check_time()?;
     let remaining = remaining_xml_limits(budget)?;
     let result =
-        parse_xml(&bytes, &remaining).map_err(|error| global_time_error(error.into(), budget))?;
+        parse(&bytes, &remaining).map_err(|error| global_time_error(error.into(), budget))?;
     budget.check_time()?;
     Ok(result)
 }
@@ -495,52 +515,80 @@ fn legacy_xml_content(
     })
 }
 
+/// Optional evidence to retain during canonical extraction.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ExtractOptions {
+    pub include_charts: bool,
+}
+
 /// Extract a supported unencrypted spreadsheet, irrespective of its extension.
-/// Limits cover the whole operation, including hashing/package inspection.
+/// Limits cover the whole operation, including hashing and package inspection.
 pub fn extract_path(path: impl AsRef<Path>, limits: &Limits) -> Result<Workbook, PackageError> {
+    extract_path_with_options(path, limits, ExtractOptions::default())
+}
+
+/// Extract a workbook and the optional evidence selected by the caller.
+pub fn extract_path_with_options(
+    path: impl AsRef<Path>,
+    limits: &Limits,
+    options: ExtractOptions,
+) -> Result<Workbook, PackageError> {
     let started = Instant::now();
     limits.validate()?;
     let path = path.as_ref();
     let mut budget = Budget::new(limits, started);
+    budget.include_charts = options.include_charts;
     let bytes = read_input_bytes(path, limits.max_input_bytes)
         .map_err(|error| global_time_error(error, &budget))?;
     budget.check_time()?;
     let file_name = path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned());
-    if legacy_xml::matches(&bytes) {
-        return legacy_xml::extract(&bytes, file_name, &mut budget);
-    }
-    if bytes.starts_with(crate::legacy::cfb::MAGIC) || crate::legacy::is_raw_biff(&bytes) {
-        let result = crate::legacy::extract_bytes(&bytes, file_name, limits)
-            .map_err(|error| global_time_error(error, &budget))?;
-        budget.check_time()?;
-        return Ok(result);
-    }
-    let package =
-        Package::from_bytes(bytes, limits).map_err(|error| global_time_error(error, &budget))?;
-    extract_package(&package, file_name, &mut budget, None)
+    extract_input(bytes, file_name, &mut budget)
 }
 
 /// Byte-based counterpart for callers that already own the original package.
 pub fn extract_bytes(bytes: Vec<u8>, limits: &Limits) -> Result<Workbook, PackageError> {
+    extract_bytes_with_options(bytes, limits, ExtractOptions::default())
+}
+
+/// Extract a workbook and optional evidence from its original bytes.
+pub fn extract_bytes_with_options(
+    bytes: Vec<u8>,
+    limits: &Limits,
+    options: ExtractOptions,
+) -> Result<Workbook, PackageError> {
     let started = Instant::now();
     limits.validate()?;
     let mut budget = Budget::new(limits, started);
+    budget.include_charts = options.include_charts;
     Limits::check("input bytes", bytes.len() as u64, limits.max_input_bytes)?;
+    extract_input(bytes, None, &mut budget)
+}
+
+fn extract_input(
+    bytes: Vec<u8>,
+    file_name: Option<String>,
+    budget: &mut Budget<'_>,
+) -> Result<Workbook, PackageError> {
     if legacy_xml::matches(&bytes) {
-        return legacy_xml::extract(&bytes, None, &mut budget);
+        return legacy_xml::extract(&bytes, file_name, budget);
     }
     if bytes.starts_with(crate::legacy::cfb::MAGIC) || crate::legacy::is_raw_biff(&bytes) {
-        let result = crate::legacy::extract_bytes(&bytes, None, limits)
-            .map_err(|error| global_time_error(error, &budget))?;
+        let result = crate::legacy::extract_bytes_with_charts(
+            &bytes,
+            file_name,
+            budget.limits,
+            budget.include_charts,
+        )
+        .map_err(|error| global_time_error(error, budget))?;
         budget.check_time()?;
         return Ok(result);
     }
-    let package =
-        Package::from_bytes(bytes, limits).map_err(|error| global_time_error(error, &budget))?;
+    let package = Package::from_bytes(bytes, budget.limits)
+        .map_err(|error| global_time_error(error, budget))?;
     budget.check_time()?;
-    extract_package(&package, None, &mut budget, None)
+    extract_package(&package, file_name, budget, None)
 }
 
 pub(crate) fn extract_content_path(
@@ -1085,6 +1133,23 @@ fn extract_package(
     crate::images::finish(&mut workbook, "DrawingML", picture_parts, |text| {
         budget.text(text)
     })?;
+    if let Some((status, parts)) = features.remove("chart_content") {
+        let mut coverage = FeatureCoverage::new("chart_content", status);
+        coverage.parts = parts.into_iter().collect();
+        coverage.sheet_ids = workbook
+            .sheets
+            .iter()
+            .filter(|sheet| {
+                !sheet.charts.is_empty()
+                    || sheet
+                        .diagnostics
+                        .iter()
+                        .any(|diagnostic| diagnostic.code == chart_content::UNAVAILABLE)
+            })
+            .map(|sheet| sheet.id.clone())
+            .collect();
+        workbook.coverage.push(coverage);
+    }
     if let Some((status, parts)) = features.remove("drawing_text") {
         let mut coverage = FeatureCoverage::new("drawing_text", status);
         coverage.parts = parts.into_iter().collect();

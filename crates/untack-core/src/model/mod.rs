@@ -371,6 +371,9 @@ pub struct Sheet {
     /// remain unsupported; these paragraphs are stored document content.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub drawing_text: Vec<DrawingText>,
+    /// Saved chart data in source order, when chart extraction is enabled.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub charts: Vec<Chart>,
     /// Pictures in worksheet drawings, in drawing order. Only metadata is
     /// stored here; the picture bytes stay in the source workbook.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -428,6 +431,7 @@ impl Sheet {
             diagnostics: Vec::new(),
             unattached_comments: Vec::new(),
             drawing_text: Vec::new(),
+            charts: Vec::new(),
             images: Vec::new(),
             data_validations: None,
             data_validation_extensions: Vec::new(),

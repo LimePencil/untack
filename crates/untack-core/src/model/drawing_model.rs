@@ -1,5 +1,35 @@
-//! Saved image relationship identities; no drawing or chart rendering.
+//! Saved chart data and image relationship identities.
 use super::*;
+
+/// Saved chart data associated with its containing sheet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Chart {
+    pub title: Option<String>,
+    pub source_part: String,
+    /// Byte offset of the chart record in a native workbook stream.
+    pub source_offset: Option<u64>,
+    pub anchor: Option<CellRange>,
+    pub series: Vec<ChartSeries>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChartSeries {
+    pub kind: String,
+    pub name: Option<String>,
+    /// Category labels or saved horizontal values in an XY chart.
+    pub categories: Vec<ChartPoint>,
+    pub values: Vec<ChartPoint>,
+    /// Saved sizes in a bubble chart.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bubble_sizes: Vec<ChartPoint>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChartPoint {
+    /// Zero-based position in the saved series cache.
+    pub index: u32,
+    pub value: String,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DrawingRelationshipReference {

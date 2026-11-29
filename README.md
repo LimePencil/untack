@@ -8,7 +8,7 @@ A read-only Rust library and CLI for extracting saved spreadsheet context for ag
 
 Inputs are detected by content: OOXML workbooks (including supported Strict and pre-release variants), HanCell Cell8 binary `.cell`, Excel BIFF2–8/Nexcel workbooks, and Excel 2002/2003 XML Spreadsheet files. Selected password-to-open schemes work with an explicit password. Acceptance does not mean every stored feature is interpreted; inspect each document's coverage. See the [capability matrix](docs/CAPABILITIES.md) for boundaries.
 
-Fonts, colors, fills, borders, table styling, conditional formatting and chart metadata are omitted. Number formats, merges and visibility remain because they affect content meaning. Worksheet pictures are listed and can be saved with `untack images`. Charts are not currently rendered.
+Number formats, merges and visibility remain because they affect content meaning. Worksheet pictures are listed and can be saved with `untack images`. Use `untack extract workbook.xlsx --charts` for saved chart data. Fonts, colors, fills, borders, table styling and conditional formatting are omitted.
 
 ## Install
 

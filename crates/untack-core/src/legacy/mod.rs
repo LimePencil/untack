@@ -2,6 +2,7 @@
 //! Original records and stored formula results are evidence, never evaluated.
 mod auto_filters;
 pub(crate) mod cfb;
+mod chart_content;
 mod comments;
 mod coverage;
 mod data_tables;
@@ -227,6 +228,15 @@ pub fn extract_bytes(
     file_name: Option<String>,
     limits: &Limits,
 ) -> Result<Workbook, PackageError> {
+    extract_bytes_with_charts(bytes, file_name, limits, false)
+}
+
+pub(crate) fn extract_bytes_with_charts(
+    bytes: &[u8],
+    file_name: Option<String>,
+    limits: &Limits,
+    include_charts: bool,
+) -> Result<Workbook, PackageError> {
     let started = Instant::now();
     limits.validate()?;
     Limits::check("input bytes", bytes.len() as u64, limits.max_input_bytes)?;
@@ -285,6 +295,7 @@ pub fn extract_bytes(
         &parse_limits,
         started,
         Some(&container.pivot_streams),
+        include_charts,
     )?;
     workbook.producer = producer;
     for message in container.diagnostics {
@@ -334,7 +345,7 @@ fn parse_stream(
     limits: &Limits,
     started: Instant,
 ) -> Result<Workbook, PackageError> {
-    parse_stream_with_pivots(stream, stream_name, source, limits, started, None)
+    parse_stream_with_pivots(stream, stream_name, source, limits, started, None, false)
 }
 
 fn parse_stream_with_pivots(
@@ -344,6 +355,7 @@ fn parse_stream_with_pivots(
     limits: &Limits,
     started: Instant,
     pivot_streams: Option<&BTreeMap<String, Vec<u8>>>,
+    include_charts: bool,
 ) -> Result<Workbook, PackageError> {
     let mut budget = Budget {
         limits,
@@ -1065,6 +1077,14 @@ fn parse_stream_with_pivots(
                 &mut budget,
                 &mut unknown,
             )?;
+            if include_charts && cell8 && info.kind == 0 {
+                chart_content::extract_native_sheet(
+                    &records[begin + 1..end],
+                    stream_name,
+                    &mut sheet,
+                    &mut budget,
+                )?;
+            }
             images::extract_sheet(
                 &records[begin + 1..end],
                 cell8,
@@ -1208,6 +1228,27 @@ fn parse_stream_with_pivots(
         workbook.sheets.push(sheet);
     }
     native_tables::associate(&mut workbook, &mut budget)?;
+    if include_charts && cell8 {
+        let mut coverage = FeatureCoverage::new("chart_content", CoverageStatus::Extracted);
+        for sheet in &workbook.sheets {
+            let unsupported = sheet
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.code == "cell8_chart_content_unsupported");
+            if unsupported {
+                coverage.status = CoverageStatus::PresentButUnsupported;
+            }
+            if unsupported || !sheet.charts.is_empty() {
+                budget.text(&sheet.id)?;
+                coverage.sheet_ids.push(sheet.id.clone());
+            }
+        }
+        if !coverage.sheet_ids.is_empty() {
+            budget.text(stream_name)?;
+            coverage.parts.push(stream_name.to_owned());
+            workbook.coverage.push(coverage);
+        }
+    }
     for feature in [
         "cells",
         "saved_formula_results",
