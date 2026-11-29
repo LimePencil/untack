@@ -120,6 +120,12 @@ Use `metadataOnly: true` to omit cells. Use `cellsOnly: true` to leave
 metadata arrays empty while retaining workbook and sheet identifiers and
 bounds.
 
+For a cells-only read with a `sheetIndex`, pass `startColumn` or `endColumn`
+to select inclusive, one-based column bounds from 1 through 16,384. An omitted
+bound uses the first or last column of the grid. Combine row and column bounds
+to read a rectangle while keeping original coordinates. Column windows let
+you recover cells when a full row exceeds the output budget.
+
 Errors from the reader have a `code`. An `output_limit` error means the
 encoded projection exceeds `maxOutputBytes`. A `resource_limit` error means
 the input or extraction exceeds a work limit. An `invalid_selection` error

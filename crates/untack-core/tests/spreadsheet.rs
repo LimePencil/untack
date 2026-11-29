@@ -428,6 +428,77 @@ fn metadata_and_cell_windows_keep_distinct_blank_and_unstored_coordinates() {
 }
 
 #[test]
+fn column_windows_recover_sparse_cells_with_original_coordinates() {
+    let input = include_bytes!("../../../fixtures/synthetic/cell-semantics.cell");
+    let mut limits = Limits::default();
+    let snapshot = spreadsheet::extract_bytes(input.to_vec(), &limits, false).unwrap();
+    let selection = Selection {
+        sheet_index: Some(0),
+        start_row: Some(1),
+        end_row: Some(3),
+        mode: ProjectionMode::Cells,
+    };
+    let full = projection(&snapshot, selection);
+    let left = snapshot
+        .bounded_json_in_columns(selection, 1..=3, &limits)
+        .unwrap();
+    let right = snapshot
+        .bounded_json_in_columns(selection, 4..=untack_core::address::MAX_COLUMNS, &limits)
+        .unwrap();
+    let left_view: Value = serde_json::from_slice(&left).unwrap();
+    let right_view: Value = serde_json::from_slice(&right).unwrap();
+    let cells = full["sheets"][0]["cells"].as_array().unwrap();
+    for (range, view) in [(1..=3, left_view), (4..=16_384, right_view)] {
+        let expected: Vec<_> = cells
+            .iter()
+            .filter(|cell| range.contains(&cell[1].as_u64().unwrap()))
+            .collect();
+        let sheet = &view["sheets"][0];
+        assert!(!expected.is_empty());
+        assert_eq!(sheet["cells"], json!(expected));
+        assert_eq!(
+            sheet["observed_bounds"],
+            full["sheets"][0]["observed_bounds"]
+        );
+    }
+    limits.max_output_bytes = left.len() as u64;
+    assert!(matches!(
+        snapshot.bounded_json(selection, &limits),
+        Err(ProjectionError::OutputLimit)
+    ));
+    assert_eq!(
+        snapshot
+            .bounded_json_in_columns(selection, 1..=3, &limits)
+            .unwrap(),
+        left
+    );
+    limits.max_output_bytes -= 1;
+    assert!(matches!(
+        snapshot.bounded_json_in_columns(selection, 1..=3, &limits),
+        Err(ProjectionError::OutputLimit)
+    ));
+
+    for invalid in [
+        Selection::default(),
+        Selection {
+            mode: ProjectionMode::Metadata,
+            ..selection
+        },
+    ] {
+        assert!(matches!(
+            snapshot.bounded_json_in_columns(invalid, 1..=3, &limits),
+            Err(ProjectionError::ColumnSelection)
+        ));
+    }
+    for invalid in [0..=2, 1..=16_385, std::ops::RangeInclusive::new(3, 2)] {
+        assert!(matches!(
+            snapshot.bounded_json_in_columns(selection, invalid, &limits),
+            Err(ProjectionError::ColumnBounds)
+        ));
+    }
+}
+
+#[test]
 fn large_workbook_fits_default_projection_and_can_recover_from_a_smaller_cap() {
     let mut sheet = r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>"#.to_owned();
     for row in 1..=40_000 {
