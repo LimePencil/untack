@@ -23,7 +23,7 @@ use crate::model::{
     Styles, UnattachedComment,
 };
 use crate::package::{Package, PackageError};
-use crate::xml::{XmlNode, parse_xml_rows, parse_xml_rows_with_observer};
+use crate::xml::{XmlError, XmlNode, parse_xml_rows, parse_xml_rows_with_observer};
 use std::{borrow::Cow, collections::BTreeSet};
 
 /// A cell's source identity, materialized only when a diagnostic needs it.
@@ -675,6 +675,14 @@ fn worksheet_merge(
     Ok(range)
 }
 
+pub(super) enum SheetRead {
+    Available(Vec<String>, Option<extensions::ObservedPart>),
+    Unavailable {
+        code: &'static str,
+        cause: PackageError,
+    },
+}
+
 pub(super) fn parse_sheet(
     package: &Package,
     sheet: &mut Sheet,
@@ -684,11 +692,20 @@ pub(super) fn parse_sheet(
     budget: &mut Budget<'_>,
     features: &mut Features,
     mut content: Option<&mut crate::content::ContentReader>,
-) -> Result<(Vec<String>, Option<extensions::ObservedPart>), PackageError> {
+) -> Result<SheetRead, PackageError> {
     let styles = workbook_styles.source;
     budget.check_time()?;
-    let bytes = package.read_part(&sheet.part)?;
-    let prepared = content
+    let recover = budget.snapshot_options.recover_sheets;
+    let bytes = match package.read_part(&sheet.part) {
+        Err(cause @ PackageError::MissingPart(_)) if recover => {
+            return Ok(SheetRead::Unavailable {
+                code: "missing_worksheet_part",
+                cause,
+            });
+        }
+        result => result?,
+    };
+    let prepared = match content
         .as_deref_mut()
         .map(|reader| {
             reader.prepare(
@@ -701,8 +718,13 @@ pub(super) fn parse_sheet(
                 budget.started,
             )
         })
-        .transpose()?
-        .flatten();
+        .transpose()
+    {
+        // Retain the canonical XML parser's precise distinction between a
+        // malformed worksheet, unsupported XML and a resource limit.
+        Err(PackageError::MalformedPackage(_)) if recover => None,
+        result => result?.flatten(),
+    };
     let bytes = prepared
         .as_ref()
         .map_or(bytes.as_slice(), |prepared| prepared.bytes.as_slice());
@@ -727,7 +749,7 @@ pub(super) fn parse_sheet(
     // Unchanged original bytes are observed for the package inventory in this
     // same pass; a content projection's rewritten bytes are inventoried later.
     let mut observed = prepared.is_none().then(extensions::ObservedPart::default);
-    let document = match observed.as_mut() {
+    let parsed = match observed.as_mut() {
         Some(observed) => parse_xml_rows_with_observer::<PackageError>(
             bytes,
             &remaining,
@@ -739,13 +761,29 @@ pub(super) fn parse_sheet(
         ),
         None => parse_xml_rows::<PackageError>(bytes, &remaining, &mut on_row),
     }
-    .map_err(|error| global_time_error(error, budget))?;
+    .map_err(|error| global_time_error(error, budget));
+    let document = match parsed {
+        Err(
+            cause @ (PackageError::Xml(XmlError::Malformed(_)) | PackageError::MalformedPackage(_)),
+        ) if recover => {
+            return Ok(SheetRead::Unavailable {
+                code: "malformed_worksheet_part",
+                cause,
+            });
+        }
+        result => result?,
+    };
     budget.check_time()?;
     if document.root.local_name() != "worksheet" || !spreadsheet(&document.root) {
-        return Err(malformed(format!(
-            "invalid worksheet root in {}",
-            sheet.part
-        )));
+        let cause = malformed(format!("invalid worksheet root in {}", sheet.part));
+        return if recover {
+            Ok(SheetRead::Unavailable {
+                code: "malformed_worksheet_part",
+                cause,
+            })
+        } else {
+            Err(cause)
+        };
     }
     let root = &document.root;
     if let Some(format) = singleton(root, "sheetFormatPr")? {
@@ -926,7 +964,7 @@ pub(super) fn parse_sheet(
     if let Some(reader) = content {
         reader.apply(sheet, prepared);
     }
-    Ok((comment_parts, observed))
+    Ok(SheetRead::Available(comment_parts, observed))
 }
 
 fn parse_comments(

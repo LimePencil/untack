@@ -119,6 +119,46 @@ fn spreadsheet_shape_recovers_missing_package_metadata() {
 }
 
 #[test]
+fn a_generic_manifest_can_identify_one_unlinked_canonical_sheet() {
+    let mut entries = parts();
+    entries
+        .retain(|(name, _)| !matches!(name.as_str(), "_rels/.rels" | "xl/_rels/workbook.xml.rels"));
+    let (_, types) = entries
+        .iter_mut()
+        .find(|(name, _)| name == "[Content_Types].xml")
+        .unwrap();
+    *types = br#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>"#.to_vec();
+    let (_, workbook) = entries
+        .iter_mut()
+        .find(|(name, _)| name == "xl/workbook.xml")
+        .unwrap();
+    *workbook = format!(r#"<workbook xmlns="{MAIN}"><sheets><sheet name="Evidence" sheetId="1"/></sheets></workbook>"#).into_bytes();
+    let limits = Limits::default();
+    let book = extract_bytes(zip_parts(&entries, CompressionMethod::Stored), &limits).unwrap();
+    let sheet = &book.sheets[0];
+    assert!(sheet.relationship_id.is_none());
+    assert_eq!(sheet.cells[1].stored.value, Some(CellValue::Number(42.0)));
+    assert!(
+        book.diagnostics
+            .iter()
+            .any(|warning| warning.code == "generic_workbook_content_type")
+    );
+
+    let (_, workbook) = entries
+        .iter_mut()
+        .find(|(name, _)| name == "xl/workbook.xml")
+        .unwrap();
+    *workbook = format!(r#"<workbook xmlns="{MAIN}"><sheets><sheet name="Evidence" sheetId="1"/><sheet name="Other" sheetId="2"/></sheets></workbook>"#).into_bytes();
+    assert!(matches!(
+        Package::from_bytes(zip_parts(&entries, CompressionMethod::Stored), &limits),
+        Err(PackageError::UnsupportedFormat {
+            format: PackageFormat::ZipWithoutWorkbook,
+            ..
+        })
+    ));
+}
+
+#[test]
 fn missing_workbook_relationships_allow_only_canonical_sheet_ids() {
     let mut entries = parts();
     entries.retain(|(name, _)| name != "xl/_rels/workbook.xml.rels");

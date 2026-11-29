@@ -147,6 +147,7 @@ pub(super) fn inventory_package(
     supported: &BTreeSet<String>,
     inventoried_worksheets: &BTreeSet<String>,
     mut observed_worksheets: BTreeMap<String, extensions::ObservedPart>,
+    unavailable_sheet_parts: &BTreeSet<String>,
     budget: &mut Budget<'_>,
     features: &mut Features,
     workbook: &mut Workbook,
@@ -321,6 +322,9 @@ pub(super) fn inventory_package(
             debug_assert!(inventoried_worksheets.contains(part) && supported.contains(part));
             extensions::replay(observed, part, extension_content, budget, features)?;
             budget.check_time()?;
+        } else if unavailable_sheet_parts.contains(part) && !supported.contains(part) {
+            mark(features, "cells", part, true);
+            unsupported = true;
         } else if is_xml && !presentation_part && !extracted_picture {
             let bytes = package.read_part(part)?;
             let prior_entries = extension_content.len();

@@ -72,11 +72,15 @@ function readArguments({
 export function createUntackSpreadsheet(createExports) {
   const decoder = new TextDecoder('utf-8', { fatal: true });
 
-  function open(bytes, { charts = false } = {}) {
+  function open(bytes, { charts = false, recoverSheets = false, sheetLimit } = {}) {
     if (typedArrayBrand.call(bytes) !== 'Uint8Array') {
       throw new TypeError('Untack expects workbook bytes as a Uint8Array');
     }
     if (typeof charts !== 'boolean') throw new TypeError('charts must be a boolean');
+    if (typeof recoverSheets !== 'boolean') {
+      throw new TypeError('recoverSheets must be a boolean');
+    }
+    if (sheetLimit !== undefined) validateInteger(sheetLimit, 1, ALL_SHEETS, 'sheetLimit');
     const length = bytes.byteLength;
     if (length > 0xffff_ffff) {
       throw workbookError('resource_limit', 'Workbook byte length exceeds the WASM input range');
@@ -88,7 +92,10 @@ export function createUntackSpreadsheet(createExports) {
       throw workbookError('resource_limit', decoder.decode(outputBytes(wasm)));
     }
     new Uint8Array(wasm.memory.buffer, input, length).set(bytes);
-    checkStatus(wasm, wasm.open_spreadsheet(Number(charts)), decoder);
+    const status = recoverSheets || sheetLimit !== undefined
+      ? wasm.open_spreadsheet_with_options(Number(charts), Number(recoverSheets), sheetLimit ?? 0)
+      : wasm.open_spreadsheet(Number(charts));
+    checkStatus(wasm, status, decoder);
 
     return {
       read(options = {}) {
@@ -108,9 +115,9 @@ export function createUntackSpreadsheet(createExports) {
     }
   }
 
-  function extractSpreadsheet(bytes, { charts = false, ...options } = {}) {
+  function extractSpreadsheet(bytes, { charts, recoverSheets, sheetLimit, ...options } = {}) {
     const args = readArguments(options);
-    const snapshot = open(bytes, { charts });
+    const snapshot = open(bytes, { charts, recoverSheets, sheetLimit });
     try {
       return snapshot.readWithArguments(args);
     } finally {

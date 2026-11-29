@@ -508,7 +508,11 @@ impl Package {
                 "OOXML ZIP contains no spreadsheet workbook",
             ));
         };
-        if has_types {
+        let generic_workbook_type = has_types
+            && missing_root
+            && self.content_types.overrides.is_empty()
+            && self.content_type(&workbook) == Some("application/xml");
+        if has_types && !generic_workbook_type {
             let content_type = self
                 .content_type(&workbook)
                 .ok_or_else(|| malformed("workbook has no content type"))?;
@@ -528,7 +532,13 @@ impl Package {
         let is_workbook = document.root.local_name() == "workbook"
             && xml::is_spreadsheet_namespace(document.root.namespace());
         if missing_root || !has_types {
-            if !is_workbook || !self.has_recoverable_worksheet(&workbook, &document.root)? {
+            if !is_workbook
+                || !self.has_recoverable_worksheet(
+                    &workbook,
+                    &document.root,
+                    generic_workbook_type,
+                )?
+            {
                 return Err(unsupported(
                     PackageFormat::ZipWithoutWorkbook,
                     "incomplete ZIP has no identifiable SpreadsheetML workbook and worksheet",
@@ -546,6 +556,12 @@ impl Package {
                     "missing_package_relationships",
                     ROOT_RELS,
                     "Package root relationships are absent; identified the workbook by its canonical path, SpreadsheetML root, and worksheet binding",
+                ),
+                (
+                    generic_workbook_type,
+                    "generic_workbook_content_type",
+                    CONTENT_TYPES_PART,
+                    "The workbook has only a generic XML type; identified its canonical SpreadsheetML root and single worksheet",
                 ),
             ] {
                 if missing {
@@ -573,13 +589,14 @@ impl Package {
         &self,
         workbook: &str,
         root: &XmlNode,
+        generic_workbook_type: bool,
     ) -> Result<bool, PackageError> {
         let relationships = self
             .relationships
             .get(workbook)
             .map_or(&[][..], Vec::as_slice);
         let is_spreadsheet = |node: &&XmlNode| xml::is_spreadsheet_namespace(node.namespace());
-        let nodes = root
+        let mut nodes = root
             .children
             .iter()
             .filter(is_spreadsheet)
@@ -587,6 +604,15 @@ impl Package {
             .flat_map(|node| &node.children)
             .filter(is_spreadsheet)
             .filter(|node| node.local_name() == "sheet");
+        if generic_workbook_type {
+            return Ok(nodes.next().is_some_and(|node| {
+                node.attr("name").is_some_and(|name| !name.is_empty())
+                    && node.attr("sheetId") == Some("1")
+                    && node.attr_ns(xml::OFFICE_REL_NS, "id").is_none()
+                    && node.attr_ns(xml::STRICT_OFFICE_REL_NS, "id").is_none()
+                    && self.implicit_worksheet(workbook, Some("1")).is_some()
+            }) && nodes.next().is_none());
+        }
         for (index, node) in nodes.enumerate() {
             self.check_elapsed()?;
             Limits::check("sheets", index as u64 + 1, self.limits.max_sheets)?;

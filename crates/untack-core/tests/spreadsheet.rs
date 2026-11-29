@@ -2,12 +2,15 @@ use serde_json::{Value, json};
 use std::{
     fmt::Write as _,
     io::{Cursor, Read, Write},
+    num::NonZeroU32,
 };
 use untack_core::{
     extract,
     limits::Limits,
+    package::PackageError,
     query,
-    spreadsheet::{self, ProjectionError, ProjectionMode, Selection, Spreadsheet},
+    spreadsheet::{self, OpenOptions, ProjectionError, ProjectionMode, Selection, Spreadsheet},
+    xml::XmlError,
 };
 
 fn projection(book: &Spreadsheet, selection: Selection) -> Value {
@@ -32,6 +35,167 @@ fn replace_parts(input: &[u8], replacements: &[(&str, &str)]) -> Vec<u8> {
         }
     }
     output.finish().unwrap().into_inner()
+}
+
+const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+const SHEET_BODY: &str = r#"<sheetData><row r="1"><c r="A1"><v>7</v></c></row></sheetData>"#;
+
+fn ooxml_with_sheet_bodies<'a>(sheets: impl IntoIterator<Item = Option<&'a str>>) -> Vec<u8> {
+    const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const PACKAGE_REL: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
+    let mut workbook = format!(r#"<workbook xmlns="{MAIN}" xmlns:r="{REL}"><sheets>"#);
+    let mut relationships = format!(r#"<Relationships xmlns="{PACKAGE_REL}">"#);
+    let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let mut add = |path: &str, data: &str| {
+        archive
+            .start_file(path, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        archive.write_all(data.as_bytes()).unwrap();
+    };
+    for (index, body) in sheets.into_iter().enumerate() {
+        let id = index + 1;
+        let target = format!("worksheets/source{id}.xml");
+        write!(
+            workbook,
+            r#"<sheet name="Sheet{id}" sheetId="{id}" r:id="sheet{id}"/>"#
+        )
+        .unwrap();
+        write!(
+            relationships,
+            r#"<Relationship Id="sheet{id}" Type="{REL}/worksheet" Target="{target}"/>"#
+        )
+        .unwrap();
+        if let Some(body) = body {
+            add(
+                &format!("xl/{target}"),
+                &format!(r#"<worksheet xmlns="{MAIN}">{body}</worksheet>"#),
+            );
+        }
+    }
+    workbook.push_str("</sheets></workbook>");
+    relationships.push_str("</Relationships>");
+    add("xl/workbook.xml", &workbook);
+    add("xl/_rels/workbook.xml.rels", &relationships);
+    add(
+        "_rels/.rels",
+        &format!(
+            r#"<Relationships xmlns="{PACKAGE_REL}"><Relationship Id="book" Type="{REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>"#
+        ),
+    );
+    add(
+        "[Content_Types].xml",
+        r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>"#,
+    );
+    archive.finish().unwrap().into_inner()
+}
+
+#[test]
+fn sheet_limit_bounds_extraction_before_the_canonical_sheet_ceiling() {
+    let input = ooxml_with_sheet_bodies(std::iter::repeat_n(Some(SHEET_BODY), 257));
+    let limits = Limits::default();
+    assert!(matches!(
+        spreadsheet::extract_bytes(input.clone(), &limits, false),
+        Err(PackageError::Limit(error)) if error.resource == "sheets"
+    ));
+    let options = OpenOptions {
+        sheet_limit: NonZeroU32::new(100),
+        ..OpenOptions::default()
+    };
+    let book = spreadsheet::extract_bytes_with_options(input, &limits, options).unwrap();
+    let view = projection(&book, Selection::default());
+    assert_eq!(view["sheet_count"], 100);
+    assert_eq!(view["sheets"].as_array().unwrap().len(), 100);
+    assert_eq!(view["sheets"][99]["cells"][0][2], "7");
+    assert_eq!(view["sheets"][99]["order"], 99);
+    assert!(view["diagnostics"].as_array().unwrap().iter().any(|value| {
+        value["code"] == "sheet_limit_reached"
+            && value["message"].as_str().unwrap().contains("of 257")
+    }));
+
+    // The unselected part would fail if the package inventory parsed it again.
+    let outside = ooxml_with_sheet_bodies([Some(SHEET_BODY), Some("</bogus>")]);
+    let book = spreadsheet::extract_bytes_with_options(
+        outside,
+        &Limits {
+            max_cells: 1,
+            ..limits
+        },
+        OpenOptions {
+            sheet_limit: NonZeroU32::new(1),
+            ..options
+        },
+    )
+    .unwrap();
+    assert_eq!(projection(&book, Selection::default())["sheet_count"], 1);
+}
+
+#[test]
+fn recovery_keeps_failed_slots_and_does_not_publish_partly_parsed_rows() {
+    for (middle, code) in [
+        (None, "missing_worksheet_part"),
+        (
+            Some(r#"<sheetData><row r="1"><c r="A1"><v>99</v></c></row></broken>"#),
+            "malformed_worksheet_part",
+        ),
+    ] {
+        let input = ooxml_with_sheet_bodies([Some(SHEET_BODY), middle, Some(SHEET_BODY)]);
+        let limits = Limits::default();
+        assert!(extract::extract_bytes(input.clone(), &limits).is_err());
+        assert!(spreadsheet::extract_bytes(input.clone(), &limits, false).is_err());
+        let book = spreadsheet::extract_bytes_with_options(
+            input,
+            &limits,
+            OpenOptions {
+                recover_sheets: true,
+                ..OpenOptions::default()
+            },
+        )
+        .unwrap();
+        let view = projection(&book, Selection::default());
+        assert_eq!(view["sheet_count"], 3);
+        assert_eq!(view["extraction_status"], "partial");
+        assert_eq!(view["sheets"][1]["name"], "Sheet2");
+        assert_eq!(view["sheets"][1]["order"], 1);
+        assert_eq!(view["sheets"][1]["cells"], json!([]));
+        assert!(view["sheets"][1]["observed_bounds"].is_null());
+        assert_eq!(view["sheets"][1]["diagnostics"][0]["code"], code);
+        let third = projection(
+            &book,
+            Selection {
+                sheet_index: Some(2),
+                ..Selection::default()
+            },
+        );
+        assert_eq!(third["sheets"][0]["cells"][0][2], "7");
+        assert_eq!(third["sheets"][0]["order"], 2);
+    }
+}
+
+#[test]
+fn recovery_propagates_resource_errors_and_requires_a_usable_sheet() {
+    let options = OpenOptions {
+        recover_sheets: true,
+        ..OpenOptions::default()
+    };
+    let limits = Limits {
+        max_cells: 1,
+        ..Limits::default()
+    };
+    let input = ooxml_with_sheet_bodies([Some(SHEET_BODY), Some(SHEET_BODY)]);
+    assert!(matches!(
+        spreadsheet::extract_bytes_with_options(input, &limits, options),
+        Err(PackageError::Limit(error)) if error.resource == "cells"
+    ));
+    let malformed = ooxml_with_sheet_bodies([Some("</broken>")]);
+    assert!(matches!(
+        spreadsheet::extract_bytes_with_options(malformed, &limits, options),
+        Err(PackageError::Xml(XmlError::Malformed(_)))
+    ));
+    let forbidden = ooxml_with_sheet_bodies([Some(SHEET_BODY), Some("<!DOCTYPE worksheet>")]);
+    assert!(matches!(
+        spreadsheet::extract_bytes_with_options(forbidden, &limits, options),
+        Err(PackageError::Xml(XmlError::Unsupported(_)))
+    ));
 }
 
 #[test]

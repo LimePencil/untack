@@ -4,6 +4,7 @@ use crate::address::{CellAddress, CellRange};
 use crate::limits::Limits;
 use crate::model::*;
 use crate::package::{Package, PackageError, Relationship, TargetMode, read_input_bytes};
+use crate::spreadsheet::OpenOptions;
 use crate::xml::{XmlDocument, XmlError, XmlNode, parse_xml, parse_xml_with_charts};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -50,6 +51,7 @@ struct Budget<'a> {
     decoded_escape_contexts: BTreeMap<String, u64>,
     derive_formula_text: bool,
     include_charts: bool,
+    snapshot_options: OpenOptions,
 }
 
 impl<'a> Budget<'a> {
@@ -64,6 +66,7 @@ impl<'a> Budget<'a> {
             decoded_escape_contexts: BTreeMap::new(),
             derive_formula_text: true,
             include_charts: false,
+            snapshot_options: OpenOptions::default(),
         }
     }
 
@@ -640,13 +643,14 @@ pub(crate) fn extract_content_bytes(
     bytes: Vec<u8>,
     limits: &Limits,
     derive_formula_text: bool,
-    include_charts: bool,
+    options: OpenOptions,
 ) -> Result<crate::content::ContentWorkbook, PackageError> {
     let started = Instant::now();
     limits.validate()?;
     let mut budget = Budget::new(limits, started);
     budget.derive_formula_text = derive_formula_text;
-    budget.include_charts = include_charts;
+    budget.include_charts = options.include_charts;
+    budget.snapshot_options = options;
     Limits::check("input bytes", bytes.len() as u64, limits.max_input_bytes)?;
     extract_content_input(bytes, None, &mut budget)
 }
@@ -743,6 +747,7 @@ fn extract_package(
     let mut supported = BTreeSet::from([part.to_owned()]);
     let mut inventoried_worksheets = BTreeSet::new();
     let mut observed_worksheets = BTreeMap::new();
+    let mut unavailable_sheet_parts = BTreeSet::new();
     let mut features = Features::new();
     if !matches!(
         root.namespace(),
@@ -806,19 +811,52 @@ fn extract_package(
     } else {
         Vec::new()
     };
-    let sheet_nodes =
-        singleton(root, "sheets")?.map(|sheets| children(sheets, "sheet").collect::<Vec<_>>());
-    if let Some(nodes) = &sheet_nodes {
-        Limits::check("sheets", nodes.len() as u64, budget.limits.max_sheets)?;
-    }
+    let sheet_nodes = singleton(root, "sheets")?
+        .into_iter()
+        .flat_map(|sheets| children(sheets, "sheet"));
+    let sheet_count = sheet_nodes.clone().count();
+    let retained_sheets = if let Some(requested) = budget.snapshot_options.sheet_limit {
+        let ceiling = u64::from(requested.get()).min(budget.limits.max_sheets) as usize;
+        let retained = sheet_count.min(ceiling);
+        if retained < sheet_count {
+            diagnostic(
+                &mut workbook.diagnostics,
+                budget,
+                "sheet_limit_reached",
+                &format!("Retained the first {retained} of {sheet_count} workbook sheets"),
+                part,
+                None,
+                Severity::Warning,
+            )?;
+            let links: BTreeMap<_, _> = relationships
+                .iter()
+                .map(|rel| (rel.id.as_str(), rel.resolved_target.as_deref()))
+                .collect();
+            for node in sheet_nodes.clone().skip(retained) {
+                budget.check_time()?;
+                let target = relationship_id(node)
+                    .and_then(|id| links.get(id).copied().flatten())
+                    .or_else(|| package.implicit_worksheet(part, node.attr("sheetId")));
+                if let Some(target) = target {
+                    unavailable_sheet_parts.insert(target.to_owned());
+                }
+            }
+        }
+        retained
+    } else {
+        Limits::check("sheets", sheet_count as u64, budget.limits.max_sheets)?;
+        sheet_count
+    };
     if let Some(reader) = content.as_deref_mut() {
         reader.open(package, strings.len(), budget.limits)?;
         budget.check_time()?;
     }
     let mut sheet_ids = BTreeSet::new();
-    if let Some(nodes) = sheet_nodes {
+    let mut unavailable_sheets = 0;
+    let mut first_unavailable = None;
+    {
         let workbook_styles = WorkbookStyles::new(&workbook.styles);
-        for (index, node) in nodes.into_iter().enumerate() {
+        for (index, node) in sheet_nodes.take(retained_sheets).enumerate() {
             budget.check_time()?;
             let order = u32::try_from(index).map_err(|_| malformed("sheet order overflow"))?;
             let source_sheet_id = node.attr("sheetId");
@@ -881,24 +919,65 @@ fn extract_package(
                 Some(state) => return Err(malformed(format!("invalid sheet visibility {state}"))),
             };
             if rel.is_none_or(|rel| standard_relationship(rel, "worksheet")) {
-                let (comment_parts, observed) = worksheet::parse_sheet(
+                let placeholder = budget
+                    .snapshot_options
+                    .recover_sheets
+                    .then(|| sheet.clone());
+                let mut provisional = Features::new();
+                let sheet_features = if placeholder.is_some() {
+                    &mut provisional
+                } else {
+                    &mut features
+                };
+                match worksheet::parse_sheet(
                     package,
                     &mut sheet,
                     &strings,
                     &workbook_styles,
                     &workbook.source.sha256,
                     budget,
-                    &mut features,
+                    sheet_features,
                     content.as_deref_mut(),
-                )?;
-                supported.insert(target.to_owned());
-                inventoried_worksheets.insert(target.to_owned());
-                match observed {
-                    Some(observed) => observed_worksheets.insert(target.to_owned(), observed),
-                    // A projection's observations would not describe the original part.
-                    None => observed_worksheets.remove(target),
-                };
-                supported.extend(comment_parts);
+                )? {
+                    worksheet::SheetRead::Available(comment_parts, observed) => {
+                        for (feature, (status, parts)) in provisional {
+                            for part in parts {
+                                mark(
+                                    &mut features,
+                                    &feature,
+                                    &part,
+                                    status == CoverageStatus::PresentButUnsupported,
+                                );
+                            }
+                        }
+                        supported.insert(target.to_owned());
+                        inventoried_worksheets.insert(target.to_owned());
+                        match observed {
+                            Some(observed) => {
+                                observed_worksheets.insert(target.to_owned(), observed)
+                            }
+                            // A projection's observations would not describe the original part.
+                            None => observed_worksheets.remove(target),
+                        };
+                        supported.extend(comment_parts);
+                    }
+                    worksheet::SheetRead::Unavailable { code, cause } => {
+                        sheet = placeholder.expect("worksheet recovery was enabled");
+                        unavailable_sheets += 1;
+                        unavailable_sheet_parts.insert(target.to_owned());
+                        mark(&mut features, "cells", target, true);
+                        diagnostic(
+                            &mut sheet.diagnostics,
+                            budget,
+                            code,
+                            &cause.to_string(),
+                            target,
+                            None,
+                            Severity::Warning,
+                        )?;
+                        first_unavailable.get_or_insert(cause);
+                    }
+                }
             } else if let Some(rel) = rel {
                 if standard_relationship(rel, "chartsheet") {
                     let document = xml_part(package, target, budget)?;
@@ -936,6 +1015,11 @@ fn extract_package(
             }
             workbook.sheets.push(sheet);
         }
+    }
+    if unavailable_sheets == workbook.sheets.len()
+        && let Some(error) = first_unavailable
+    {
+        return Err(error);
     }
     if let Some(names) = singleton(root, "definedNames")? {
         for node in children(names, "definedName") {
@@ -1095,6 +1179,7 @@ fn extract_package(
         &supported,
         &inventoried_worksheets,
         observed_worksheets,
+        &unavailable_sheet_parts,
         budget,
         &mut features,
         &mut workbook,
