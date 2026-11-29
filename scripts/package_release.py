@@ -89,6 +89,7 @@ def main():
         if wasm:
             copy(args.wasm_module, folder / "untack_markdown.wasm")
             copy(ROOT / "crates/untack-wasm/untack.mjs", folder)
+            copy(ROOT / "crates/untack-wasm/spreadsheet.mjs", folder)
             copy(ROOT / "docs/WASM.md", folder / "README.md")
         for notice in ("UNICODE-LICENSE.txt", "UNICODE-NOTICE.txt"):
             copy(ROOT / "third_party" / notice, folder)

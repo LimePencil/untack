@@ -13,6 +13,7 @@ use crate::{
 };
 use merges::MergeIndex;
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     time::Instant,
 };
@@ -176,40 +177,54 @@ fn render_image(
     budget.push(output, "]\n\n")
 }
 
-fn cell_text(cell: &Cell, workbook: &Workbook) -> String {
-    let (value, raw) = match &cell.formula {
-        Some(formula) => match (formula.cache.value.as_ref(), &formula.cache.raw) {
-            (_, RawValue::Missing) | (None, RawValue::Empty) => {
-                return "[Result unavailable]".into();
-            }
-            saved => saved,
-        },
-        None => (cell.stored.value.as_ref(), &cell.stored.raw_value),
-    };
+pub(crate) fn saved_scalar(cell: &Cell) -> (Option<&CellValue>, &RawValue) {
+    cell.formula.as_ref().map_or(
+        (cell.stored.value.as_ref(), &cell.stored.raw_value),
+        |formula| (formula.cache.value.as_ref(), &formula.cache.raw),
+    )
+}
+
+pub(crate) fn saved_cell_text<'a>(cell: &'a Cell, workbook: &Workbook) -> Option<Cow<'a, str>> {
+    let (value, raw) = saved_scalar(cell);
+    if cell.formula.is_some()
+        && matches!(
+            (value, raw),
+            (_, RawValue::Missing) | (None, RawValue::Empty)
+        )
+    {
+        return None;
+    }
     if let (Some(CellValue::Number(number)), Some(style)) = (value, cell.style.as_ref()) {
         if let Some(date_or_time) = cell_date_or_time(*number, style, workbook) {
-            return date_or_time;
+            return Some(date_or_time.into());
         }
     }
-    match value {
-        Some(CellValue::Blank) => String::new(),
+    Some(match value {
+        Some(CellValue::Blank) => "".into(),
         Some(CellValue::String(text) | CellValue::Date(text) | CellValue::Error(text)) => {
-            text.clone()
+            text.as_str().into()
         }
         Some(CellValue::Number(number)) => raw
             .as_text()
-            .map(str::to_owned)
-            .unwrap_or_else(|| number.to_string()),
-        Some(CellValue::Boolean(value)) => value.to_string(),
+            .map(Cow::Borrowed)
+            .unwrap_or_else(|| number.to_string().into()),
+        Some(CellValue::Boolean(true)) => "true".into(),
+        Some(CellValue::Boolean(false)) => "false".into(),
         Some(CellValue::Unsupported {
             raw: Some(text), ..
-        }) => text.clone(),
+        }) => text.as_str().into(),
         _ => raw
             .as_text()
-            .map(str::to_owned)
-            .or_else(|| cell.stored.source_text.clone())
-            .unwrap_or_default(),
-    }
+            .or(cell.stored.source_text.as_deref())
+            .unwrap_or_default()
+            .into(),
+    })
+}
+
+fn cell_text(cell: &Cell, workbook: &Workbook) -> String {
+    saved_cell_text(cell, workbook)
+        .map(Cow::into_owned)
+        .unwrap_or_else(|| "[Result unavailable]".into())
 }
 
 fn append_detail(text: &mut String, detail: &str) {

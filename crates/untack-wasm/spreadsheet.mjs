@@ -1,0 +1,126 @@
+// Host-independent wrapper for an initialized WASI Preview 1 reactor.
+const DEFAULT_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
+const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
+const MAX_ROWS = 1_048_576;
+const ALL_SHEETS = 0xffff_ffff;
+const ERROR_CODES = {
+  1: 'invalid_workbook',
+  3: 'output_limit',
+  4: 'resource_limit',
+  5: 'encrypted',
+  6: 'unsupported',
+  7: 'invalid_selection',
+};
+const typedArrayBrand = Object.getOwnPropertyDescriptor(
+  Object.getPrototypeOf(Uint8Array.prototype),
+  Symbol.toStringTag,
+).get;
+
+function workbookError(code, message) {
+  return Object.assign(new Error(message), { code });
+}
+
+function outputBytes(wasm) {
+  return new Uint8Array(wasm.memory.buffer, wasm.output_ptr() >>> 0, wasm.output_len() >>> 0);
+}
+
+function checkStatus(wasm, status, decoder) {
+  if (status === 0 || status === 2) return;
+  const code = ERROR_CODES[status];
+  if (code === undefined) throw new Error(`Unexpected Untack WASM status ${status}`);
+  throw workbookError(code, decoder.decode(outputBytes(wasm)));
+}
+
+function validateInteger(value, minimum, maximum, name) {
+  if (!Number.isInteger(value) || value < minimum || value > maximum) {
+    throw new RangeError(`${name} must be an integer between ${minimum} and ${maximum}`);
+  }
+}
+
+function readArguments({
+  sheetIndex,
+  startRow,
+  endRow,
+  metadataOnly = false,
+  cellsOnly = false,
+  maxOutputBytes = DEFAULT_MAX_OUTPUT_BYTES,
+}) {
+  validateInteger(maxOutputBytes, 1, MAX_OUTPUT_BYTES, 'maxOutputBytes');
+  if (sheetIndex !== undefined) validateInteger(sheetIndex, 0, ALL_SHEETS - 1, 'sheetIndex');
+  if (startRow !== undefined) validateInteger(startRow, 1, MAX_ROWS, 'startRow');
+  if (endRow !== undefined) validateInteger(endRow, 1, MAX_ROWS, 'endRow');
+  if (sheetIndex === undefined && (startRow !== undefined || endRow !== undefined)) {
+    throw new RangeError('A row selection requires sheetIndex');
+  }
+  if ((startRow ?? 1) > (endRow ?? MAX_ROWS)) {
+    throw new RangeError('startRow must not exceed endRow');
+  }
+  if (typeof metadataOnly !== 'boolean' || typeof cellsOnly !== 'boolean') {
+    throw new TypeError('metadataOnly and cellsOnly must be booleans');
+  }
+  if (metadataOnly && cellsOnly) {
+    throw new RangeError('metadataOnly and cellsOnly cannot be combined');
+  }
+  const mode = metadataOnly ? 1 : Number(cellsOnly) * 2;
+  return [sheetIndex ?? ALL_SHEETS, startRow ?? 0, endRow ?? 0, mode, maxOutputBytes];
+}
+
+/**
+ * Build a reader with a synchronous factory for fresh, initialized WASI
+ * Preview 1 instances of untack_markdown.wasm. The factory returns the exports.
+ */
+export function createUntackSpreadsheet(createExports) {
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+
+  function open(bytes, { charts = false } = {}) {
+    if (typedArrayBrand.call(bytes) !== 'Uint8Array') {
+      throw new TypeError('Untack expects workbook bytes as a Uint8Array');
+    }
+    if (typeof charts !== 'boolean') throw new TypeError('charts must be a boolean');
+    const length = bytes.byteLength;
+    if (length > 0xffff_ffff) {
+      throw workbookError('resource_limit', 'Workbook byte length exceeds the WASM input range');
+    }
+
+    let wasm = createExports();
+    const input = wasm.input_buffer(length) >>> 0;
+    if (input === 0) {
+      throw workbookError('resource_limit', decoder.decode(outputBytes(wasm)));
+    }
+    new Uint8Array(wasm.memory.buffer, input, length).set(bytes);
+    checkStatus(wasm, wasm.open_spreadsheet(Number(charts)), decoder);
+
+    return {
+      read(options = {}) {
+        return readWithArguments(readArguments(options));
+      },
+      close() {
+        wasm?.close_spreadsheet();
+        wasm = undefined;
+      },
+      readWithArguments,
+    };
+
+    function readWithArguments(args) {
+      if (wasm === undefined) throw new Error('Spreadsheet snapshot is closed');
+      checkStatus(wasm, wasm.read_spreadsheet(...args), decoder);
+      return JSON.parse(decoder.decode(outputBytes(wasm)));
+    }
+  }
+
+  function extractSpreadsheet(bytes, { charts = false, ...options } = {}) {
+    const args = readArguments(options);
+    const snapshot = open(bytes, { charts });
+    try {
+      return snapshot.readWithArguments(args);
+    } finally {
+      snapshot.close();
+    }
+  }
+
+  extractSpreadsheet.open = function openSpreadsheet(bytes, options) {
+    const { read, close } = open(bytes, options);
+    return { read, close };
+  };
+  return extractSpreadsheet;
+}

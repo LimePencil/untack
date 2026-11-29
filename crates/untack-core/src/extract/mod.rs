@@ -467,8 +467,13 @@ fn legacy_content(
     file_name: Option<String>,
     budget: &Budget<'_>,
 ) -> Result<crate::content::ContentWorkbook, PackageError> {
-    let workbook = crate::legacy::extract_bytes(bytes, file_name, budget.limits)
-        .map_err(|error| global_time_error(error, budget))?;
+    let workbook = crate::legacy::extract_bytes_with_charts(
+        bytes,
+        file_name,
+        budget.limits,
+        budget.include_charts,
+    )
+    .map_err(|error| global_time_error(error, budget))?;
     budget.check_time()?;
     let canonical_values = workbook
         .sheets
@@ -612,11 +617,13 @@ pub(crate) fn extract_content_bytes(
     bytes: Vec<u8>,
     limits: &Limits,
     derive_formula_text: bool,
+    include_charts: bool,
 ) -> Result<crate::content::ContentWorkbook, PackageError> {
     let started = Instant::now();
     limits.validate()?;
     let mut budget = Budget::new(limits, started);
     budget.derive_formula_text = derive_formula_text;
+    budget.include_charts = include_charts;
     Limits::check("input bytes", bytes.len() as u64, limits.max_input_bytes)?;
     extract_content_input(bytes, None, &mut budget)
 }

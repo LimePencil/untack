@@ -92,7 +92,7 @@ pub fn extract_path(
 
 /// Byte-based counterpart, useful for applications that already own the input.
 pub fn extract_bytes(bytes: Vec<u8>, limits: &Limits) -> Result<ContentWorkbook, PackageError> {
-    crate::extract::extract_content_bytes(bytes, limits, true)
+    crate::extract::extract_content_bytes(bytes, limits, true, false)
 }
 
 /// Read saved values for content export without reconstructing OOXML shared
@@ -113,7 +113,7 @@ pub fn extract_saved_values_bytes(
     bytes: Vec<u8>,
     limits: &Limits,
 ) -> Result<ContentWorkbook, PackageError> {
-    crate::extract::extract_content_bytes(bytes, limits, false)
+    crate::extract::extract_content_bytes(bytes, limits, false, false)
 }
 
 pub(crate) fn micros(start: Instant) -> u64 {
