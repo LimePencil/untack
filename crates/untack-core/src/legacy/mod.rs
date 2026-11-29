@@ -417,7 +417,8 @@ fn parse_stream_with_pivots(
     let logical_end = record::framed_end(&records);
     if logical_end < stream.len() {
         let tail = &stream[logical_end..];
-        let message = if tail.iter().all(|byte| *byte == 0) {
+        let padding = tail.iter().all(|byte| *byte == 0);
+        let message = if padding {
             format!(
                 "{} zero padding bytes follow the complete Workbook substreams at byte {logical_end}",
                 tail.len()
@@ -430,8 +431,12 @@ fn parse_stream_with_pivots(
             )
         };
         budget.text(&message)?;
-        let mut diagnostic =
-            Diagnostic::new("legacy_workbook_trailing_bytes", Severity::Warning, message);
+        let severity = if padding {
+            Severity::Info
+        } else {
+            Severity::Warning
+        };
+        let mut diagnostic = Diagnostic::new("legacy_workbook_trailing_bytes", severity, message);
         diagnostic.part = Some(stream_name.into());
         workbook.diagnostics.push(diagnostic);
     }
