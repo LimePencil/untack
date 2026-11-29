@@ -69,6 +69,7 @@ pub(super) fn parse_sheet(
     let mut custom_view_start = None;
     let mut custom_view_filter_ranges = Some(Vec::new());
     let mut consumed_until = 0;
+    let mut invalid_cell_columns = 0u64;
     for (record_index, record) in records.iter().enumerate() {
         budget.time()?;
         if record_index < consumed_until {
@@ -185,6 +186,13 @@ pub(super) fn parse_sheet(
                 ));
             }
             0x00fd | 0x0204 | 0x0203 | 0x027e | 0x0205 | 0x0201 | 0x0006 | 0x00d6 => {
+                // Value records outside column IV cannot refer to a BIFF8 cell.
+                // Keep going after a misplaced value; formula records and their
+                // associated STRING records still go through the state machine.
+                if !cell8 && record.id != 0x0006 && b.len() >= 6 && read_u16(b, 2)? >= 256 {
+                    invalid_cell_columns += 1;
+                    continue;
+                }
                 let (address, xf, h) = coordinate(b, cell8)?;
                 if has_repeats {
                     repeat_sources.active_row = Some(address.row());
@@ -904,6 +912,16 @@ pub(super) fn parse_sheet(
     sheet.diagnostics.extend(extracted_comments.diagnostics);
     sheet.hyperlinks.extend(extracted_links.hyperlinks);
     sheet.diagnostics.extend(extracted_links.diagnostics);
+    if invalid_cell_columns != 0 {
+        let message =
+            format!("Skipped {invalid_cell_columns} BIFF8 value records outside column IV");
+        budget.text(&message)?;
+        sheet.diagnostics.push(Diagnostic::new(
+            "legacy_out_of_bounds_cell",
+            Severity::Warning,
+            message,
+        ));
+    }
     sheet.cells = cells.into_values().collect();
     for cell in &sheet.cells {
         sheet.observed_bounds = Some(

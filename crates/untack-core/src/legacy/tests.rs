@@ -504,6 +504,23 @@ fn complete_biff_zero_padding_is_informational() {
 }
 
 #[test]
+fn biff_value_outside_column_iv_does_not_hide_valid_cells() {
+    let mut invalid_column = numeric(1, 0, 2.);
+    invalid_column[6..8].copy_from_slice(&256u16.to_le_bytes());
+    let stream = biff8_stream(Vec::new(), vec![invalid_column, numeric(0, 0, 3.)], 0);
+    let workbook = parse(&stream);
+    let sheet = &workbook.sheets[0];
+    assert_eq!(sheet.cells.len(), 1);
+    assert_eq!(sheet.cells[0].stored.value, Some(CellValue::Number(3.)));
+    assert!(
+        sheet
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == "legacy_out_of_bounds_cell")
+    );
+}
+
+#[test]
 fn cfb_compatibility_messages_share_the_parsers_text_budget() {
     // Authored single normal-stream CFB; its DIFAT names the FAT correctly,
     // while the FAT's redundant self-marker is END instead of FATSECT.
