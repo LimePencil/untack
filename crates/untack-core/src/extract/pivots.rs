@@ -703,6 +703,9 @@ pub(super) fn extract_workbook(
         }
     }
     for sheet in &mut workbook.sheets {
+        if !budget.includes_sheet(sheet.order) {
+            continue;
+        }
         let relationships = package.relationships(&sheet.part)?;
         // Pivot Table parts have implicit worksheet relationships: there need
         // not be a referencing element in worksheet XML (ISO 29500 Pivot Table

@@ -42,6 +42,13 @@ use std::{
 
 const INACTIVE_ROW_REPEAT: &str = "legacy_row_repeat_inactive_source";
 
+fn encrypted_filepass() -> PackageError {
+    PackageError::UnsupportedFormat {
+        format: PackageFormat::Encrypted,
+        reason: "encrypted BIFF FILEPASS records require an explicit password; use --password-file or the password extraction API".into(),
+    }
+}
+
 pub(crate) fn row_repeat_cursor_revision(workbook: &Workbook) -> Option<&'static [u8]> {
     workbook
         .sheets
@@ -232,16 +239,17 @@ pub fn extract_bytes(
 }
 
 #[derive(Clone, Copy, Default)]
-pub(crate) struct ExtractOptions {
+pub(crate) struct ExtractOptions<'a> {
     pub include_charts: bool,
     pub recover_value_columns: bool,
+    pub sheet_indices: Option<&'a [u32]>,
 }
 
 pub(crate) fn extract_bytes_with_options(
     bytes: &[u8],
     file_name: Option<String>,
     limits: &Limits,
-    options: ExtractOptions,
+    options: ExtractOptions<'_>,
 ) -> Result<Workbook, PackageError> {
     let started = Instant::now();
     limits.validate()?;
@@ -371,7 +379,7 @@ fn parse_stream_with_pivots(
     limits: &Limits,
     started: Instant,
     pivot_streams: Option<&BTreeMap<String, Vec<u8>>>,
-    options: ExtractOptions,
+    options: ExtractOptions<'_>,
 ) -> Result<Workbook, PackageError> {
     let mut budget = Budget {
         limits,
@@ -404,6 +412,9 @@ fn parse_stream_with_pivots(
         );
     }
     let (version, records, global_end) = globals(stream, limits, started)?;
+    if options.sheet_indices.is_some() && records.iter().any(|record| record.id == 0x002f) {
+        return Err(encrypted_filepass());
+    }
     let cell8 = version == 0x1001;
     let mut workbook = Workbook::new(
         source,
@@ -559,12 +570,7 @@ fn parse_stream_with_pivots(
         let record = records[index];
         let b = record.data;
         match record.id {
-            0x002f => {
-                return Err(PackageError::UnsupportedFormat {
-                    format: PackageFormat::Encrypted,
-                    reason: "encrypted BIFF FILEPASS records require an explicit password; use --password-file or the password extraction API".into(),
-                });
-            }
+            0x002f => return Err(encrypted_filepass()),
             0x0085 => {
                 if b.len() < 8 {
                     return Err(malformed("short BOUNDSHEET record"));
@@ -1067,6 +1073,10 @@ fn parse_stream_with_pivots(
             2 => SheetVisibility::VeryHidden,
             _ => return Err(malformed("invalid sheet visibility")),
         };
+        if !crate::spreadsheet::includes_sheet(options.sheet_indices, sheet.order) {
+            workbook.sheets.push(sheet);
+            continue;
+        }
         let counts = if info.kind == 2 {
             // Chart substreams reuse worksheet cell record identifiers for
             // independent SIIndex cache tables. Their repeated coordinates do

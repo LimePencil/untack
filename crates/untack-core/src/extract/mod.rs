@@ -4,7 +4,7 @@ use crate::address::{CellAddress, CellRange};
 use crate::limits::Limits;
 use crate::model::*;
 use crate::package::{Package, PackageError, Relationship, TargetMode, read_input_bytes};
-use crate::spreadsheet::OpenOptions;
+use crate::spreadsheet::{OpenOptions, includes_sheet};
 use crate::xml::{XmlDocument, XmlError, XmlNode, parse_xml, parse_xml_with_charts};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -73,6 +73,10 @@ impl<'a> Budget<'a> {
     fn check_time(&self) -> Result<(), PackageError> {
         self.limits.check_processing_time(self.started)?;
         Ok(())
+    }
+
+    fn includes_sheet(&self, order: u32) -> bool {
+        includes_sheet(self.snapshot_options.sheet_indices.as_deref(), order)
     }
 
     fn text(&mut self, value: &str) -> Result<(), PackageError> {
@@ -526,16 +530,37 @@ fn legacy_content(
     file_name: Option<String>,
     budget: &Budget<'_>,
 ) -> Result<crate::content::ContentWorkbook, PackageError> {
-    let workbook = crate::legacy::extract_bytes_with_options(
+    let mut workbook = crate::legacy::extract_bytes_with_options(
         bytes,
         file_name,
         budget.limits,
         crate::legacy::ExtractOptions {
             include_charts: budget.include_charts,
             recover_value_columns: budget.snapshot_options.recover_sheets,
+            sheet_indices: budget.snapshot_options.sheet_indices.as_deref(),
         },
     )
     .map_err(|error| global_time_error(error, budget))?;
+    if workbook.format == DetectedFormat::BiffSpreadsheet
+        && budget.snapshot_options.sheet_indices.is_some()
+    {
+        // Older BIFF workspaces interpret embedded worksheets while building
+        // the catalog. Keep the same output scope after that traversal.
+        for sheet in &mut workbook.sheets {
+            if !budget.includes_sheet(sheet.order) {
+                let mut catalog = Sheet::new(
+                    std::mem::take(&mut sheet.id),
+                    std::mem::take(&mut sheet.name),
+                    sheet.order,
+                    std::mem::take(&mut sheet.part),
+                );
+                catalog.source_sheet_id = sheet.source_sheet_id.take();
+                catalog.relationship_id = sheet.relationship_id.take();
+                catalog.visibility = sheet.visibility;
+                *sheet = catalog;
+            }
+        }
+    }
     budget.check_time()?;
     let canonical_values = workbook
         .sheets
@@ -682,13 +707,18 @@ pub(crate) fn extract_content_bytes(
     bytes: Vec<u8>,
     limits: &Limits,
     derive_formula_text: bool,
-    options: OpenOptions,
+    mut options: OpenOptions,
 ) -> Result<crate::content::ContentWorkbook, PackageError> {
     let started = Instant::now();
     limits.validate()?;
     let mut budget = Budget::new(limits, started);
     budget.derive_formula_text = derive_formula_text;
     budget.include_charts = options.include_charts;
+    if let Some(indices) = &mut options.sheet_indices {
+        indices.sort_unstable();
+        indices.dedup();
+        budget.check_time()?;
+    }
     budget.snapshot_options = options;
     Limits::check("input bytes", bytes.len() as u64, limits.max_input_bytes)?;
     extract_content_input(bytes, None, &mut budget)
@@ -850,6 +880,36 @@ fn extract_package(
         .into_iter()
         .flat_map(|sheets| children(sheets, "sheet"));
     let sheet_count = sheet_nodes.clone().count();
+    let has_selection = budget.snapshot_options.sheet_indices.is_some();
+    let sheet_targets: BTreeMap<_, _> =
+        if has_selection || budget.snapshot_options.sheet_limit.is_some() {
+            relationships
+                .iter()
+                .filter_map(|rel| Some((rel.id.as_str(), rel.resolved_target.as_deref()?)))
+                .collect()
+        } else {
+            BTreeMap::new()
+        };
+    let known_target = |node: &XmlNode| {
+        relationship_id(node)
+            .and_then(|id| sheet_targets.get(id).copied())
+            .or_else(|| package.implicit_worksheet(part, node.attr("sheetId")))
+    };
+    // A broken sheet binding can leave an otherwise valid worksheet link
+    // orphaned. Preserve the path for inventory without assigning it to a slot.
+    let mut unselected_sheet_parts: BTreeSet<_> = if has_selection {
+        relationships
+            .iter()
+            .filter(|rel| {
+                ["worksheet", "chartsheet", "dialogsheet"]
+                    .iter()
+                    .any(|kind| standard_relationship(rel, kind))
+            })
+            .filter_map(|rel| rel.resolved_target.as_deref())
+            .collect()
+    } else {
+        BTreeSet::new()
+    };
     let retained_sheets = if let Some(requested) = budget.snapshot_options.sheet_limit {
         let ceiling = u64::from(requested.get()).min(budget.limits.max_sheets) as usize;
         let retained = sheet_count.min(ceiling);
@@ -863,16 +923,9 @@ fn extract_package(
                 None,
                 Severity::Warning,
             )?;
-            let links: BTreeMap<_, _> = relationships
-                .iter()
-                .map(|rel| (rel.id.as_str(), rel.resolved_target.as_deref()))
-                .collect();
             for node in sheet_nodes.clone().skip(retained) {
                 budget.check_time()?;
-                let target = relationship_id(node)
-                    .and_then(|id| links.get(id).copied().flatten())
-                    .or_else(|| package.implicit_worksheet(part, node.attr("sheetId")));
-                if let Some(target) = target {
+                if let Some(target) = known_target(node) {
                     unavailable_sheet_parts.insert(target.to_owned());
                 }
             }
@@ -882,7 +935,9 @@ fn extract_package(
         Limits::check("sheets", sheet_count as u64, budget.limits.max_sheets)?;
         sheet_count
     };
-    if let Some(reader) = content.as_deref_mut() {
+    if let Some(reader) = content.as_deref_mut()
+        && !has_selection
+    {
         reader.open(package, strings.len(), budget.limits)?;
         budget.check_time()?;
     }
@@ -916,9 +971,14 @@ fn extract_package(
                 return Err(malformed("sheet identifiers cannot be made unique"));
             }
             let rel_id = relationship_id(node);
-            let (rel, target) = if let Some(target) =
-                package.implicit_worksheet(part, source_sheet_id)
-            {
+            let selected = budget.includes_sheet(order);
+            let (rel, target) = if !selected {
+                let target = known_target(node);
+                if let Some(target) = target {
+                    unselected_sheet_parts.insert(target);
+                }
+                (None, target.unwrap_or_default())
+            } else if let Some(target) = package.implicit_worksheet(part, source_sheet_id) {
                 if supported.contains(target) {
                     return Err(malformed(format!(
                         "multiple sheets would use inferred worksheet part {target}"
@@ -939,9 +999,14 @@ fn extract_package(
                 let rel = relationship(&relationships, rel_id)?;
                 (Some(rel), internal_target(rel)?)
             };
+            let name = if selected {
+                required_attr(node, "name")?
+            } else {
+                node.attr("name").unwrap_or_default()
+            };
             let mut sheet = Sheet::new(
                 copied(&id, budget)?,
-                copied(required_attr(node, "name")?, budget)?,
+                copied(name, budget)?,
                 order,
                 copied(target, budget)?,
             );
@@ -951,8 +1016,13 @@ fn extract_package(
                 None | Some("visible") => SheetVisibility::Visible,
                 Some("hidden") => SheetVisibility::Hidden,
                 Some("veryHidden") => SheetVisibility::VeryHidden,
+                Some(_) if !selected => SheetVisibility::Visible,
                 Some(state) => return Err(malformed(format!("invalid sheet visibility {state}"))),
             };
+            if !selected {
+                workbook.sheets.push(sheet);
+                continue;
+            }
             if rel.is_none_or(|rel| standard_relationship(rel, "worksheet")) {
                 let placeholder = budget
                     .snapshot_options
@@ -1117,6 +1187,9 @@ fn extract_package(
         }
     }
     for (owner, relationships) in package.all_relationships() {
+        if unselected_sheet_parts.contains(owner) && !supported.contains(owner) {
+            continue;
+        }
         for rel in relationships {
             if rel.target_mode == TargetMode::External
                 && rel.relationship_type.rsplit('/').next() != Some("hyperlink")
@@ -1214,6 +1287,7 @@ fn extract_package(
         &inventoried_worksheets,
         observed_worksheets,
         &unavailable_sheet_parts,
+        &unselected_sheet_parts,
         budget,
         &mut features,
         &mut workbook,
