@@ -741,6 +741,12 @@ pub(super) fn parse_sheet(
         Err(PackageError::MalformedPackage(_)) if recover => None,
         result => result?.flatten(),
     };
+    if let Some(prepared) = &prepared {
+        // The compact scan has already validated these records. Account for
+        // them even if interpreting the remaining worksheet later fails.
+        budget.cells = budget.cells.saturating_add(prepared.omitted);
+        Limits::check("cells", budget.cells, budget.limits.max_cells)?;
+    }
     let bytes = prepared
         .as_ref()
         .map_or(bytes.as_slice(), |prepared| prepared.bytes.as_slice());
@@ -922,8 +928,6 @@ fn parse_worksheet_metadata(
         }
     }
     if let Some(prepared) = prepared {
-        budget.cells = budget.cells.saturating_add(prepared.omitted);
-        Limits::check("cells", budget.cells, budget.limits.max_cells)?;
         sheet.observed_bounds = prepared.observed_bounds;
         if prepared.omitted != 0 {
             mark(features, "typed_values", &sheet.part, false);
