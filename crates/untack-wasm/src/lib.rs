@@ -205,6 +205,49 @@ pub extern "C" fn read_spreadsheet(
     mode: u32,
     max_output_bytes: u32,
 ) -> u32 {
+    read_spreadsheet_selection(
+        sheet_index,
+        start_row,
+        end_row,
+        mode,
+        None,
+        max_output_bytes,
+    )
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn read_spreadsheet_columns(
+    sheet_index: u32,
+    start_row: u32,
+    end_row: u32,
+    start_column: u32,
+    end_column: u32,
+    max_output_bytes: u32,
+) -> u32 {
+    let start = if start_column == 0 { 1 } else { start_column };
+    let end = if end_column == 0 {
+        untack_core::address::MAX_COLUMNS
+    } else {
+        end_column
+    };
+    read_spreadsheet_selection(
+        sheet_index,
+        start_row,
+        end_row,
+        2,
+        Some(start..=end),
+        max_output_bytes,
+    )
+}
+
+fn read_spreadsheet_selection(
+    sheet_index: u32,
+    start_row: u32,
+    end_row: u32,
+    mode: u32,
+    columns: Option<std::ops::RangeInclusive<u32>>,
+    max_output_bytes: u32,
+) -> u32 {
     use spreadsheet::{ProjectionError, ProjectionMode, Selection};
 
     let mode = match mode {
@@ -233,7 +276,11 @@ pub extern "C" fn read_spreadsheet(
         let Some(snapshot) = spreadsheet.as_ref() else {
             return spreadsheet_error(Status::Error, "spreadsheet snapshot is closed");
         };
-        match snapshot.bounded_json(selection, &limits) {
+        let result = match columns {
+            Some(columns) => snapshot.bounded_json_in_columns(selection, columns, &limits),
+            None => snapshot.bounded_json(selection, &limits),
+        };
+        match result {
             Ok(json) => {
                 let status = if snapshot.extraction_status() == ExtractionStatus::Partial {
                     Status::Partial
@@ -248,6 +295,8 @@ pub extern "C" fn read_spreadsheet(
                     ProjectionError::Limit(_) => Status::ResourceLimit,
                     ProjectionError::SheetIndex(_)
                     | ProjectionError::MissingSheet
+                    | ProjectionError::ColumnSelection
+                    | ProjectionError::ColumnBounds
                     | ProjectionError::RowBounds => Status::InvalidSelection,
                     ProjectionError::Serialization(_) => Status::Error,
                 };

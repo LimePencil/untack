@@ -1,7 +1,7 @@
-//! Compact saved spreadsheet content with bounded, sparse row selection.
+//! Compact saved spreadsheet content with bounded, sparse sheet selection.
 
 use crate::{
-    address::{CellAddress, CellRange, MAX_ROWS},
+    address::{CellAddress, CellRange, MAX_COLUMNS, MAX_ROWS},
     export::{saved_cell_text, saved_scalar},
     limits::{LimitError, Limits},
     model::{
@@ -15,7 +15,7 @@ use serde::{
     Serialize, Serializer,
     ser::{SerializeStruct, SerializeTuple},
 };
-use std::{num::NonZeroU32, time::Instant};
+use std::{num::NonZeroU32, ops::RangeInclusive, time::Instant};
 
 /// A saved-content snapshot that can be read repeatedly without reopening the source.
 pub struct Spreadsheet {
@@ -61,8 +61,12 @@ pub enum ProjectionError {
     MissingSheet,
     #[error("row bounds must be ordered and between 1 and {MAX_ROWS}")]
     RowBounds,
+    #[error("column selection requires a sheet index and cells-only mode")]
+    ColumnSelection,
+    #[error("column bounds must be ordered and between 1 and {MAX_COLUMNS}")]
+    ColumnBounds,
     #[error(
-        "spreadsheet JSON exceeds the output budget; select a sheet or row range, or raise the configured output limit"
+        "spreadsheet JSON exceeds the output budget. Select a sheet, row range, or cells-only column range, or raise the configured output limit"
     )]
     OutputLimit,
     #[error(transparent)]
@@ -111,6 +115,32 @@ impl Spreadsheet {
         selection: Selection,
         limits: &Limits,
     ) -> Result<Vec<u8>, ProjectionError> {
+        self.serialize_selection(selection, None, limits)
+    }
+
+    /// Serialize a cells-only selection within inclusive, one-based column bounds.
+    /// The selection must identify one sheet.
+    pub fn bounded_json_in_columns(
+        &self,
+        selection: Selection,
+        columns: RangeInclusive<u32>,
+        limits: &Limits,
+    ) -> Result<Vec<u8>, ProjectionError> {
+        if selection.sheet_index.is_none() || selection.mode != ProjectionMode::Cells {
+            return Err(ProjectionError::ColumnSelection);
+        }
+        if columns.is_empty() || *columns.start() == 0 || *columns.end() > MAX_COLUMNS {
+            return Err(ProjectionError::ColumnBounds);
+        }
+        self.serialize_selection(selection, Some(columns), limits)
+    }
+
+    fn serialize_selection(
+        &self,
+        selection: Selection,
+        columns: Option<RangeInclusive<u32>>,
+        limits: &Limits,
+    ) -> Result<Vec<u8>, ProjectionError> {
         let started = Instant::now();
         let workbook = &self.workbook;
         limits.check_processing_time(started)?;
@@ -136,6 +166,7 @@ impl Spreadsheet {
             sheets,
             start,
             end,
+            columns,
             mode: selection.mode,
         };
         write_bounded_json(&view, limits.max_output_bytes, || {
@@ -173,6 +204,7 @@ struct WorkbookView<'a> {
     sheets: &'a [Sheet],
     start: u32,
     end: u32,
+    columns: Option<RangeInclusive<u32>>,
     mode: ProjectionMode,
 }
 
@@ -268,6 +300,12 @@ impl Serialize for SheetView<'_> {
             &Items(
                 when(scope.mode != ProjectionMode::Metadata, rows)
                     .iter()
+                    .filter(|cell| {
+                        scope
+                            .columns
+                            .as_ref()
+                            .is_none_or(|columns| columns.contains(&cell.address.column()))
+                    })
                     .filter(has_saved_content)
                     .map(|cell| CellView(cell, scope.workbook)),
             ),

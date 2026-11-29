@@ -165,6 +165,21 @@ try {
     assert.equal(window.sheet_count, 2);
     assert.equal(window.sheets[0].order, 1);
     assert.deepEqual(window.sheets[0].cells, projection.sheets[1].cells.filter(([row]) => row === 3));
+    const rowOptions = { sheetIndex: 1, startRow: 3, endRow: 3, cellsOnly: true };
+    assert.deepEqual(
+      snapshot.read({ ...rowOptions, endColumn: 2 }).sheets[0].cells,
+      window.sheets[0].cells.slice(0, 2),
+    );
+    const right = snapshot.read({ ...rowOptions, startColumn: 3 });
+    assert.deepEqual(right.sheets[0].cells, window.sheets[0].cells.slice(2));
+    assert.deepEqual(extractSpreadsheet(settlementBytes, { ...rowOptions, startColumn: 3 }), right);
+    assert.throws(() => snapshot.read({ cellsOnly: true, startColumn: 1 }), RangeError);
+    assert.throws(() => snapshot.read({ sheetIndex: 1, endColumn: 2 }), RangeError);
+    assert.throws(() => snapshot.read({ ...rowOptions, startColumn: 2, endColumn: 1 }), RangeError);
+    assert.throws(() => snapshot.read({ ...rowOptions, endColumn: 16_385 }), RangeError);
+    assert.throws(() => snapshot.read({ ...rowOptions, startColumn: 3, maxOutputBytes: 64 }), {
+      code: 'output_limit',
+    });
     assert.deepEqual(snapshot.read(), projection);
   } finally {
     snapshot.close();

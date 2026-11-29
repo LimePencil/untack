@@ -2,6 +2,7 @@
 const DEFAULT_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 const MAX_ROWS = 1_048_576;
+const MAX_COLUMNS = 16_384;
 const ALL_SHEETS = 0xffff_ffff;
 const ERROR_CODES = {
   1: 'invalid_workbook',
@@ -41,6 +42,8 @@ function readArguments({
   sheetIndex,
   startRow,
   endRow,
+  startColumn,
+  endColumn,
   metadataOnly = false,
   cellsOnly = false,
   maxOutputBytes = DEFAULT_MAX_OUTPUT_BYTES,
@@ -61,8 +64,23 @@ function readArguments({
   if (metadataOnly && cellsOnly) {
     throw new RangeError('metadataOnly and cellsOnly cannot be combined');
   }
+  const sheetAndRows = [sheetIndex ?? ALL_SHEETS, startRow ?? 0, endRow ?? 0];
+  if (startColumn !== undefined || endColumn !== undefined) {
+    if (sheetIndex === undefined || !cellsOnly) {
+      throw new RangeError('A column selection requires sheetIndex and cellsOnly: true');
+    }
+    if (startColumn !== undefined) validateInteger(startColumn, 1, MAX_COLUMNS, 'startColumn');
+    if (endColumn !== undefined) validateInteger(endColumn, 1, MAX_COLUMNS, 'endColumn');
+    if ((startColumn ?? 1) > (endColumn ?? MAX_COLUMNS)) {
+      throw new RangeError('startColumn must not exceed endColumn');
+    }
+    return {
+      exportName: 'read_spreadsheet_columns',
+      args: [...sheetAndRows, startColumn ?? 0, endColumn ?? 0, maxOutputBytes],
+    };
+  }
   const mode = metadataOnly ? 1 : Number(cellsOnly) * 2;
-  return [sheetIndex ?? ALL_SHEETS, startRow ?? 0, endRow ?? 0, mode, maxOutputBytes];
+  return { exportName: 'read_spreadsheet', args: [...sheetAndRows, mode, maxOutputBytes] };
 }
 
 /**
@@ -121,9 +139,9 @@ export function createUntackSpreadsheet(createExports) {
       readWithArguments,
     };
 
-    function readWithArguments(args) {
+    function readWithArguments({ exportName, args }) {
       if (wasm === undefined) throw new Error('Spreadsheet snapshot is closed');
-      checkStatus(wasm, wasm.read_spreadsheet(...args), decoder);
+      checkStatus(wasm, wasm[exportName](...args), decoder);
       return JSON.parse(decoder.decode(outputBytes(wasm)));
     }
   }
