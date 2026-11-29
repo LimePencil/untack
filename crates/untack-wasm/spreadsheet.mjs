@@ -95,14 +95,17 @@ export function createUntackSpreadsheet(createExports) {
     }
 
     let wasm = createExports();
-    const input = wasm.input_buffer(length) >>> 0;
+    const profile = Number(inputProfile === 'large');
+    const input = (profile === 0
+      ? wasm.input_buffer(length)
+      : wasm.spreadsheet_input_buffer(length, profile)) >>> 0;
     if (input === 0) {
       throw workbookError('resource_limit', decoder.decode(outputBytes(wasm)));
     }
     new Uint8Array(wasm.memory.buffer, input, length).set(bytes);
     const status = recoverSheets || sheetLimit !== undefined || inputProfile === 'large'
       ? wasm.open_spreadsheet_with_options(
-          Number(charts), Number(recoverSheets), sheetLimit ?? 0, Number(inputProfile === 'large'),
+          Number(charts), Number(recoverSheets), sheetLimit ?? 0, profile,
         )
       : wasm.open_spreadsheet(Number(charts));
     checkStatus(wasm, status, decoder);
