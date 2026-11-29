@@ -178,6 +178,39 @@ fn recovery_keeps_failed_slots_and_does_not_publish_partly_parsed_rows() {
 }
 
 #[test]
+fn recovery_keeps_cells_and_reports_malformed_hyperlink_anchors() {
+    let input = ooxml_with_sheet_bodies([
+        Some(SHEET_BODY),
+        Some(
+            r#"<sheetData><row r="1"><c r="A1"><v>99</v></c></row></sheetData><hyperlinks><hyperlink ref="A1:XFE0" location="A1"/><hyperlink ref="A1" location="A1"/></hyperlinks>"#,
+        ),
+    ]);
+    let limits = Limits::default();
+    assert!(extract::extract_bytes(input.clone(), &limits).is_err());
+    assert!(spreadsheet::extract_bytes(input.clone(), &limits, false).is_err());
+    let book = spreadsheet::extract_bytes_with_options(
+        input,
+        &limits,
+        OpenOptions {
+            recover_sheets: true,
+            ..OpenOptions::default()
+        },
+    )
+    .unwrap();
+    let view = projection(&book, Selection::default());
+    assert_eq!(view["extraction_status"], "partial");
+    assert_eq!(view["sheets"][0]["cells"][0][2], "7");
+    assert_eq!(view["sheets"][1]["cells"][0][2], "99");
+    let links = view["sheets"][1]["hyperlinks"].as_array().unwrap();
+    assert_eq!(links.len(), 1);
+    assert_eq!(links[0]["range"], "A1");
+    assert_eq!(
+        view["sheets"][1]["diagnostics"][0]["code"],
+        "invalid_hyperlink_range"
+    );
+}
+
+#[test]
 fn recovery_returns_its_first_error_unless_a_supported_sheet_is_available() {
     const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     const PACKAGE_REL: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
