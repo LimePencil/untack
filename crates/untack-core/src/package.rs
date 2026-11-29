@@ -32,6 +32,8 @@ const CONTENT_TYPES_PART: &str = "[Content_Types].xml";
 const ROOT_RELS: &str = "_rels/.rels";
 const WORKSHEET_CONTENT_TYPE: &str =
     "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
+const CHARTSHEET_CONTENT_TYPE: &str =
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.chartsheet+xml";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PackageFormat {
@@ -709,6 +711,14 @@ impl Package {
     }
     pub fn part_names(&self) -> impl Iterator<Item = &str> {
         self.parts.keys().map(String::as_str)
+    }
+    pub(crate) fn manifest_sheet_parts(&self) -> impl Iterator<Item = &str> {
+        self.part_names().filter(|part| {
+            matches!(
+                self.content_type(part),
+                Some(WORKSHEET_CONTENT_TYPE | CHARTSHEET_CONTENT_TYPE)
+            )
+        })
     }
     pub fn contains(&self, name: &str) -> bool {
         self.part(name).is_some()

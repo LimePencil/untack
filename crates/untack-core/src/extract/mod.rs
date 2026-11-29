@@ -895,8 +895,8 @@ fn extract_package(
             .and_then(|id| sheet_targets.get(id).copied())
             .or_else(|| package.implicit_worksheet(part, node.attr("sheetId")))
     };
-    // A broken sheet binding can leave an otherwise valid worksheet link
-    // orphaned. Preserve the path for inventory without assigning it to a slot.
+    // A broken sheet binding can leave an orphaned relationship or a detached
+    // part with a sheet content type. Keep their paths without assigning slots.
     let mut unselected_sheet_parts: BTreeSet<_> = if has_selection {
         relationships
             .iter()
@@ -906,6 +906,7 @@ fn extract_package(
                     .any(|kind| standard_relationship(rel, kind))
             })
             .filter_map(|rel| rel.resolved_target.as_deref())
+            .chain(package.manifest_sheet_parts())
             .collect()
     } else {
         BTreeSet::new()

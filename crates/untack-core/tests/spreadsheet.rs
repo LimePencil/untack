@@ -245,6 +245,56 @@ fn selecting_a_source_sheet_skips_broken_bindings_and_orphan_sheet_xml() {
 }
 
 #[test]
+fn selection_skips_detached_manifest_sheets_and_their_exclusive_parts() {
+    let relationships = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="sheet2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/source2.xml"/></Relationships>"#;
+    let comments_relationship = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="note" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="../comments1.xml"/></Relationships>"#;
+    let options = OpenOptions {
+        sheet_indices: Some(vec![1]),
+        ..OpenOptions::default()
+    };
+    let limits = Limits::default();
+    for (kind, omitted_body, related_body, expect_success) in [
+        ("worksheet", "</broken>", "<comments/>", true),
+        ("chartsheet", SHEET_BODY, "<comments>", true),
+        ("unknown", "</broken>", "<comments/>", false),
+    ] {
+        let input = ooxml_with_parts(
+            [Some(omitted_body), Some(SHEET_BODY)],
+            &[
+                (
+                    "xl/worksheets/_rels/source1.xml.rels",
+                    comments_relationship,
+                ),
+                ("xl/comments1.xml", related_body),
+            ],
+        );
+        let manifest = format!(
+            r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/source1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.{kind}+xml"/></Types>"#,
+        );
+        let input = replace_parts(
+            &input,
+            &[
+                ("[Content_Types].xml", &manifest),
+                ("xl/_rels/workbook.xml.rels", relationships),
+            ],
+        );
+        assert!(spreadsheet::extract_bytes(input.clone(), &limits, false).is_err());
+        let result = spreadsheet::extract_bytes_with_options(input, &limits, options.clone());
+        if expect_success {
+            let view = projection(&result.unwrap(), Selection::default());
+            assert_eq!(view["sheet_count"], 2);
+            assert_eq!(view["sheets"][0]["cells"], json!([]));
+            assert_eq!(view["sheets"][1]["cells"][0][2], "7");
+        } else {
+            assert!(matches!(
+                result,
+                Err(PackageError::Xml(XmlError::Malformed(_)))
+            ));
+        }
+    }
+}
+
+#[test]
 fn catalog_and_noncontiguous_selection_keep_source_order_and_cell_budgets() {
     let input = ooxml_with_sheet_bodies([
         Some(SHEET_BODY),
