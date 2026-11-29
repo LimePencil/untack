@@ -97,6 +97,47 @@ fn explicit_out_of_bounds_cells_and_merges_keep_valid_sheet_content() {
 }
 
 #[test]
+fn implicit_cells_follow_the_stored_column_after_skipped_explicit_references() {
+    let body = r#"<sheetData>
+      <row r="1"><c r="A1"><v>1</v></c><c r="XFE1"><v>90</v></c><c><v>91</v></c><c><v>92</v></c><c r="D1"><v>4</v></c><c><v>5</v></c></row>
+      <row r="2"><c r="C5000000000"><v>93</v></c><c><v>6</v></c></row>
+    </sheetData>"#;
+    let input = zip(parts(body));
+    let limits = Limits::default();
+    let canonical = extract_bytes(input.clone(), &limits).unwrap();
+    let compact = content::extract_saved_values_bytes(input.clone(), &limits).unwrap();
+    for book in [&canonical, compact.workbook()] {
+        let sheet = &book.sheets[0];
+        assert_eq!(
+            sheet
+                .cells
+                .iter()
+                .map(|cell| (cell.address.to_string(), cell.stored.value.clone()))
+                .collect::<Vec<_>>(),
+            [("A1", 1.0), ("D1", 4.0), ("E1", 5.0), ("D2", 6.0)]
+                .map(|(address, value)| (address.to_owned(), Some(CellValue::Number(value))))
+        );
+        assert_eq!(sheet.observed_bounds.unwrap().to_string(), "A1:E2");
+        assert_eq!(
+            sheet
+                .diagnostics
+                .iter()
+                .filter(|warning| warning.code == "out_of_bounds_cell")
+                .count(),
+            4
+        );
+    }
+    let limits = Limits {
+        max_cells: 7,
+        ..Limits::default()
+    };
+    assert!(matches!(
+        extract_bytes(input, &limits),
+        Err(untack_core::package::PackageError::Limit(limit)) if limit.resource == "cells"
+    ));
+}
+
+#[test]
 fn malformed_coordinate_syntax_does_not_trigger_bounds_recovery() {
     for body in [
         r#"<sheetData><row r="1"><c r="XFE?"/></row></sheetData>"#,

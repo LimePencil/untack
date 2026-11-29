@@ -1,9 +1,9 @@
 //! SpreadsheetML number format parsing and style inheritance.
 
 use super::{
-    Budget, Features, TIME_CHECK_INTERVAL, children, copied, count_hint, diagnostic, malformed,
-    mark, optional_bool, optional_uint, required_attr, scalar_text, singleton, spreadsheet, uint,
-    xml_part,
+    Budget, Features, TIME_CHECK_INTERVAL, WorkbookResource, children, copied, count_hint,
+    diagnostic, malformed, mark, optional_bool, optional_uint, required_attr, scalar_text,
+    singleton, uint, xml_part,
 };
 use crate::model::{
     CellFormat, CellStyle, Diagnostic, EffectiveNumberFormat, NumberFormatDefinition,
@@ -37,13 +37,14 @@ fn number_format_attributes(
 
 pub(super) fn parse_styles(
     package: &Package,
-    part: &str,
+    resource: WorkbookResource<'_>,
     budget: &mut Budget<'_>,
     diagnostics: &mut Vec<Diagnostic>,
-) -> Result<Styles, PackageError> {
+) -> Result<Option<Styles>, PackageError> {
+    let part = resource.part;
     let document = xml_part(package, part, budget)?;
-    if document.root.local_name() != "styleSheet" || !spreadsheet(&document.root) {
-        return Err(malformed(format!("invalid styles root in {part}")));
+    if !resource.matches_root(&document.root, "styleSheet", "styles")? {
+        return Ok(None);
     }
     let mut result = Styles::default();
     if let Some(formats) = singleton(&document.root, "numFmts")? {
@@ -99,7 +100,7 @@ pub(super) fn parse_styles(
         }
         count_hint(formats, records.len(), part, budget, diagnostics)?;
     }
-    Ok(result)
+    Ok(Some(result))
 }
 
 pub(super) struct WorkbookStyles<'a> {

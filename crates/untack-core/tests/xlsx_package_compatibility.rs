@@ -248,6 +248,7 @@ fn incomplete_packages_keep_xml_relationship_and_format_validation() {
 #[test]
 fn unlinked_canonical_workbook_parts_use_their_spreadsheet_contents() {
     let mut entries = parts();
+    entries.retain(|(path, _)| !matches!(path.as_str(), "[Content_Types].xml" | "_rels/.rels"));
     let (_, worksheet) = entries
         .iter_mut()
         .find(|(name, _)| name == "xl/worksheets/sheet1.xml")
@@ -297,6 +298,61 @@ fn unlinked_canonical_workbook_parts_use_their_spreadsheet_contents() {
         extract_bytes(zip_parts(&entries, CompressionMethod::Stored), &limits),
         Err(PackageError::MissingPart(part)) if part == "xl/missing.xml"
     ));
+}
+
+#[test]
+fn implicit_workbook_parts_require_spreadsheet_root_qnames() {
+    for (kind, root, error) in [
+        (
+            "sharedStrings",
+            r#"<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"/>"#,
+            "invalid shared string root",
+        ),
+        (
+            "styles",
+            r#"<styleSheet xmlns="urn:vendor"/>"#,
+            "invalid styles root",
+        ),
+    ] {
+        let mut entries = parts();
+        entries.retain(|(path, _)| path != "_rels/.rels");
+        let path = format!("xl/{kind}.xml");
+        entries.push((path.clone(), root.as_bytes().to_vec()));
+        let limits = Limits::default();
+        let input = zip_parts(&entries, CompressionMethod::Stored);
+        let canonical = extract_bytes(input.clone(), &limits).unwrap();
+        let compact = extract_saved_values_bytes(input, &limits).unwrap();
+        for workbook in [&canonical, compact.workbook()] {
+            assert_eq!(
+                workbook.sheets[0].cells[1].stored.value,
+                Some(CellValue::Number(42.0))
+            );
+            assert!(
+                !workbook
+                    .diagnostics
+                    .iter()
+                    .any(|warning| warning.code == "implicit_workbook_resource")
+            );
+        }
+
+        let (_, relationships) = entries
+            .iter_mut()
+            .find(|(name, _)| name == "xl/_rels/workbook.xml.rels")
+            .unwrap();
+        *relationships = String::from_utf8_lossy(relationships)
+            .replace("</Relationships>", &format!(r#"<Relationship Id="resource" Type="{REL}/{kind}" Target="{kind}.xml"/></Relationships>"#))
+            .into_bytes();
+        let input = zip_parts(&entries, CompressionMethod::Stored);
+        for result in [
+            extract_bytes(input.clone(), &limits).map(|_| ()),
+            extract_saved_values_bytes(input, &limits).map(|_| ()),
+        ] {
+            assert!(matches!(
+                result,
+                Err(PackageError::MalformedPackage(message)) if message.contains(error) && message.contains(&path)
+            ));
+        }
+    }
 }
 
 #[test]

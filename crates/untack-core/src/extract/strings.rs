@@ -1,7 +1,8 @@
 //! SpreadsheetML string projection and rich-text evidence.
 
 use super::{
-    Budget, children, global_time_error, malformed, remaining_xml_limits, simple_text, spreadsheet,
+    Budget, WorkbookResource, children, global_time_error, malformed, remaining_xml_limits,
+    simple_text, spreadsheet,
 };
 use crate::limits::Limits;
 use crate::model::{PhoneticRun, RichText, RichTextProperty, RichTextRun, RichTextSpan};
@@ -272,9 +273,10 @@ pub(super) fn record_rich_text(
 
 pub(super) fn parse_strings(
     package: &Package,
-    part: &str,
+    resource: WorkbookResource<'_>,
     budget: &mut Budget<'_>,
-) -> Result<Vec<SharedString>, PackageError> {
+) -> Result<Option<Vec<SharedString>>, PackageError> {
+    let part = resource.part;
     budget.check_time()?;
     let bytes = package.read_part(part)?;
     let remaining = remaining_xml_limits(budget)?;
@@ -347,9 +349,8 @@ pub(super) fn parse_strings(
         Ok::<_, PackageError>(())
     });
     let document = parsed.map_err(|error| global_time_error(error, budget))?;
-    if document.root.local_name() != "sst" || !spreadsheet(&document.root) {
-        return Err(malformed(format!("invalid shared string root in {part}")));
-    }
     budget.check_time()?;
-    Ok(strings)
+    Ok(resource
+        .matches_root(&document.root, "sst", "shared string")?
+        .then_some(strings))
 }

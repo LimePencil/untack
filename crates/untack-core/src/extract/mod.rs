@@ -248,32 +248,64 @@ fn internal_target(rel: &Relationship) -> Result<&str, PackageError> {
         .ok_or_else(|| malformed(format!("relationship {} has no resolved part", rel.id)))
 }
 
+#[derive(Clone, Copy)]
+struct WorkbookResource<'a> {
+    part: &'a str,
+    implicit: bool,
+}
+
+impl WorkbookResource<'_> {
+    fn matches_root(self, root: &XmlNode, name: &str, kind: &str) -> Result<bool, PackageError> {
+        let matches = root.local_name() == name && spreadsheet(root);
+        if !matches && !self.implicit {
+            return Err(malformed(format!("invalid {kind} root in {}", self.part)));
+        }
+        Ok(matches)
+    }
+
+    fn report_inference(
+        self,
+        kind: &str,
+        diagnostics: &mut Vec<Diagnostic>,
+        budget: &mut Budget<'_>,
+    ) -> Result<(), PackageError> {
+        if self.implicit {
+            diagnostic(
+                diagnostics,
+                budget,
+                "implicit_workbook_resource",
+                &format!(
+                    "Workbook has no {kind} relationship; read its canonical SpreadsheetML part"
+                ),
+                self.part,
+                None,
+                Severity::Warning,
+            )?;
+        }
+        Ok(())
+    }
+}
+
 fn workbook_resource<'a>(
     package: &'a Package,
     relationships: &'a [Relationship],
     kind: &str,
-    diagnostics: &mut Vec<Diagnostic>,
-    budget: &mut Budget<'_>,
-) -> Result<Option<&'a str>, PackageError> {
+) -> Result<Option<WorkbookResource<'a>>, PackageError> {
     if let Some(rel) = singleton_relationship(relationships, kind)? {
-        return internal_target(rel).map(Some);
+        return Ok(Some(WorkbookResource {
+            part: internal_target(rel)?,
+            implicit: false,
+        }));
     }
     let path = format!("xl/{kind}.xml");
     let content_type =
         format!("application/vnd.openxmlformats-officedocument.spreadsheetml.{kind}+xml");
-    let target = package.implicit_workbook_resource(&path, &content_type, relationships);
-    if let Some(target) = target {
-        diagnostic(
-            diagnostics,
-            budget,
-            "implicit_workbook_resource",
-            &format!("Workbook has no {kind} relationship; read its canonical SpreadsheetML part"),
-            target,
-            None,
-            Severity::Warning,
-        )?;
-    }
-    Ok(target)
+    Ok(package
+        .implicit_workbook_resource(&path, &content_type, relationships)
+        .map(|part| WorkbookResource {
+            part,
+            implicit: true,
+        }))
 }
 
 fn xml_part(
@@ -787,27 +819,22 @@ fn extract_package(
         });
         mark(&mut features, "calculation_properties", part, false);
     }
-    if let Some(target) = workbook_resource(
-        package,
-        &relationships,
-        "styles",
-        &mut workbook.diagnostics,
-        budget,
-    )? {
-        workbook.styles = parse_styles(package, target, budget, &mut workbook.diagnostics)?;
-        supported.insert(target.to_owned());
-        mark(&mut features, "number_formats", target, false);
+    if let Some(resource) = workbook_resource(package, &relationships, "styles")?
+        && let Some(styles) = parse_styles(package, resource, budget, &mut workbook.diagnostics)?
+    {
+        resource.report_inference("styles", &mut workbook.diagnostics, budget)?;
+        workbook.styles = styles;
+        supported.insert(resource.part.to_owned());
+        mark(&mut features, "number_formats", resource.part, false);
     }
-    let strings = if let Some(target) = workbook_resource(
-        package,
-        &relationships,
-        "sharedStrings",
-        &mut workbook.diagnostics,
-        budget,
-    )? {
-        supported.insert(target.to_owned());
-        mark(&mut features, "shared_strings", target, false);
-        parse_strings(package, target, budget)?
+    let strings = if let Some(resource) =
+        workbook_resource(package, &relationships, "sharedStrings")?
+        && let Some(strings) = parse_strings(package, resource, budget)?
+    {
+        resource.report_inference("sharedStrings", &mut workbook.diagnostics, budget)?;
+        supported.insert(resource.part.to_owned());
+        mark(&mut features, "shared_strings", resource.part, false);
+        strings
     } else {
         Vec::new()
     };

@@ -14,7 +14,7 @@ use super::{
     shared_formulas, sheet_rules, simple_text, singleton, source, spreadsheet,
     standard_relationship, uint, vendor_extensions, xml_part,
 };
-use crate::address::{AddressError, CellAddress, CellRange};
+use crate::address::{AddressError, CellAddress, CellRange, MAX_COLUMNS};
 use crate::limits::Limits;
 use crate::model::{
     CacheFreshness, CachedResult, Cell, CellStorageType, CellStyle, CellValue, ColumnMetadata,
@@ -558,7 +558,7 @@ fn parse_row(
     sheet.rows.push(metadata);
     let mut cell_ids = SeenIds::default();
     let first_cell = sheet.cells.len();
-    let mut previous_column = 0;
+    let mut previous_column = Some(0);
     let mut marked = false;
     for node in children(row, "c") {
         budget.cell()?;
@@ -570,28 +570,44 @@ fn parse_row(
         // MS-OI29500 18.3.1.4: an omitted c/@r uses column A, or the
         // column immediately after the preceding cell in this row collection.
         // This is document order, not the greatest column observed so far.
-        let cell_address = match node.attr("r") {
+        let reference = node.attr("r");
+        let cell_address = match reference {
             Some(reference) => match reference.parse() {
-                Ok(address) => address,
-                Err(AddressError::OutOfBounds) if CellAddress::parse_clipped(reference).is_ok() => {
-                    diagnostic(
-                        &mut sheet.diagnostics,
-                        budget,
-                        "out_of_bounds_cell",
-                        &format!("Skipped cell {reference} outside worksheet bounds"),
-                        &sheet.part,
-                        None,
-                        Severity::Warning,
-                    )?;
-                    mark(features, "cells", &sheet.part, true);
-                    continue;
+                Ok(address) => Some(address),
+                Err(AddressError::OutOfBounds) => {
+                    let clipped = CellAddress::parse_clipped(reference)
+                        .map_err(|_| malformed(format!("invalid cell address: {reference}")))?;
+                    let column = clipped.column();
+                    // At or beyond the last column, followers also lie outside
+                    // the grid until an explicit reference sets a new column.
+                    previous_column = (column < MAX_COLUMNS).then_some(column);
+                    None
                 }
                 Err(_) => return Err(malformed(format!("invalid cell address: {reference}"))),
             },
-            None => CellAddress::new(index, previous_column + 1)
+            None => previous_column
+                .map(|column| CellAddress::new(index, column + 1))
+                .transpose()
                 .map_err(|_| malformed("implicit cell address exceeds worksheet bounds"))?,
         };
-        previous_column = cell_address.column();
+        let Some(cell_address) = cell_address else {
+            let message = match reference {
+                Some(reference) => format!("Skipped cell {reference} outside worksheet bounds"),
+                None => "Skipped implicit cell outside worksheet bounds".into(),
+            };
+            diagnostic(
+                &mut sheet.diagnostics,
+                budget,
+                "out_of_bounds_cell",
+                &message,
+                &sheet.part,
+                None,
+                Severity::Warning,
+            )?;
+            mark(features, "cells", &sheet.part, true);
+            continue;
+        };
+        previous_column = Some(cell_address.column());
         let cell = parse_cell(
             node,
             Citation {
