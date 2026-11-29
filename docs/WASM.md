@@ -70,8 +70,16 @@ including after an output limit error. Call `close()` to release the snapshot.
 Both forms accept the same chart and output limits as
 `loadUntackWorkbook()`.
 
+For OOXML input, pass `sheetLimit` when opening to retain at most that many
+initial sheets, subject to the extraction sheet ceiling. Pass
+`recoverSheets: true` to keep the original slots of missing or malformed
+worksheet parts when another selected sheet is usable. A failed slot has
+empty content and a `missing_worksheet_part` or `malformed_worksheet_part`
+diagnostic. When the limit truncates the workbook, `sheet_limit_reached`
+reports how many sheets were retained and how many were declared.
+
 The response has `schema_version: 1`, the detected `format`, the
-`date_system`, the full `sheet_count`, `extraction_status`, and `sheets` in
+`date_system`, the retained `sheet_count`, `extraction_status`, and `sheets` in
 source order. `number_formats` lists custom formats as `{ id, code }`.
 `core_properties` has the saved title, creator, description, and creation
 and modification timestamps when present.

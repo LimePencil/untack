@@ -15,11 +15,23 @@ use serde::{
     Serialize, Serializer,
     ser::{SerializeStruct, SerializeTuple},
 };
-use std::time::Instant;
+use std::{num::NonZeroU32, time::Instant};
 
 /// A saved-content snapshot that can be read repeatedly without reopening the source.
 pub struct Spreadsheet {
     workbook: Workbook,
+}
+
+/// Options for opening a compact spreadsheet snapshot.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OpenOptions {
+    pub include_charts: bool,
+    /// For OOXML only, retain the original slot of an unreadable worksheet
+    /// when another selected sheet is usable.
+    pub recover_sheets: bool,
+    /// For OOXML only, read this many initial sheets at most, subject to the
+    /// configured sheet ceiling. The projected count is the retained count.
+    pub sheet_limit: Option<NonZeroU32>,
 }
 
 /// The portion of each selected sheet to serialize.
@@ -66,7 +78,22 @@ pub fn extract_bytes(
     limits: &Limits,
     include_charts: bool,
 ) -> Result<Spreadsheet, PackageError> {
-    let content = crate::extract::extract_content_bytes(bytes, limits, false, include_charts)?;
+    extract_bytes_with_options(
+        bytes,
+        limits,
+        OpenOptions {
+            include_charts,
+            ..OpenOptions::default()
+        },
+    )
+}
+
+pub fn extract_bytes_with_options(
+    bytes: Vec<u8>,
+    limits: &Limits,
+    options: OpenOptions,
+) -> Result<Spreadsheet, PackageError> {
+    let content = crate::extract::extract_content_bytes(bytes, limits, false, options)?;
     Ok(Spreadsheet {
         workbook: content.workbook,
     })

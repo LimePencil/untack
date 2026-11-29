@@ -135,6 +135,12 @@ try {
   );
   assert.throws(() => extractSpreadsheet('settlement.cell'), TypeError);
   assert.throws(() => extractSpreadsheet(settlementBytes, { charts: 'yes' }), TypeError);
+  assert.throws(() => extractSpreadsheet.open(settlementBytes, { recoverSheets: 'yes' }), TypeError);
+  assert.throws(() => extractSpreadsheet.open(settlementBytes, { sheetLimit: 0 }), RangeError);
+  const capped = extractSpreadsheet(settlementBytes, { recoverSheets: true, sheetLimit: 1 });
+  assert.equal(capped.sheet_count, 1);
+  assert.equal(capped.sheets[0].order, 0);
+  assert.ok(capped.diagnostics.some(({ code }) => code === 'sheet_limit_reached'));
   assert.throws(
     () => extractSpreadsheet(Buffer.from('invalid workbook')),
     { code: 'unsupported' },

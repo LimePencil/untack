@@ -108,6 +108,15 @@ pub extern "C" fn export_workbook(include_charts: u32, max_output_bytes: u32) ->
 
 #[unsafe(no_mangle)]
 pub extern "C" fn open_spreadsheet(include_charts: u32) -> u32 {
+    open_spreadsheet_with_options(include_charts, 0, 0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn open_spreadsheet_with_options(
+    include_charts: u32,
+    recover_sheets: u32,
+    sheet_limit: u32,
+) -> u32 {
     SPREADSHEET.with_borrow_mut(|snapshot| *snapshot = None);
     let Some(input) = BUFFERS.with_borrow_mut(|buffers| buffers.input.take()) else {
         return spreadsheet_error(Status::Error, "missing workbook input");
@@ -117,7 +126,18 @@ pub extern "C" fn open_spreadsheet(include_charts: u32) -> u32 {
         1 => true,
         _ => return spreadsheet_error(Status::InvalidSelection, "charts must be 0 or 1"),
     };
-    let snapshot = match spreadsheet::extract_bytes(input, &Limits::default(), include_charts) {
+    let recover_sheets = match recover_sheets {
+        0 => false,
+        1 => true,
+        _ => return spreadsheet_error(Status::InvalidSelection, "recoverSheets must be 0 or 1"),
+    };
+    let options = spreadsheet::OpenOptions {
+        include_charts,
+        recover_sheets,
+        sheet_limit: std::num::NonZeroU32::new(sheet_limit),
+    };
+    let snapshot = match spreadsheet::extract_bytes_with_options(input, &Limits::default(), options)
+    {
         Ok(snapshot) => snapshot,
         Err(error) => {
             let status = match error {
