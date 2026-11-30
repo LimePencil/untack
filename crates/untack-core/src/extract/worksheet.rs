@@ -1008,8 +1008,10 @@ fn parse_worksheet_metadata(
             mark(features, "typed_values", &sheet.part, false);
         }
     }
-    sheet.cells.sort_by_key(|cell| cell.address);
-    sheet.rows.sort_by_key(|row| row.row);
+    // parse_row rejects duplicate coordinates and row indices. Reorder in
+    // place to avoid a second cell-sized buffer for out-of-order worksheets.
+    sheet.cells.sort_unstable_by_key(|cell| cell.address);
+    sheet.rows.sort_unstable_by_key(|row| row.row);
     let mut checkpoints = 0u64;
     crate::formula_metadata::validate(&sheet.cells, |finding| {
         if checkpoints % TIME_CHECK_INTERVAL == 0 {
