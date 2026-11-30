@@ -782,6 +782,31 @@ fn core_properties_use_terms_title_when_elements_title_is_missing_or_blank() {
 }
 
 #[test]
+fn unused_or_ambiguous_terms_titles_preserve_recognized_core_properties() {
+    for (titles, title) in [
+        (
+            "<b:title>First</b:title><a:title>Primary</a:title><b:title>Second</b:title>",
+            Some("Primary"),
+        ),
+        (
+            "<b:title><x:extra>Nested</x:extra></b:title><a:title>Primary</a:title>",
+            Some("Primary"),
+        ),
+        ("<b:title>First</b:title><b:title>Second</b:title>", None),
+        ("<b:title><x:extra>Nested</x:extra></b:title>", None),
+    ] {
+        let mut package = parts("<sheetData/>");
+        package.insert(
+            CORE_PATH.into(),
+            core_properties(&format!("{titles}<a:creator>Editor</a:creator>")),
+        );
+        let properties = extract(package).core_properties.unwrap();
+        assert_eq!(properties.title.as_deref(), title);
+        assert_eq!(properties.creator.as_deref(), Some("Editor"));
+    }
+}
+
+#[test]
 fn core_properties_prefer_root_relationship_then_content_type_over_default_path() {
     let mut package = parts("<sheetData/>");
     package.insert(
