@@ -1,6 +1,5 @@
 //! OOXML worksheet decoding and stored cell evidence.
 
-use super::inventory::inventory_xml;
 use super::strings::{
     SharedString, count_rich_text, record_rich_text, rich_text, rich_text_evidence,
     rich_text_projection,
@@ -18,6 +17,7 @@ use super::{
     sheet_rules, simple_text, singleton, source, spreadsheet, standard_relationship, uint,
     vendor_extensions, xml_part,
 };
+use super::{canonical_runs::SheetBlanks, inventory::inventory_xml};
 use crate::address::{AddressError, CellAddress, CellRange, MAX_COLUMNS};
 use crate::limits::Limits;
 use crate::model::{
@@ -544,10 +544,21 @@ impl SeenIds {
     }
 }
 
-#[derive(Default)]
-struct BlankOmission {
-    keep_range: Option<CellRange>,
-    count: u64,
+enum SheetBlankRetention {
+    All,
+    Inventory(u64),
+    Range(CellRange),
+    Canonical(SheetBlanks),
+}
+
+impl SheetBlankRetention {
+    fn may_omit(&self, address: CellAddress) -> bool {
+        match self {
+            Self::All => false,
+            Self::Range(range) => !range.contains(address),
+            Self::Inventory(_) | Self::Canonical(_) => true,
+        }
+    }
 }
 
 fn parse_row(
@@ -558,7 +569,7 @@ fn parse_row(
     budget: &mut Budget<'_>,
     features: &mut Features,
     row_ids: &mut SeenIds,
-    mut blank_omission: Option<&mut BlankOmission>,
+    blank_retention: &mut SheetBlankRetention,
 ) -> Result<(), PackageError> {
     // The row index is optional. Its default follows the preceding row in
     // document order, including explicit indices and empty rows.
@@ -585,8 +596,7 @@ fn parse_row(
     sheet.rows.push(metadata);
     let mut cell_ids = SeenIds::default();
     // Duplicate detection includes addresses whose records are omitted.
-    let mut seen_columns = blank_omission
-        .is_some()
+    let mut seen_columns = (!matches!(blank_retention, SheetBlankRetention::All))
         .then(|| [0u64; MAX_COLUMNS.div_ceil(64) as usize]);
     let first_cell = sheet.cells.len();
     let mut previous_column = Some(0);
@@ -639,16 +649,13 @@ fn parse_row(
             continue;
         };
         previous_column = Some(cell_address.column());
-        let cell = if blank_omission.as_ref().is_some_and(|omission| {
-            omission
-                .keep_range
-                .is_none_or(|range| !range.contains(cell_address))
-        }) && reference.is_some()
-            && can_omit_styled_blank(node, inputs)
-        {
-            None
+        let blank_style = if reference.is_some() && blank_retention.may_omit(cell_address) {
+            compact_blank_style(node, inputs)
         } else {
-            Some(parse_cell(
+            None
+        };
+        let mut parse = || {
+            parse_cell(
                 node,
                 Citation {
                     hash,
@@ -661,7 +668,24 @@ fn parse_row(
                 &mut sheet.diagnostics,
                 features,
                 inherited_row_style,
-            )?)
+            )
+        };
+        let cell = match (blank_style, &mut *blank_retention) {
+            (Some(style), SheetBlankRetention::Canonical(blanks)) => {
+                if let std::collections::btree_map::Entry::Vacant(entry) =
+                    blanks.prototypes.entry(style)
+                {
+                    entry.insert(parse()?);
+                }
+                blanks.push(cell_address, style);
+                None
+            }
+            (Some(_), SheetBlankRetention::Inventory(count)) => {
+                *count += 1;
+                None
+            }
+            (Some(_), SheetBlankRetention::Range(_)) => None,
+            _ => Some(parse()?),
         };
         if cell_address.row() != index {
             return Err(malformed(format!(
@@ -695,35 +719,29 @@ fn parse_row(
         });
         if let Some(cell) = cell {
             sheet.cells.push(cell);
-        } else if let Some(omission) = &mut blank_omission {
-            omission.count += 1;
         }
     }
     Ok(())
 }
 
-fn can_omit_styled_blank(node: &XmlNode, inputs: &CellInputs<'_>) -> bool {
+fn compact_blank_style(node: &XmlNode, inputs: &CellInputs<'_>) -> Option<u32> {
     // The caller has already resolved r. The only other allowed attribute is
     // an explicit style which needs no model text, inheritance or diagnostics.
     if !node.children.is_empty() || !node.text.is_empty() || node.attributes.len() != 2 {
-        return false;
+        return None;
     }
-    let Some(index) = node
+    let index = node
         .attr("s")
         .map(scalar_text)
-        .and_then(|s| s.parse::<u32>().ok())
-    else {
-        return false;
-    };
-    let Some(format) = inputs.styles.cell_formats.get(index as usize) else {
-        return false;
-    };
-    matches!(
+        .and_then(|s| s.parse::<u32>().ok())?;
+    let format = inputs.styles.cell_formats.get(index as usize)?;
+    (matches!(
         base_number_format(format, &inputs.styles.cell_style_formats),
         BaseNumberFormat::Direct
     ) && format
         .number_format_id
-        .is_none_or(|id| id <= 163 && inputs.formats.definition(id).is_none())
+        .is_none_or(|id| id <= 163 && inputs.formats.definition(id).is_none()))
+    .then_some(index)
 }
 
 fn worksheet_merge(
@@ -834,20 +852,23 @@ pub(super) fn parse_sheet(
         formats: workbook_styles.number_formats(),
     };
     // A comments part can attach a comment to a styled blank.
-    let mut blank_omission = match &budget.styled_blanks {
-        StyledBlankRetention::All => None,
-        StyledBlankRetention::Inventory(_) => Some(BlankOmission::default()),
-        StyledBlankRetention::Range(range) => Some(BlankOmission {
-            keep_range: Some(*range),
-            count: 0,
-        }),
-    }
-    .filter(|_| {
-        !package
+    let mut blank_retention = if !matches!(budget.styled_blanks, StyledBlankRetention::All)
+        && !package
             .relationships_for(&sheet.part)
             .iter()
             .any(|rel| standard_relationship(rel, "comments"))
-    });
+    {
+        match &budget.styled_blanks {
+            StyledBlankRetention::All => SheetBlankRetention::All,
+            StyledBlankRetention::Inventory(_) => SheetBlankRetention::Inventory(0),
+            StyledBlankRetention::Range(range) => SheetBlankRetention::Range(*range),
+            StyledBlankRetention::Canonical(_) => {
+                SheetBlankRetention::Canonical(SheetBlanks::default())
+            }
+        }
+    } else {
+        SheetBlankRetention::All
+    };
     let mut on_row = |row: &XmlNode| {
         parse_row(
             row,
@@ -857,7 +878,7 @@ pub(super) fn parse_sheet(
             budget,
             features,
             &mut row_ids,
-            blank_omission.as_mut(),
+            &mut blank_retention,
         )
     };
     // Unchanged original bytes are observed for the package inventory in this
@@ -887,7 +908,7 @@ pub(super) fn parse_sheet(
             features,
             &mut row_ids,
             prepared.as_ref(),
-            blank_omission.as_mut(),
+            &mut blank_retention,
         )?;
         singleton(&document.root, "hyperlinks")?;
         Ok(document)
@@ -1032,11 +1053,19 @@ pub(super) fn parse_sheet(
     if let Some(reader) = content {
         reader.apply(sheet, prepared);
     }
-    if let Some(BlankOmission { count, .. }) = blank_omission
-        && count != 0
-        && let StyledBlankRetention::Inventory(counts) = &mut budget.styled_blanks
-    {
-        counts.insert(sheet.order, count);
+    match (&mut budget.styled_blanks, blank_retention) {
+        (StyledBlankRetention::Inventory(counts), SheetBlankRetention::Inventory(count))
+            if count != 0 =>
+        {
+            counts.insert(sheet.order, count);
+        }
+        (StyledBlankRetention::Canonical(sheets), SheetBlankRetention::Canonical(mut blanks))
+            if !blanks.runs.is_empty() =>
+        {
+            blanks.runs.sort_unstable_by_key(|run| run.first);
+            sheets.insert(sheet.order, blanks);
+        }
+        _ => {}
     }
     Ok(SheetRead::Available(comment_parts, observed))
 }
@@ -1050,7 +1079,7 @@ fn parse_worksheet_metadata(
     features: &mut Features,
     row_ids: &mut SeenIds,
     prepared: Option<&crate::content::PreparedSheet>,
-    mut blank_omission: Option<&mut BlankOmission>,
+    blank_retention: &mut SheetBlankRetention,
 ) -> Result<(), PackageError> {
     budget.check_time()?;
     if root.local_name() != "worksheet" || !spreadsheet(root) {
@@ -1091,7 +1120,7 @@ fn parse_worksheet_metadata(
                 budget,
                 features,
                 row_ids,
-                blank_omission.as_deref_mut(),
+                blank_retention,
             )?;
         }
     }

@@ -11,10 +11,14 @@ use untack_core::{
     content::extract_saved_values_bytes,
     export::markdown,
     extract::{
-        SheetInventory, extract_bytes, extract_cells_read_path, extract_sheet_inventory_path,
+        ExtractOptions, SheetInventory, extract_bytes, extract_canonical_path,
+        extract_cells_read_path, extract_path_with_options, extract_sheet_inventory_path,
     },
     limits::Limits,
-    model::{CellValue, CoreProperties, CoverageStatus, DateSystem, NameScope, RawValue, Workbook},
+    model::{
+        CellValue, CoreProperties, CoverageStatus, DateSystem, DerivedContent, NameScope, RawValue,
+        Workbook,
+    },
     package::PackageError,
     query::{self, QueryOptions, ReadRequest, SheetSelector},
     xml::XmlError,
@@ -92,6 +96,95 @@ fn inventory_from_bytes(bytes: &[u8], limits: &Limits) -> Result<SheetInventory,
     with_workbook_file(bytes, |path| {
         extract_sheet_inventory_path(path, limits).map(|snapshot| snapshot.summary())
     })
+}
+
+#[test]
+fn canonical_output_restores_blank_runs_at_the_exact_byte_limit() {
+    let mut parts = parts(
+        r#"<dimension ref="Y10:AAA10"/>
+        <sheetData>
+          <row r="10"><c r="ZZ10" s="1"/><c r="AAA10" s="1"/><c r="$y$10" s="0"/><c r="Z10" s="+0"/><c r="AA10" s="0"/><c r="AB10" s="-0"/><c r="XFD10" s="9"/></row>
+          <row r="9"><c r="A9" s="1"/><c r="C9" s="1"><v/></c><c r="D9" t="inlineStr"><is><t>"cells":[]</t></is></c></row>
+          <row r="1000"><c r="C1000" s="1"/><c><f>SUM(A1:A9)</f><v>3</v></c></row>
+        </sheetData>"#,
+    );
+    inventory_styles(&mut parts);
+    append(
+        &mut parts,
+        "xl/workbook.xml",
+        "</sheets>",
+        r#"<sheet name="Comments" sheetId="2" r:id="comments-sheet"/><sheet name="Blank rows" sheetId="3" r:id="blank-sheet"/>"#,
+    );
+    append(
+        &mut parts,
+        "xl/_rels/workbook.xml.rels",
+        "</Relationships>",
+        &format!(
+            r#"<Relationship Id="comments-sheet" Type="{REL}/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="blank-sheet" Type="{REL}/worksheet" Target="worksheets/sheet3.xml"/>"#
+        ),
+    );
+    parts.insert(
+        "xl/worksheets/sheet2.xml".into(),
+        format!(r#"<worksheet xmlns="{MAIN}"><sheetData><row><c r="A1" s="0"/></row></sheetData></worksheet>"#),
+    );
+    parts.insert(
+        "xl/worksheets/sheet3.xml".into(),
+        format!(r#"<worksheet xmlns="{MAIN}"><sheetData><row><c r="XFC1" s="1"/><c r="XFD1" s="1"/></row></sheetData></worksheet>"#),
+    );
+    parts.insert(
+        "xl/worksheets/_rels/sheet2.xml.rels".into(),
+        format!(r#"<Relationships xmlns="{PACKAGE_REL}"><Relationship Id="comments" Type="{REL}/comments" Target="../comments1.xml"/></Relationships>"#),
+    );
+    parts.insert(
+        "xl/comments1.xml".into(),
+        format!(r#"<comments xmlns="{MAIN}"><commentList><comment ref="A1"><text><t>Saved</t></text></comment></commentList></comments>"#),
+    );
+    with_workbook_file(&bytes(parts), |path| {
+        let limits = Limits::default();
+        let options = ExtractOptions {
+            include_charts: true,
+        };
+        let workbook = extract_path_with_options(path, &limits, options).unwrap();
+        assert_eq!(workbook.sheets[1].cells[0].comments[0].text, "Saved");
+        assert_eq!(workbook.sheets[0].cells.len(), 12);
+        assert_eq!(workbook.sheets[2].cells.len(), 2);
+        let canonical = untack_core::query::bounded_json(&workbook, 1_000_000).unwrap();
+        let mut snapshot = extract_canonical_path(path, &limits, options).unwrap();
+        assert_eq!(snapshot.status(), workbook.extraction_status);
+        assert!(snapshot.workbook().is_none());
+        assert_eq!(
+            snapshot.prepare(0).err().unwrap(),
+            untack_core::query::bounded_json(&workbook, 0).unwrap_err()
+        );
+        let short_limit = canonical.len() as u64 - 1;
+        assert_eq!(
+            snapshot.prepare(short_limit).err().unwrap(),
+            untack_core::query::bounded_json(&workbook, short_limit).unwrap_err()
+        );
+        let prepared = snapshot.prepare(canonical.len() as u64).unwrap();
+        let mut actual = Vec::new();
+        prepared.write(&mut actual).unwrap();
+        assert_eq!(actual, canonical);
+    });
+}
+
+#[test]
+fn derived_content_keeps_private_looking_user_keys() {
+    let source = r#"{
+        "kind": "user_annotation",
+        "value": {"$serde_json::private::RawValue":"ordinary user text","rows":[1,2]},
+        "provenance": {"method":"user","version":null,"sources":[],"assumptions":[]}
+    }"#;
+    let datum: DerivedContent = serde_json::from_str(source).unwrap();
+    assert_eq!(
+        datum.value["$serde_json::private::RawValue"],
+        "ordinary user text"
+    );
+    assert_eq!(datum.value["rows"], serde_json::json!([1, 2]));
+    assert_eq!(
+        serde_json::from_slice::<DerivedContent>(&serde_json::to_vec(&datum).unwrap()).unwrap(),
+        datum
+    );
 }
 
 fn inventory_styles(parts: &mut BTreeMap<String, String>) {
@@ -234,6 +327,23 @@ fn duplicate_cell_errors_include_preceding_styled_blanks() {
     .err()
     .unwrap();
     assert_eq!(read_error.to_string(), error.to_string());
+    with_workbook_file(&bytes, |path| {
+        let canonical_error =
+            extract_canonical_path(path, &Limits::default(), ExtractOptions::default())
+                .err()
+                .unwrap();
+        assert_eq!(canonical_error.to_string(), error.to_string());
+        let limits = Limits {
+            max_cells: 2,
+            ..Limits::default()
+        };
+        let expected =
+            extract_path_with_options(path, &limits, ExtractOptions::default()).unwrap_err();
+        let actual = extract_canonical_path(path, &limits, ExtractOptions::default())
+            .err()
+            .unwrap();
+        assert_eq!(actual.to_string(), expected.to_string());
+    });
 }
 
 #[test]

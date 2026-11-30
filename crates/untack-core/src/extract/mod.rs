@@ -6,6 +6,7 @@ use crate::model::*;
 use crate::package::{Package, PackageError, Relationship, TargetMode, read_input_bytes};
 use crate::spreadsheet::{OpenOptions, includes_sheet};
 use crate::xml::{XmlDocument, XmlError, XmlNode, parse_xml, parse_xml_with_charts};
+use canonical_runs::SheetBlanks;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Instant;
@@ -15,6 +16,7 @@ use styles::{WorkbookStyles, parse_styles};
 mod chart_content;
 mod drawing_text;
 
+mod canonical_runs;
 mod cell_metadata;
 mod core_properties;
 mod extended_metadata;
@@ -31,6 +33,8 @@ mod styles;
 mod vendor_extensions;
 mod worksheet;
 
+#[doc(hidden)]
+pub use canonical_runs::{CanonicalOutput, CanonicalSnapshot, extract_canonical_path};
 pub use read_cells::{CellsReadSnapshot, extract_cells_read_path};
 pub use sheet_inventory::{
     SheetInventory, SheetInventorySnapshot, SheetSummary, extract_sheet_inventory_path,
@@ -50,6 +54,7 @@ enum StyledBlankRetention {
     All,
     Inventory(BTreeMap<u32, u64>),
     Range(CellRange),
+    Canonical(BTreeMap<u32, SheetBlanks>),
 }
 
 /// Counts retained text, including repeated references to one shared string.
