@@ -710,6 +710,87 @@ fn base_style_records_are_recoverable_when_canonical_json_cannot_fit() {
 }
 
 #[test]
+fn large_canonical_json_preserves_bytes_and_requires_room_for_the_newline() {
+    use std::{fs::File, io::Write, process::Stdio};
+    use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
+
+    let directory = TestDirectory::new("untack-large-canonical-json");
+    let input = directory.path.join("large.xlsx");
+    let mut template = ZipArchive::new(File::open(fixture("settlement")).unwrap()).unwrap();
+    let mut workbook = ZipWriter::new(File::create(&input).unwrap());
+    for index in 0..template.len() {
+        let part = template.by_index(index).unwrap();
+        let name = part.name().unwrap();
+        if name != "xl/worksheets/sheet1.xml" {
+            workbook.raw_copy_file(part).unwrap();
+            continue;
+        }
+        workbook
+            .start_file(
+                name,
+                SimpleFileOptions::default().compression_method(CompressionMethod::Deflated),
+            )
+            .unwrap();
+        workbook
+            .write_all(br#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>"#)
+            .unwrap();
+        let text = "저장 &quot;한\\셀&quot; &#10;".repeat(100);
+        for row in 1..=2_500 {
+            write!(
+                workbook,
+                r#"<row r="{row}"><c r="A{row}" t="inlineStr"><is><t>{text}</t></is></c></row>"#
+            )
+            .unwrap();
+        }
+        workbook.write_all(b"</sheetData></worksheet>").unwrap();
+    }
+    workbook.finish().unwrap();
+
+    let limits = Limits {
+        max_output_bytes: 32 * 1024 * 1024,
+        ..Limits::default()
+    };
+    let limits_path = directory.path.join("limits.json");
+    std::fs::write(&limits_path, serde_json::to_vec(&limits).unwrap()).unwrap();
+    let workbook = extract_path(&input, &limits).unwrap();
+    let expected = query::bounded_json(&workbook, limits.max_output_bytes).unwrap();
+    assert!(expected.len() as u64 > Limits::default().max_output_bytes);
+    assert!(expected.ends_with(b"\n"));
+
+    let extract = |max_bytes: usize| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_untack"));
+        command.arg("extract").arg(&input).args([
+            "--limits",
+            limits_path.to_str().unwrap(),
+            "--max-output-bytes",
+            &max_bytes.to_string(),
+        ]);
+        command
+    };
+    let accepted = extract(expected.len()).output().unwrap();
+    assert_eq!(accepted.status.code(), Some(0));
+    assert!(accepted.stderr.is_empty());
+    assert_eq!(accepted.stdout, expected);
+
+    let rejected = extract(expected.len() - 1).output().unwrap();
+    assert_eq!(rejected.status.code(), Some(1));
+    assert!(rejected.stdout.is_empty());
+    let error: Value = serde_json::from_slice(&rejected.stderr).unwrap();
+    assert_eq!(error["error"]["code"], "output_limit");
+
+    let mut unwritable = extract(expected.len())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(unwritable.stdout.take());
+    let failed = unwritable.wait_with_output().unwrap();
+    assert_eq!(failed.status.code(), Some(1));
+    let error: Value = serde_json::from_slice(&failed.stderr).unwrap();
+    assert_eq!(error["error"]["code"], "stdout_io");
+}
+
+#[test]
 fn cells_only_read_matches_library_and_retains_formula_evidence() {
     let input = fixture("agent-report");
     let limits = Limits::default();
