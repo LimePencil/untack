@@ -379,6 +379,15 @@ impl Budget<'_> {
         )?;
         Ok(())
     }
+    fn add_attribute(
+        &mut self,
+        local: &str,
+        namespace: Option<&str>,
+        value: &str,
+    ) -> Result<(), XmlError> {
+        let bytes = local.len() + namespace.map_or(0, str::len) + value.len();
+        self.add(size_of::<XmlAttribute>() * 2 + bytes * 2)
+    }
     fn add_inventory(&mut self, bytes: usize) -> Result<(), XmlError> {
         self.inventory = self.inventory.saturating_add(bytes as u64);
         Limits::check(
@@ -441,22 +450,26 @@ fn supported_namespace(ns: &str) -> bool {
     )
 }
 
-fn legal_char(ch: char) -> bool {
-    matches!(ch, '\t' | '\n' | '\r')
-        || ('\u{20}'..='\u{d7ff}').contains(&ch)
-        || ('\u{e000}'..='\u{fffd}').contains(&ch)
-        || ch >= '\u{10000}'
-}
-
 fn validate_text(text: &str) -> Result<(), XmlError> {
-    // The only illegal ASCII characters are controls other than tab, newline
-    // and carriage return; this byte scan avoids decoding ASCII text.
-    let illegal = if text.is_ascii() {
-        text.bytes()
-            .any(|byte| byte < 0x20 && !matches!(byte, b'\t' | b'\n' | b'\r'))
-    } else {
-        text.chars().any(|ch| !legal_char(ch))
-    };
+    // In valid UTF-8, XML 1.0 forbids only certain ASCII controls and U+FFFE/U+FFFF.
+    // Both scalars start with 0xef. Bitwise operations let the compiler vectorize the scan.
+    let mut checked_noncharacters = false;
+    let illegal = text.as_bytes().chunks(256).any(|chunk| {
+        let (control, prefix) = chunk
+            .iter()
+            .fold((false, false), |(control, prefix), &byte| {
+                let illegal = (byte < b' ') & (byte != b'\t') & (byte != b'\n') & (byte != b'\r');
+                (control | illegal, prefix | (byte == 0xef))
+            });
+        if control {
+            return true;
+        }
+        if prefix && !checked_noncharacters {
+            checked_noncharacters = true;
+            return text.contains('\u{fffe}') || text.contains('\u{ffff}');
+        }
+        false
+    });
     if illegal {
         return Err(XmlError::Malformed("illegal XML character".into()));
     }
@@ -950,6 +963,21 @@ fn finish_node(
 
 const INLINE_ATTRIBUTES: usize = 8;
 
+fn plain_styled_cell(attributes: &str) -> Option<[(&'static str, &str); 2]> {
+    let (reference, style) = attributes.strip_prefix(" r=\"")?.split_once('"')?;
+    let style = style.strip_prefix(" s=\"")?.strip_suffix('"')?;
+    if reference.is_empty()
+        || style.is_empty()
+        || !reference
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
+        || !style.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    Some([("r", reference), ("s", style)])
+}
+
 fn single_letter_attributes<'a>(
     event: &'a BytesStart<'_>,
     parsed: &mut [Option<Attribute<'a>>; INLINE_ATTRIBUTES],
@@ -1157,15 +1185,22 @@ fn parse_xml_impl<'a>(
                         NamespaceError::TooDeeplyNested(usize::from(u16::MAX)).to_string(),
                     ));
                 }
-                // Single-letter attributes can check duplicate names with a bitmap.
-                // Retry other tags with the parser's full attribute checks.
-                let mut parsed_inline = [const { None }; INLINE_ATTRIBUTES];
-                let (parsed_overflow, declares_namespaces) =
-                    if single_letter_attributes(&event, &mut parsed_inline) {
+                let plain_cell = if is_empty && event.local_name().as_ref() == "c" {
+                    plain_styled_cell(event.attributes_raw())
+                } else {
+                    None
+                };
+                let mut parsed_inline = None;
+                let (parsed_overflow, declares_namespaces) = if plain_cell.is_some() {
+                    (Vec::new(), false)
+                } else {
+                    let inline = parsed_inline.insert([const { None }; INLINE_ATTRIBUTES]);
+                    if single_letter_attributes(&event, inline) {
                         (Vec::new(), false)
                     } else {
-                        checked_attributes(&event, limits, &mut resolver, &mut parsed_inline)?
-                    };
+                        checked_attributes(&event, limits, &mut resolver, inline)?
+                    }
+                };
                 let (resolved, local) = resolver.resolve_element(event.name());
                 let name = XmlName {
                     namespace: bounded_namespace(resolved, limits, &mut budget.recycler)?,
@@ -1227,9 +1262,28 @@ fn parse_xml_impl<'a>(
                     extension_elements += 1;
                 }
                 let mut attributes = budget.recycler.attributes();
+                if let Some(plain) = plain_cell {
+                    attributes.reserve_exact(plain.len());
+                    for (local, value) in plain {
+                        Limits::check(
+                            "XML attribute bytes",
+                            value.len() as u64,
+                            limits.max_string_bytes,
+                        )?;
+                        budget.add_attribute(local, None, value)?;
+                        attributes.push(XmlAttribute {
+                            name: XmlName {
+                                namespace: None,
+                                local_name: budget.recycler.string(local),
+                            },
+                            value: budget.recycler.string(value),
+                        });
+                    }
+                }
                 let mut expanded_names = BTreeSet::new();
                 for attr in parsed_inline
                     .into_iter()
+                    .flatten()
                     .map_while(|attr| attr)
                     .chain(parsed_overflow)
                 {
@@ -1281,12 +1335,10 @@ fn parse_xml_impl<'a>(
                             "duplicate expanded attribute name".into(),
                         ));
                     }
-                    budget.add(
-                        size_of::<XmlAttribute>() * 2
-                            + (value.len()
-                                + attr_name.local_name.len()
-                                + attr_name.namespace.as_ref().map_or(0, |n| n.len()))
-                                * 2,
+                    budget.add_attribute(
+                        &attr_name.local_name,
+                        attr_name.namespace.as_deref(),
+                        &value,
                     )?;
                     if attr_name.namespace.as_deref() == Some(XMLNS_NS)
                         || attr.key.as_ref() == "xmlns"
@@ -1668,6 +1720,67 @@ mod tests {
     use super::*;
 
     #[test]
+    fn styled_empty_cells_preserve_attributes_ordinals_and_limits() {
+        let plain = br#"<row><c r="XFD1048576" s="12"/><c r="C2" s="2"/></row>"#;
+        let other_quotes = br#"<row><c r='XFD1048576' s='12'/><c r='C2' s='2'/></row>"#;
+        let limits = Limits::default();
+        let document = parse_xml(plain, &limits).unwrap();
+        let fallback = parse_xml(other_quotes, &limits).unwrap();
+        assert_eq!(format!("{document:?}"), format!("{fallback:?}"));
+        assert_eq!(document.root.children[0].attr("r"), Some("XFD1048576"));
+        assert_eq!(document.root.children[0].attr("s"), Some("12"));
+        assert_eq!(document.root.children[1].source_element_index(), 3);
+
+        for limits in [
+            Limits {
+                max_string_bytes: 9,
+                ..Limits::default()
+            },
+            Limits {
+                max_xml_retained_bytes: document.root.retained_bytes,
+                ..Limits::default()
+            },
+        ] {
+            let error = parse_xml(plain, &limits).unwrap_err();
+            assert!(matches!(error, XmlError::Limit(_)));
+            assert_eq!(
+                error.to_string(),
+                parse_xml(other_quotes, &limits).unwrap_err().to_string()
+            );
+        }
+
+        let limits = Limits {
+            max_xml_name_bytes: 0,
+            ..Limits::default()
+        };
+        let error = parse_xml(br#"<c r="A1" s="1"/>"#, &limits).unwrap_err();
+        assert!(matches!(error, XmlError::Limit(error) if error.resource == "XML name bytes"));
+    }
+
+    #[test]
+    fn prefixed_styled_empty_cells_resolve_their_namespace() {
+        let document = parse_xml(
+            br#"<row xmlns:x="urn:cell" xmlns="urn:row"><x:c r="XFD1048576" s="12"/></row>"#,
+            &Limits::default(),
+        )
+        .unwrap();
+        let cell = &document.root.children[0];
+        assert!(cell.is("urn:cell", "c"));
+        assert_eq!(cell.attr("r"), Some("XFD1048576"));
+        assert_eq!(cell.attr("s"), Some("12"));
+
+        let limits = Limits::default();
+        let error = parse_xml(br#"<x:c r="A1" s="1"/>"#, &limits).unwrap_err();
+        assert!(
+            matches!(error, XmlError::Malformed(message) if message.contains("unbound namespace prefix"))
+        );
+        let error = parse_xml(br#"<:c r="A1" s="1"/>"#, &limits).unwrap_err();
+        assert!(
+            matches!(error, XmlError::Malformed(message) if message == "invalid XML qualified name")
+        );
+    }
+
+    #[test]
     fn scoped_children_and_single_mc_fallback_preserve_style_indexes() {
         let xml = format!(
             r#"<styleSheet xmlns="{SPREADSHEET_NS}" xmlns:mc="{MC_NS}" xmlns:hc="urn:hancom"><numFmts><numFmt numFmtId="165"/></numFmts><dxfs><dxf><numFmt numFmtId="0"/></dxf></dxfs><cellXfs><mc:AlternateContent><mc:Choice Requires="hc"><xf numFmtId="99"/></mc:Choice><mc:Fallback><xf numFmtId="14"/></mc:Fallback></mc:AlternateContent></cellXfs></styleSheet>"#
@@ -1812,6 +1925,55 @@ mod tests {
         assert_eq!(merges.attr("count"), Some("1"));
         assert_eq!(merges.children[0].attr("ref"), Some("A1:B1"));
         assert!(merges.text.is_empty() && merges.children[0].children.is_empty());
+    }
+
+    #[test]
+    fn text_validation_accepts_exactly_the_xml_character_ranges() {
+        for ch in (0..=0x10ffff).filter_map(char::from_u32) {
+            let mut bytes = [0; 4];
+            let expected = matches!(
+                ch,
+                '\t' | '\n' | '\r' | '\u{20}'..='\u{d7ff}' | '\u{e000}'..='\u{fffd}' | '\u{10000}'..='\u{10ffff}'
+            );
+            assert_eq!(
+                validate_text(ch.encode_utf8(&mut bytes)).is_ok(),
+                expected,
+                "U+{:04X}",
+                ch as u32
+            );
+        }
+    }
+
+    #[test]
+    fn text_validation_checks_characters_across_chunk_boundaries() {
+        let mut input = String::new();
+        for boundary in [256, 512] {
+            for offset in boundary - 3..=boundary + 1 {
+                for (ch, expected) in [
+                    ('\u{fffe}', false),
+                    ('\u{ffff}', false),
+                    ('\u{0}', false),
+                    ('\u{1f}', false),
+                    ('\u{fffd}', true),
+                    ('\u{1fffe}', true),
+                    ('\u{10ffff}', true),
+                    ('\u{f000}', true),
+                    ('\t', true),
+                    ('\r', true),
+                    ('\n', true),
+                ] {
+                    input.clear();
+                    input.extend(std::iter::repeat_n('a', offset));
+                    input.push(ch);
+                    for suffix in ["", "한글 mixed text\r\n"] {
+                        let end = input.len();
+                        input.push_str(suffix);
+                        assert_eq!(validate_text(&input).is_ok(), expected, "{offset} {ch:?}");
+                        input.truncate(end);
+                    }
+                }
+            }
+        }
     }
 
     #[test]
