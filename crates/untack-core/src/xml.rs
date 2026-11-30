@@ -471,6 +471,12 @@ fn ncname_start(ch: char) -> bool {
 }
 
 fn validate_qname(name: &str) -> Result<(), XmlError> {
+    if matches!(
+        name.as_bytes(),
+        [b'a'..=b'z'] | [b'a'..=b'z', b':', b'a'..=b'z']
+    ) {
+        return Ok(());
+    }
     let mut parts = name.split(':');
     let valid = |part: &str| {
         let mut chars = part.chars();
@@ -1165,11 +1171,6 @@ fn parse_xml_impl<'a>(
                     namespace: bounded_namespace(resolved, limits, &mut budget.recycler)?,
                     local_name: budget.recycler.string(local.as_ref()),
                 };
-                Limits::check(
-                    "XML namespace bytes",
-                    name.namespace.as_ref().map_or(0, String::len) as u64,
-                    limits.max_xml_name_bytes,
-                )?;
                 if name.namespace.as_deref() == Some(XMLNS_NS) {
                     return Err(XmlError::Malformed(
                         "xmlns cannot qualify an XML element".into(),
@@ -1253,11 +1254,6 @@ fn parse_xml_impl<'a>(
                         namespace: bounded_namespace(resolved, limits, &mut budget.recycler)?,
                         local_name: budget.recycler.string(local.as_ref()),
                     };
-                    Limits::check(
-                        "XML namespace bytes",
-                        attr_name.namespace.as_ref().map_or(0, String::len) as u64,
-                        limits.max_xml_name_bytes,
-                    )?;
                     let value = attr
                         .normalized_value(XmlVersion::Implicit1_0)
                         .map_err(|e| XmlError::Malformed(e.to_string()))?;
