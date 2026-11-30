@@ -963,7 +963,7 @@ fn finish_node(
 
 const INLINE_ATTRIBUTES: usize = 8;
 
-fn plain_styled_cell(attributes: &str) -> Option<[(&'static str, &str); 2]> {
+fn plain_reference_and_style(attributes: &str) -> Option<[(&'static str, &str); 2]> {
     let (reference, style) = attributes.strip_prefix(" r=\"")?.split_once('"')?;
     let style = style.strip_prefix(" s=\"")?.strip_suffix('"')?;
     if reference.is_empty()
@@ -1185,13 +1185,9 @@ fn parse_xml_impl<'a>(
                         NamespaceError::TooDeeplyNested(usize::from(u16::MAX)).to_string(),
                     ));
                 }
-                let plain_cell = if is_empty && event.local_name().as_ref() == "c" {
-                    plain_styled_cell(event.attributes_raw())
-                } else {
-                    None
-                };
+                let plain_attributes = plain_reference_and_style(event.attributes_raw());
                 let mut parsed_inline = None;
-                let (parsed_overflow, declares_namespaces) = if plain_cell.is_some() {
+                let (parsed_overflow, declares_namespaces) = if plain_attributes.is_some() {
                     (Vec::new(), false)
                 } else {
                     let inline = parsed_inline.insert([const { None }; INLINE_ATTRIBUTES]);
@@ -1262,7 +1258,7 @@ fn parse_xml_impl<'a>(
                     extension_elements += 1;
                 }
                 let mut attributes = budget.recycler.attributes();
-                if let Some(plain) = plain_cell {
+                if let Some(plain) = plain_attributes {
                     attributes.reserve_exact(plain.len());
                     for (local, value) in plain {
                         Limits::check(
@@ -1720,9 +1716,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn styled_empty_cells_preserve_attributes_ordinals_and_limits() {
-        let plain = br#"<row><c r="XFD1048576" s="12"/><c r="C2" s="2"/></row>"#;
-        let other_quotes = br#"<row><c r='XFD1048576' s='12'/><c r='C2' s='2'/></row>"#;
+    fn reference_and_style_preserve_attributes_children_ordinals_and_limits() {
+        let plain = br#"<row><c r="XFD1048576" s="12"/><c r="C2" s="2"><v>42</v></c></row>"#;
+        let other_quotes = br#"<row><c r='XFD1048576' s='12'/><c r='C2' s='2'><v>42</v></c></row>"#;
         let limits = Limits::default();
         let document = parse_xml(plain, &limits).unwrap();
         let fallback = parse_xml(other_quotes, &limits).unwrap();
