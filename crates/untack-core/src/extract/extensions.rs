@@ -427,16 +427,18 @@ fn record<A: std::borrow::Borrow<XmlNode>>(
 }
 
 fn content_kind(node: &XmlNode, ancestors: &[XmlNode]) -> Option<ExtensionContentKind> {
-    if ancestors.iter().any(extension_root) {
-        return None;
-    }
-    if extension_root(node) {
-        return Some(ExtensionContentKind::Element);
-    }
-    node.attributes
+    let kind = if extension_root(node) {
+        ExtensionContentKind::Element
+    } else if node
+        .attributes
         .iter()
         .any(|attr| extension_attribute(&attr.name))
-        .then_some(ExtensionContentKind::Attributes)
+    {
+        ExtensionContentKind::Attributes
+    } else {
+        return None;
+    };
+    (!ancestors.iter().any(extension_root)).then_some(kind)
 }
 
 /// Called once per original XML part. The observer sees raw MC branches before
@@ -451,13 +453,18 @@ pub(super) fn inventory(
     let limits = remaining_xml_limits(budget)?;
     let before = output.len();
     let result = parse_xml_inventory_with_observer(bytes, &limits, |node, ancestors| {
+        let alternatives = cell_metadata::reference_alternatives(node, ancestors);
+        let kind = content_kind(node, ancestors);
+        if alternatives.is_none() && kind.is_none() {
+            return Ok(());
+        }
         if inside_decoration(node, ancestors) {
             return Ok(());
         }
-        if let Some(alternatives) = cell_metadata::reference_alternatives(node, ancestors) {
+        if let Some(alternatives) = alternatives {
             cell_metadata::mark_reference(part, alternatives, features);
         }
-        match content_kind(node, ancestors) {
+        match kind {
             Some(kind) => record(node, ancestors, kind, part, output, budget),
             None => Ok(()),
         }
@@ -504,14 +511,19 @@ struct ObservedExtension {
 
 impl ObservedPart {
     pub(super) fn observe(&mut self, node: &XmlNode, ancestors: &[XmlNode]) {
+        let alternatives = cell_metadata::reference_alternatives(node, ancestors);
+        let kind = content_kind(node, ancestors);
+        if alternatives.is_none() && kind.is_none() {
+            return;
+        }
         if inside_decoration(node, ancestors) {
             return;
         }
-        if let Some(alternatives) = cell_metadata::reference_alternatives(node, ancestors) {
+        if let Some(alternatives) = alternatives {
             self.metadata_alternatives =
                 Some(self.metadata_alternatives.unwrap_or(false) || alternatives);
         }
-        let Some(kind) = content_kind(node, ancestors) else {
+        let Some(kind) = kind else {
             return;
         };
         // Open ancestors keep their start-tag attributes; only their children
