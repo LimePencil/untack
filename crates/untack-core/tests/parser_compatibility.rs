@@ -2,12 +2,14 @@
 
 use std::{
     collections::BTreeMap,
+    fs,
     io::{Cursor, Write},
+    sync::atomic::{AtomicU64, Ordering},
 };
 use untack_core::{
     content::extract_saved_values_bytes,
     export::markdown,
-    extract::extract_bytes,
+    extract::{SheetInventory, extract_bytes, extract_sheet_inventory_path},
     limits::Limits,
     model::{CellValue, CoreProperties, CoverageStatus, DateSystem, NameScope, RawValue, Workbook},
     package::PackageError,
@@ -67,6 +69,126 @@ fn status(workbook: &Workbook, feature: &str) -> CoverageStatus {
 fn append(parts: &mut BTreeMap<String, String>, part: &str, end: &str, xml: &str) {
     let body = parts.get_mut(part).unwrap();
     *body = body.replace(end, &format!("{xml}{end}"));
+}
+
+fn inventory_from_bytes(bytes: &[u8], limits: &Limits) -> Result<SheetInventory, PackageError> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let path = std::env::temp_dir().join(format!(
+        "untack-inventory-{}-{}.xlsx",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::write(&path, bytes).unwrap();
+    let result = extract_sheet_inventory_path(&path, limits);
+    fs::remove_file(&path).unwrap();
+    result
+}
+
+fn inventory_styles(parts: &mut BTreeMap<String, String>) {
+    append(
+        parts,
+        "xl/_rels/workbook.xml.rels",
+        "</Relationships>",
+        &format!(r#"<Relationship Id="style" Type="{REL}/styles" Target="styles.xml"/>"#),
+    );
+    parts.insert(
+        "xl/styles.xml".into(),
+        format!(
+            r#"<styleSheet xmlns="{MAIN}"><cellStyleXfs><xf numFmtId="0"/></cellStyleXfs>
+            <cellXfs><xf/><xf numFmtId="0" xfId="0" applyNumberFormat="1"/><xf xfId="999"/></cellXfs></styleSheet>"#
+        ),
+    );
+}
+
+#[test]
+fn sheet_inventory_counts_styled_blanks_and_preserves_late_validation() {
+    let mut parts = parts(
+        r#"<dimension ref="A1"/>
+        <cols><col min="2" max="2" style="2"/></cols>
+        <sheetData>
+          <row r="3"><c r="D3" s="1"/><c r="A3" s="0"/><c/><c r="C3"><f t="shared" si="7"/><v>5</v></c></row>
+          <row r="4"><c r="A4" s="99"/><c r="B4" s="-0"/><c r="XFD4" s="0"/></row>
+        </sheetData>
+        <mergeCells><mergeCell ref="A3:B3"/></mergeCells>"#,
+    );
+    inventory_styles(&mut parts);
+    let bytes = bytes(parts);
+    let limits = Limits::default();
+    let canonical = extract_bytes(bytes.clone(), &limits).unwrap();
+    let inventory = inventory_from_bytes(&bytes, &limits).unwrap();
+    assert_eq!(inventory, SheetInventory::from(&canonical));
+    assert_eq!(inventory.sheets[0].stored_cell_count, 7);
+    assert_eq!(inventory.sheets[0].merged_range_count, 1);
+    assert_eq!(
+        inventory.sheets[0].observed_bounds.unwrap().to_string(),
+        "A3:XFD4"
+    );
+    for limits in [
+        Limits {
+            max_cells: 6,
+            ..Limits::default()
+        },
+        Limits {
+            max_xml_nodes: 15,
+            ..Limits::default()
+        },
+    ] {
+        let expected = extract_bytes(bytes.clone(), &limits)
+            .err()
+            .unwrap()
+            .to_string();
+        assert_eq!(
+            inventory_from_bytes(&bytes, &limits)
+                .unwrap_err()
+                .to_string(),
+            expected,
+        );
+    }
+}
+
+#[test]
+fn duplicate_cell_errors_include_preceding_styled_blanks() {
+    let mut parts = parts(
+        r#"<sheetData><row r="3"><c r="B3" s="0"/><c r="A3" s="0"/><c><v>1</v></c></row></sheetData>"#,
+    );
+    inventory_styles(&mut parts);
+    let bytes = bytes(parts);
+    let error = inventory_from_bytes(&bytes, &Limits::default()).unwrap_err();
+    assert!(matches!(error, PackageError::MalformedPackage(_)));
+    assert!(error.to_string().contains("duplicate cell B3"));
+}
+
+#[test]
+fn comments_and_raw_cell_metadata_keep_canonical_sheet_inventory() {
+    let mut parts = parts(
+        r#"<sheetData><row r="1"><c r="A1" s="0"/><c r="G1" s="0" cm="3"/></row></sheetData>"#,
+    );
+    inventory_styles(&mut parts);
+    parts.insert(
+        "xl/worksheets/_rels/sheet1.xml.rels".into(),
+        format!(
+            r#"<Relationships xmlns="{PACKAGE_REL}"><Relationship Id="comments" Type="{REL}/comments" Target="../comments1.xml"/></Relationships>"#
+        ),
+    );
+    parts.insert(
+        "xl/comments1.xml".into(),
+        format!(
+            r#"<comments xmlns="{MAIN}"><commentList><comment ref="A1"><text><t>Saved</t></text></comment>
+            <comment ref="D1"><text><t>Standalone</t></text></comment></commentList></comments>"#
+        ),
+    );
+    let bytes = bytes(parts);
+    let limits = Limits::default();
+    let canonical = extract_bytes(bytes.clone(), &limits).unwrap();
+    assert_eq!(canonical.sheets[0].cells[0].comments[0].text, "Saved");
+    assert_eq!(
+        canonical.sheets[0].unattached_comments[0].comment.text,
+        "Standalone"
+    );
+    assert_eq!(
+        inventory_from_bytes(&bytes, &limits).unwrap(),
+        SheetInventory::from(&canonical)
+    );
 }
 
 #[test]

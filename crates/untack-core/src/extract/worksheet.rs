@@ -5,7 +5,10 @@ use super::strings::{
     SharedString, count_rich_text, record_rich_text, rich_text, rich_text_evidence,
     rich_text_projection,
 };
-use super::styles::{NumberFormatIndex, WorkbookStyles, resolve_inherited_formats};
+use super::styles::{
+    BaseNumberFormat, NumberFormatIndex, WorkbookStyles, base_number_format,
+    resolve_inherited_formats,
+};
 use super::{
     Budget, Features, TIME_CHECK_INTERVAL, boolean, can_recover_part, cell_metadata, children,
     clone_raw, copied, copied_option, count_hint, counted_attributes, diagnostic, drawing_text,
@@ -548,6 +551,7 @@ fn parse_row(
     budget: &mut Budget<'_>,
     features: &mut Features,
     row_ids: &mut SeenIds,
+    mut omitted_cells: Option<&mut u64>,
 ) -> Result<(), PackageError> {
     // The row index is optional. Its default follows the preceding row in
     // document order, including explicit indices and empty rows.
@@ -573,6 +577,10 @@ fn parse_row(
     budget.metadata_item()?;
     sheet.rows.push(metadata);
     let mut cell_ids = SeenIds::default();
+    // Inventory tracks duplicate addresses even when it omits their records.
+    let mut inventory_columns = omitted_cells
+        .is_some()
+        .then(|| [0u64; MAX_COLUMNS.div_ceil(64) as usize]);
     let first_cell = sheet.cells.len();
     let mut previous_column = Some(0);
     let mut marked = false;
@@ -624,46 +632,88 @@ fn parse_row(
             continue;
         };
         previous_column = Some(cell_address.column());
-        let cell = parse_cell(
-            node,
-            Citation {
-                hash,
-                sheet_id: &sheet.id,
-                part: &sheet.part,
-                address: cell_address,
-            },
-            inputs,
-            budget,
-            &mut sheet.diagnostics,
-            features,
-            inherited_row_style,
-        )?;
-        if cell.address.row() != index {
+        let cell = if omitted_cells.is_some()
+            && reference.is_some()
+            && can_omit_inventory_blank(node, inputs)
+        {
+            None
+        } else {
+            Some(parse_cell(
+                node,
+                Citation {
+                    hash,
+                    sheet_id: &sheet.id,
+                    part: &sheet.part,
+                    address: cell_address,
+                },
+                inputs,
+                budget,
+                &mut sheet.diagnostics,
+                features,
+                inherited_row_style,
+            )?)
+        };
+        if cell_address.row() != index {
             return Err(malformed(format!(
-                "cell {} is outside containing row {index}",
-                cell.address
+                "cell {cell_address} is outside containing row {index}"
             )));
         }
-        // Rows contain one index, so columns identify cells; every inserted
-        // cell is pushed after first_cell before the next insertion.
-        if !cell_ids.insert(cell.address.column(), || {
-            sheet.cells[first_cell..]
-                .iter()
-                .map(|cell| cell.address.column())
-                .collect()
-        }) {
+        let new_address = if let Some(columns) = &mut inventory_columns {
+            let column = (cell_address.column() - 1) as usize;
+            let bit = 1 << (column % 64);
+            let word = &mut columns[column / 64];
+            let fresh = *word & bit == 0;
+            *word |= bit;
+            fresh
+        } else {
+            cell_ids.insert(cell_address.column(), || {
+                sheet.cells[first_cell..]
+                    .iter()
+                    .map(|cell| cell.address.column())
+                    .collect()
+            })
+        };
+        if !new_address {
             return Err(malformed(format!(
                 "duplicate cell {} in {}",
-                cell.address, sheet.part
+                cell_address, sheet.part
             )));
         }
         sheet.observed_bounds = Some(match sheet.observed_bounds {
-            Some(bounds) => bounds.include(cell.address),
-            None => CellRange::single(cell.address),
+            Some(bounds) => bounds.include(cell_address),
+            None => CellRange::single(cell_address),
         });
-        sheet.cells.push(cell);
+        if let Some(cell) = cell {
+            sheet.cells.push(cell);
+        } else if let Some(count) = &mut omitted_cells {
+            **count += 1;
+        }
     }
     Ok(())
+}
+
+fn can_omit_inventory_blank(node: &XmlNode, inputs: &CellInputs<'_>) -> bool {
+    // The caller has already resolved r. The only other allowed attribute is
+    // an explicit style which needs no model text, inheritance or diagnostics.
+    if !node.children.is_empty() || !node.text.is_empty() || node.attributes.len() != 2 {
+        return false;
+    }
+    let Some(index) = node
+        .attr("s")
+        .map(scalar_text)
+        .and_then(|s| s.parse::<u32>().ok())
+    else {
+        return false;
+    };
+    let Some(format) = inputs.styles.cell_formats.get(index as usize) else {
+        return false;
+    };
+    matches!(
+        base_number_format(format, &inputs.styles.cell_style_formats),
+        BaseNumberFormat::Direct
+    ) && format
+        .number_format_id
+        .is_none_or(|id| id <= 163 && inputs.formats.definition(id).is_none())
 }
 
 fn worksheet_merge(
@@ -773,6 +823,12 @@ pub(super) fn parse_sheet(
         styles,
         formats: workbook_styles.number_formats(),
     };
+    let mut omitted_cells = (budget.sheet_inventory.is_some()
+        && !package
+            .relationships_for(&sheet.part)
+            .iter()
+            .any(|rel| standard_relationship(rel, "comments")))
+    .then_some(0);
     let mut on_row = |row: &XmlNode| {
         parse_row(
             row,
@@ -782,6 +838,7 @@ pub(super) fn parse_sheet(
             budget,
             features,
             &mut row_ids,
+            omitted_cells.as_mut(),
         )
     };
     // Unchanged original bytes are observed for the package inventory in this
@@ -811,6 +868,7 @@ pub(super) fn parse_sheet(
             features,
             &mut row_ids,
             prepared.as_ref(),
+            omitted_cells.as_mut(),
         )?;
         singleton(&document.root, "hyperlinks")?;
         Ok(document)
@@ -955,6 +1013,12 @@ pub(super) fn parse_sheet(
     if let Some(reader) = content {
         reader.apply(sheet, prepared);
     }
+    if let Some(count) = omitted_cells
+        && count != 0
+        && let Some(counts) = &mut budget.sheet_inventory
+    {
+        counts.insert(sheet.order, count);
+    }
     Ok(SheetRead::Available(comment_parts, observed))
 }
 
@@ -967,6 +1031,7 @@ fn parse_worksheet_metadata(
     features: &mut Features,
     row_ids: &mut SeenIds,
     prepared: Option<&crate::content::PreparedSheet>,
+    mut omitted_cells: Option<&mut u64>,
 ) -> Result<(), PackageError> {
     budget.check_time()?;
     if root.local_name() != "worksheet" || !spreadsheet(root) {
@@ -999,7 +1064,16 @@ fn parse_worksheet_metadata(
     // than silently dropping them; consume these effective rows once here.
     if let Some(data) = singleton(root, "sheetData")? {
         for row in children(data, "row") {
-            parse_row(row, sheet, inputs, hash, budget, features, row_ids)?;
+            parse_row(
+                row,
+                sheet,
+                inputs,
+                hash,
+                budget,
+                features,
+                row_ids,
+                omitted_cells.as_deref_mut(),
+            )?;
         }
     }
     if let Some(prepared) = prepared {
