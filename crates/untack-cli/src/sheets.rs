@@ -2,33 +2,21 @@
 
 use serde::Serialize;
 use untack_core::{
-    address::CellRange,
+    extract::{SheetInventory, SheetSummary},
     model::{CoverageStatus, ExtractionStatus, FileHash, SheetVisibility, Workbook},
     query::{self, CoverageOverview, QueryError, ResponseStatus},
 };
 
 #[derive(Serialize)]
-struct Inventory<'a> {
+struct Inventory {
     schema_version: &'static str,
     operation: &'static str,
-    file_hash: &'a FileHash,
+    file_hash: FileHash,
     extraction_status: ExtractionStatus,
     coverage: CoverageOverview,
     include_hidden: bool,
     response_status: ResponseStatus,
-    sheets: Vec<SheetSummary<'a>>,
-}
-
-#[derive(Serialize)]
-struct SheetSummary<'a> {
-    id: &'a str,
-    name: &'a str,
-    order: u32,
-    visibility: SheetVisibility,
-    declared_bounds: Option<CellRange>,
-    observed_bounds: Option<CellRange>,
-    stored_cell_count: usize,
-    merged_range_count: usize,
+    sheets: Vec<SheetSummary>,
 }
 
 pub fn inventory_json(
@@ -36,24 +24,23 @@ pub fn inventory_json(
     include_hidden: bool,
     max_output_bytes: u64,
 ) -> Result<Vec<u8>, QueryError> {
-    // Extraction limits bound the number of sheets. Borrow names and identities;
-    // cell contents and metadata do not need cloning or per-cell inspection.
-    let mut sheets: Vec<_> = workbook
-        .sheets
-        .iter()
-        .filter(|sheet| include_hidden || sheet.visibility == SheetVisibility::Visible)
-        .map(|sheet| SheetSummary {
-            id: &sheet.id,
-            name: &sheet.name,
-            order: sheet.order,
-            visibility: sheet.visibility,
-            declared_bounds: sheet.declared_bounds,
-            observed_bounds: sheet.observed_bounds,
-            stored_cell_count: sheet.cells.len(),
-            merged_range_count: sheet.merges.len(),
-        })
-        .collect();
-    sheets.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| a.id.cmp(b.id)));
+    summary_json(
+        SheetInventory::from(workbook),
+        include_hidden,
+        max_output_bytes,
+    )
+}
+
+pub fn summary_json(
+    inventory: SheetInventory,
+    include_hidden: bool,
+    max_output_bytes: u64,
+) -> Result<Vec<u8>, QueryError> {
+    let mut sheets = inventory.sheets;
+    if !include_hidden {
+        sheets.retain(|sheet| sheet.visibility == SheetVisibility::Visible);
+    }
+    sheets.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| a.id.cmp(&b.id)));
     let mut coverage = CoverageOverview {
         extracted: 0,
         present_but_unsupported: 0,
@@ -61,8 +48,8 @@ pub fn inventory_json(
         unverified: 0,
         details_operation: "inspect".into(),
     };
-    for feature in &workbook.coverage {
-        match feature.status {
+    for status in inventory.coverage {
+        match status {
             CoverageStatus::Extracted => coverage.extracted += 1,
             CoverageStatus::PresentButUnsupported => coverage.present_but_unsupported += 1,
             CoverageStatus::NotPresent => coverage.not_present += 1,
@@ -73,8 +60,8 @@ pub fn inventory_json(
         &Inventory {
             schema_version: "untack.sheets.v1",
             operation: "sheets",
-            file_hash: &workbook.source.sha256,
-            extraction_status: workbook.extraction_status,
+            file_hash: inventory.file_hash,
+            extraction_status: inventory.extraction_status,
             coverage,
             include_hidden,
             response_status: ResponseStatus::Complete,
