@@ -79,6 +79,10 @@ impl<'a> DataTables<'a> {
         self.unlinked.get(&address).map(|pointer| pointer.anchor)
     }
 
+    pub fn has_unlinked(&self) -> bool {
+        !self.unlinked.is_empty()
+    }
+
     pub fn validate_unlinked(
         &self,
         cells: &BTreeMap<CellAddress, Cell>,

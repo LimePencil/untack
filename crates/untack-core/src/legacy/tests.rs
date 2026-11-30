@@ -419,6 +419,32 @@ fn chart_cache_coordinates_are_skipped_without_creating_worksheet_cells() {
 }
 
 #[test]
+fn disordered_biff_cells_preserve_values_evidence_and_sorted_addresses() {
+    let later = numeric(4, 0, 5.);
+    let first = numeric(0, 0, 1.);
+    let last = numeric(7, 0, 8.);
+    let workbook = parse(&biff8_stream(
+        Vec::new(),
+        vec![later.clone(), first.clone(), last.clone()],
+        0,
+    ));
+    let cells = &workbook.sheets[0].cells;
+    assert_eq!(cells.len(), 3);
+    for (cell, (address, value, record)) in
+        cells
+            .iter()
+            .zip([("A1", 1., first), ("A5", 5., later), ("A8", 8., last)])
+    {
+        assert_eq!(cell.address.to_string(), address);
+        assert_eq!(cell.stored.value, Some(CellValue::Number(value)));
+        assert_eq!(
+            cell.binary_source.as_ref().unwrap().raw_hex,
+            hex::encode(record)
+        );
+    }
+}
+
+#[test]
 fn same_xf_blank_reconciliation_preserves_both_sources_in_either_order() {
     let blank = record(0x201, &[0; 6]);
     let number = numeric(0, 0, 4.);
