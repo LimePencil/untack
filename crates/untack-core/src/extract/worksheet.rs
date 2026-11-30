@@ -10,12 +10,13 @@ use super::styles::{
     resolve_inherited_formats,
 };
 use super::{
-    Budget, Features, TIME_CHECK_INTERVAL, boolean, can_recover_part, cell_metadata, children,
-    clone_raw, copied, copied_option, count_hint, counted_attributes, diagnostic, drawing_text,
-    extended_metadata, extensions, global_time_error, internal_target, malformed, mark,
-    optional_bool, optional_uint, range, recover_optional_part, relationship, relationship_id,
-    remaining_xml_limits, required_attr, scalar_text, shared_formulas, sheet_rules, simple_text,
-    singleton, source, spreadsheet, standard_relationship, uint, vendor_extensions, xml_part,
+    Budget, Features, StyledBlankRetention, TIME_CHECK_INTERVAL, boolean, can_recover_part,
+    cell_metadata, children, clone_raw, copied, copied_option, count_hint, counted_attributes,
+    diagnostic, drawing_text, extended_metadata, extensions, global_time_error, internal_target,
+    malformed, mark, optional_bool, optional_uint, range, recover_optional_part, relationship,
+    relationship_id, remaining_xml_limits, required_attr, scalar_text, shared_formulas,
+    sheet_rules, simple_text, singleton, source, spreadsheet, standard_relationship, uint,
+    vendor_extensions, xml_part,
 };
 use crate::address::{AddressError, CellAddress, CellRange, MAX_COLUMNS};
 use crate::limits::Limits;
@@ -543,6 +544,12 @@ impl SeenIds {
     }
 }
 
+#[derive(Default)]
+struct BlankOmission {
+    keep_range: Option<CellRange>,
+    count: u64,
+}
+
 fn parse_row(
     row: &XmlNode,
     sheet: &mut Sheet,
@@ -551,7 +558,7 @@ fn parse_row(
     budget: &mut Budget<'_>,
     features: &mut Features,
     row_ids: &mut SeenIds,
-    mut omitted_cells: Option<&mut u64>,
+    mut blank_omission: Option<&mut BlankOmission>,
 ) -> Result<(), PackageError> {
     // The row index is optional. Its default follows the preceding row in
     // document order, including explicit indices and empty rows.
@@ -577,8 +584,8 @@ fn parse_row(
     budget.metadata_item()?;
     sheet.rows.push(metadata);
     let mut cell_ids = SeenIds::default();
-    // Inventory tracks duplicate addresses even when it omits their records.
-    let mut inventory_columns = omitted_cells
+    // Duplicate detection includes addresses whose records are omitted.
+    let mut seen_columns = blank_omission
         .is_some()
         .then(|| [0u64; MAX_COLUMNS.div_ceil(64) as usize]);
     let first_cell = sheet.cells.len();
@@ -632,9 +639,12 @@ fn parse_row(
             continue;
         };
         previous_column = Some(cell_address.column());
-        let cell = if omitted_cells.is_some()
-            && reference.is_some()
-            && can_omit_inventory_blank(node, inputs)
+        let cell = if blank_omission.as_ref().is_some_and(|omission| {
+            omission
+                .keep_range
+                .is_none_or(|range| !range.contains(cell_address))
+        }) && reference.is_some()
+            && can_omit_styled_blank(node, inputs)
         {
             None
         } else {
@@ -658,7 +668,7 @@ fn parse_row(
                 "cell {cell_address} is outside containing row {index}"
             )));
         }
-        let new_address = if let Some(columns) = &mut inventory_columns {
+        let new_address = if let Some(columns) = &mut seen_columns {
             let column = (cell_address.column() - 1) as usize;
             let bit = 1 << (column % 64);
             let word = &mut columns[column / 64];
@@ -685,14 +695,14 @@ fn parse_row(
         });
         if let Some(cell) = cell {
             sheet.cells.push(cell);
-        } else if let Some(count) = &mut omitted_cells {
-            **count += 1;
+        } else if let Some(omission) = &mut blank_omission {
+            omission.count += 1;
         }
     }
     Ok(())
 }
 
-fn can_omit_inventory_blank(node: &XmlNode, inputs: &CellInputs<'_>) -> bool {
+fn can_omit_styled_blank(node: &XmlNode, inputs: &CellInputs<'_>) -> bool {
     // The caller has already resolved r. The only other allowed attribute is
     // an explicit style which needs no model text, inheritance or diagnostics.
     if !node.children.is_empty() || !node.text.is_empty() || node.attributes.len() != 2 {
@@ -823,12 +833,21 @@ pub(super) fn parse_sheet(
         styles,
         formats: workbook_styles.number_formats(),
     };
-    let mut omitted_cells = (budget.sheet_inventory.is_some()
-        && !package
+    // A comments part can attach a comment to a styled blank.
+    let mut blank_omission = match &budget.styled_blanks {
+        StyledBlankRetention::All => None,
+        StyledBlankRetention::Inventory(_) => Some(BlankOmission::default()),
+        StyledBlankRetention::Range(range) => Some(BlankOmission {
+            keep_range: Some(*range),
+            count: 0,
+        }),
+    }
+    .filter(|_| {
+        !package
             .relationships_for(&sheet.part)
             .iter()
-            .any(|rel| standard_relationship(rel, "comments")))
-    .then_some(0);
+            .any(|rel| standard_relationship(rel, "comments"))
+    });
     let mut on_row = |row: &XmlNode| {
         parse_row(
             row,
@@ -838,7 +857,7 @@ pub(super) fn parse_sheet(
             budget,
             features,
             &mut row_ids,
-            omitted_cells.as_mut(),
+            blank_omission.as_mut(),
         )
     };
     // Unchanged original bytes are observed for the package inventory in this
@@ -868,7 +887,7 @@ pub(super) fn parse_sheet(
             features,
             &mut row_ids,
             prepared.as_ref(),
-            omitted_cells.as_mut(),
+            blank_omission.as_mut(),
         )?;
         singleton(&document.root, "hyperlinks")?;
         Ok(document)
@@ -1013,9 +1032,9 @@ pub(super) fn parse_sheet(
     if let Some(reader) = content {
         reader.apply(sheet, prepared);
     }
-    if let Some(count) = omitted_cells
+    if let Some(BlankOmission { count, .. }) = blank_omission
         && count != 0
-        && let Some(counts) = &mut budget.sheet_inventory
+        && let StyledBlankRetention::Inventory(counts) = &mut budget.styled_blanks
     {
         counts.insert(sheet.order, count);
     }
@@ -1031,7 +1050,7 @@ fn parse_worksheet_metadata(
     features: &mut Features,
     row_ids: &mut SeenIds,
     prepared: Option<&crate::content::PreparedSheet>,
-    mut omitted_cells: Option<&mut u64>,
+    mut blank_omission: Option<&mut BlankOmission>,
 ) -> Result<(), PackageError> {
     budget.check_time()?;
     if root.local_name() != "worksheet" || !spreadsheet(root) {
@@ -1072,7 +1091,7 @@ fn parse_worksheet_metadata(
                 budget,
                 features,
                 row_ids,
-                omitted_cells.as_deref_mut(),
+                blank_omission.as_deref_mut(),
             )?;
         }
     }

@@ -7,7 +7,10 @@ use crate::{
 use std::mem::ManuallyDrop;
 use untack_core::{
     chunks::{self, ChunkError, ChunkPageError, ChunkPageRequest, ChunkSelection},
-    extract::{ExtractOptions, extract_path_with_options, extract_sheet_inventory_path},
+    extract::{
+        ExtractOptions, extract_cells_read_path, extract_path_with_options,
+        extract_sheet_inventory_path,
+    },
     limits::Limits,
     model::{ExtractionStatus, Workbook},
     query::{self, FindRequest, InspectRequest, ReadRequest, ResponseStatus},
@@ -161,6 +164,25 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
         let bytes = sheets::summary_json(inventory, !exclude_hidden, max_output)
             .map_err(|error| (error.code, error.message))?;
         return Ok(CommandOutput::Bytes(bytes, exit));
+    }
+    if password.is_none()
+        && let Command::Read {
+            file,
+            sheet,
+            range,
+            cells_only: true,
+            output,
+        } = cli.command
+    {
+        let snapshot = ManuallyDrop::new(
+            extract_cells_read_path(file, &range, &limits)
+                .map_err(|error| ("extraction_failed".into(), error.to_string()))?,
+        );
+        let selector = sheet.selector().expect("read requires a sheet selector");
+        return query_output(
+            snapshot.read(selector, output.into_options(), &limits),
+            max_output,
+        );
     }
 
     let content_workbook: ManuallyDrop<_>;
@@ -573,8 +595,16 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             };
             return Ok(CommandOutput::Bytes(bytes, extraction_exit));
         }
-    }
-    .map_err(|error| (error.code, error.message))?;
+    };
+    query_output(response, max_output)
+}
+
+fn query_output(
+    response: Result<query::QueryResponse, query::QueryError>,
+    max_output: u64,
+) -> Result<CommandOutput, (String, String)> {
+    let response = response.map_err(|error| (error.code, error.message))?;
+    let extraction_exit = extraction_exit(response.extraction_status);
     let exit = if extraction_exit == 0 && response.response_status == ResponseStatus::Truncated {
         2
     } else {
