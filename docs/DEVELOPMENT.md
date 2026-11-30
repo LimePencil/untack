@@ -116,10 +116,31 @@ The [legacy expansion report](LEGACY_EXPANSION.md) covers 284 additional origina
 
 Run **Release builds** from the GitHub Actions tab using the branch or commit
 you intend to release. The workflow builds the locked Rust workspace for Linux
-x86-64, Apple silicon macOS, Windows x86-64, and WASI Preview 1. Each job extracts
-its archive and runs the packaged CLI against the bundled workbook. The WASI
-job also checks the Node.js Markdown API against OOXML and Cell8 workbooks.
+x86-64 (GNU and static musl), Apple silicon macOS, Windows x86-64, and WASI
+Preview 1. Each job extracts its archive and runs the packaged CLI against a
+bundled workbook. The WASI job also checks the Node.js Markdown API against
+OOXML and Cell8 workbooks.
 
-Download all four archives from that run. Attach them and their SHA-256
+The Linux jobs also run the extracted CLI and bundled workbooks in Docker.
+The GNU archive runs in Ubuntu 22.04. The static musl archive runs in Ubuntu
+20.04 and AlmaLinux 8. The musl archive includes the
+[musl 1.2.5 copyright notice](../third_party/MUSL-1.2.5-COPYRIGHT.txt) for the
+libc bundled with the pinned Rust toolchain.
+
+To package and verify the musl archive locally, run the following on Linux
+x86-64 with Docker available. To check the GNU runtime, set `target` to
+`x86_64-unknown-linux-gnu` on a build host that produces a binary compatible with
+Ubuntu 22.04.
+
+```bash
+target=x86_64-unknown-linux-musl
+rustup target add "$target"
+cargo build --locked --release -p untack-cli --target "$target"
+python3 scripts/package_release.py --target "$target" \
+  --binary "target/$target/release/untack" --output data/release-assets \
+  --verify-linux-runtime
+```
+
+Download all five archives from that run. Attach them and their SHA-256
 checksums to a GitHub release draft that targets the same commit. Keep the draft
 until the release is ready to publish.

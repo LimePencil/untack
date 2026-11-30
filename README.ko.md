@@ -14,6 +14,8 @@ Untack은 네이티브 Cell8 형식의 한셀 통합 문서와 Excel 통합 문�
 
 [GitHub 릴리스](https://github.com/LimePencil/untack/releases)에서 사용 중인 플랫폼에 맞는 CLI 압축 파일을 내려받으세요. 파일의 SHA-256 해시를 릴리스 페이지의 `SHA256SUMS`와 대조하세요. 압축을 푼 뒤 실행 파일이 들어 있는 디렉터리에서 터미널을 여세요. 압축 파일에 네이티브 Cell8 예제가 들어 있지 않으면 [linked-report-native.cell](fixtures/hancell/linked-report-native.cell?raw=1)을 같은 디렉터리에 내려받으세요.
 
+Linux x86-64용 `x86_64-unknown-linux-gnu` 빌드는 Ubuntu 22.04에서 검증합니다. 정적으로 링크한 `x86_64-unknown-linux-musl` 빌드는 glibc 없이 실행됩니다. Ubuntu 20.04나 AlmaLinux 8처럼 오래된 시스템에서는 릴리스에 musl 빌드가 있으면 그 빌드를 사용하세요.
+
 예제 보고서는 다른 통합 문서를 참조합니다. 보고서 자체에 저장된 수식 계산 결과 6개를 읽습니다.
 
 **Linux 또는 macOS**
