@@ -11,6 +11,15 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE_FIXTURE = ROOT / "fixtures/hancell/linked-report-native.cell"
+LINUX_RUNTIME_IMAGES = {
+    "x86_64-unknown-linux-gnu": (
+        "ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb",
+    ),
+    "x86_64-unknown-linux-musl": (
+        "ubuntu:20.04@sha256:8feb4d8ca5354def3d8fce243717141ce31e2c428701f6682bd2fafe15388214",
+        "almalinux:8@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342",
+    ),
+}
 
 
 def cargo(*args):
@@ -41,20 +50,26 @@ def copy_dependency_licenses(target, destination, packages_to_ship):
             copy(path, folder / path.name)
 
 
-def verify_archive(folder, exe, version):
-    binary = folder / exe
-    output = subprocess.check_output([binary, "--version"], cwd=folder, text=True).strip()
+def verify_archive(folder, exe, version, linux_image=None):
+    command = [folder / exe]
+    if linux_image is not None:
+        command = [
+            "docker", "run", "--rm", "--platform", "linux/amd64", "--network", "none",
+            "--mount", f"type=bind,source={folder},target=/archive,readonly",
+            "--workdir", "/archive", linux_image, f"./{exe}",
+        ]
+    output = subprocess.check_output([*command, "--version"], cwd=folder, text=True).strip()
     if output != f"untack {version}":
         raise SystemExit(f"Unexpected binary version: {output}")
     match = json.loads(subprocess.check_output(
-        [binary, "find", "settlement.cell", "--query", "Travel allowance", "--context", "0"],
+        [*command, "find", "settlement.cell", "--query", "Travel allowance", "--context", "0"],
         cwd=folder, text=True, encoding="utf-8"))
     locations = [(item["source"]["sheet_id"], item["source"]["range"])
                  for item in match["items"]]
     if locations != [("sheet:2", "A3")]:
         raise SystemExit(f"Unexpected bundled workbook match: {locations}")
     document = json.loads(subprocess.check_output(
-        [binary, "read", "settlement.cell", "--sheet", "sheet:2", "--range", "B3:C3",
+        [*command, "read", "settlement.cell", "--sheet", "sheet:2", "--range", "B3:C3",
          "--cells-only"], cwd=folder, text=True, encoding="utf-8"))
     values = {item["source"]["range"]: item["data"]["formula"]["cache"]["raw"]["text"]
               for item in document["items"]}
@@ -64,7 +79,7 @@ def verify_archive(folder, exe, version):
         raise SystemExit("Bundled workbook citations disagree on the file hash")
 
     result = subprocess.run(
-        [binary, "read", NATIVE_FIXTURE.name, "--sheet", "Linked Report", "--range", "B2:B7",
+        [*command, "read", NATIVE_FIXTURE.name, "--sheet", "Linked Report", "--range", "B2:B7",
          "--cells-only"], cwd=folder, capture_output=True, text=True, encoding="utf-8")
     if result.returncode != 2:
         raise SystemExit(
@@ -101,10 +116,14 @@ def main():
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--wasm-module", type=Path)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--verify-linux-runtime", action="store_true",
+                        help="also verify the extracted Linux x86-64 archive in Docker")
     args = parser.parse_args()
     wasm = args.target == "wasm32-wasip1"
     if wasm != (args.wasm_module is not None):
         parser.error("--wasm-module is required for wasm32-wasip1 and only accepted for that target")
+    if args.verify_linux_runtime and args.target not in LINUX_RUNTIME_IMAGES:
+        parser.error("--verify-linux-runtime requires a Linux x86-64 release target")
     metadata = json.loads(cargo("metadata", "--locked", "--no-deps", "--format-version", "1"))
     version = next(pkg["version"] for pkg in metadata["packages"] if pkg["name"] == "untack-cli")
     windows = "windows" in args.target
@@ -127,6 +146,8 @@ def main():
             copy(NATIVE_FIXTURE, folder)
         for notice in ("UNICODE-LICENSE.txt", "UNICODE-NOTICE.txt"):
             copy(ROOT / "third_party" / notice, folder)
+        if args.target == "x86_64-unknown-linux-musl":
+            copy(ROOT / "third_party/MUSL-1.2.5-COPYRIGHT.txt", folder)
         copy_dependency_licenses(args.target, folder / "licenses", packages_to_ship)
         archive = make_archive(str(args.output.resolve() / name), "zip" if windows else "gztar",
                                root_dir=tmp, base_dir=name)
@@ -137,6 +158,10 @@ def main():
                             version], check=True)
         else:
             verify_archive(extracted / name, exe, version)
+            if args.verify_linux_runtime:
+                for image in LINUX_RUNTIME_IMAGES[args.target]:
+                    print(f"Verifying {name} in {image}", flush=True)
+                    verify_archive(extracted / name, exe, version, linux_image=image)
     print(archive)
 
 

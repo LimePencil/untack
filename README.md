@@ -14,6 +14,8 @@ Cell results include saved values, formula evidence, and a citation with the ori
 
 Download the CLI archive for your platform from [GitHub Releases](https://github.com/LimePencil/untack/releases). Compare the archive's SHA-256 hash with `SHA256SUMS` on the release page. Extract the archive and open a terminal in the directory that contains the executable. If the archive does not include the native Cell8 sample, download [linked-report-native.cell](fixtures/hancell/linked-report-native.cell?raw=1) into that directory.
 
+On Linux x86-64, the `x86_64-unknown-linux-gnu` archive is tested on Ubuntu 22.04. The static `x86_64-unknown-linux-musl` archive runs without glibc. When available, use it on older systems such as Ubuntu 20.04 or AlmaLinux 8.
+
 The sample report links to another workbook. Read the six formula results saved in the report itself.
 
 **Linux or macOS**
