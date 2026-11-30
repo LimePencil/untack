@@ -1,6 +1,6 @@
 use crate::{
     args::{Cli, Command, FormulaViewArg, SheetArgs, TableFormat},
-    images,
+    canonical, images,
     input::{check_output_limit, load_limits, read_password},
     output, session, sheets,
 };
@@ -16,7 +16,7 @@ use untack_core::{
 
 pub(crate) enum CommandOutput {
     Bytes(Vec<u8>, u8),
-    Session(u8),
+    Written(u8),
 }
 
 fn extraction_exit(status: ExtractionStatus) -> u8 {
@@ -46,17 +46,17 @@ pub(crate) fn run(cli: Cli) -> Result<CommandOutput, (String, String)> {
                 max_requests,
                 max_request_bytes,
             )
-            .map(CommandOutput::Session);
+            .map(CommandOutput::Written);
         }
         command => Cli {
             command,
             password_file: cli.password_file,
         },
     };
-    run_workbook(cli).map(|(bytes, status)| CommandOutput::Bytes(bytes, status))
+    run_workbook(cli)
 }
 
-fn run_workbook(cli: Cli) -> Result<(Vec<u8>, u8), (String, String)> {
+fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
     let cli = Cli {
         password_file: cli.password_file,
         command: match cli.command {
@@ -160,7 +160,7 @@ fn run_workbook(cli: Cli) -> Result<(Vec<u8>, u8), (String, String)> {
         let exit = extraction_exit(inventory.extraction_status);
         let bytes = sheets::summary_json(inventory, !exclude_hidden, max_output)
             .map_err(|error| (error.code, error.message))?;
-        return Ok((bytes, exit));
+        return Ok(CommandOutput::Bytes(bytes, exit));
     }
 
     let content_workbook: ManuallyDrop<_>;
@@ -242,7 +242,7 @@ fn run_workbook(cli: Cli) -> Result<(Vec<u8>, u8), (String, String)> {
                     (0, ResponseStatus::Truncated) => 2,
                     (exit, _) => exit,
                 };
-                return Ok((page.bytes, exit));
+                return Ok(CommandOutput::Bytes(page.bytes, exit));
             }
             let jsonl = if include_pictures {
                 chunks::jsonl_with_pictures
@@ -279,7 +279,7 @@ fn run_workbook(cli: Cli) -> Result<(Vec<u8>, u8), (String, String)> {
             } else {
                 document
             };
-            return Ok((bytes, extraction_exit));
+            return Ok(CommandOutput::Bytes(bytes, extraction_exit));
         }
         Command::Images {
             file,
@@ -309,7 +309,7 @@ fn run_workbook(cli: Cli) -> Result<(Vec<u8>, u8), (String, String)> {
                 (0, true) => 2,
                 (exit, _) => exit,
             };
-            return Ok((bytes, exit));
+            return Ok(CommandOutput::Bytes(bytes, exit));
         }
         Command::Export {
             file,
@@ -336,14 +336,14 @@ fn run_workbook(cli: Cli) -> Result<(Vec<u8>, u8), (String, String)> {
             } else {
                 document.into_bytes()
             };
-            return Ok((bytes, extraction_exit));
+            return Ok(CommandOutput::Bytes(bytes, extraction_exit));
         }
         Command::View { .. } => unreachable!("view was normalized to HTML read-table"),
         Command::Session { .. } => unreachable!("session uses streaming dispatch"),
         Command::Sheets { exclude_hidden, .. } => {
             let bytes = sheets::inventory_json(&workbook, !exclude_hidden, max_output)
                 .map_err(|error| (error.code, error.message))?;
-            return Ok((bytes, extraction_exit));
+            return Ok(CommandOutput::Bytes(bytes, extraction_exit));
         }
         Command::Charts { output, sheet, .. } => {
             query::charts(workbook, &output.into_options(), sheet.selector(), &limits)
@@ -426,15 +426,13 @@ fn run_workbook(cli: Cli) -> Result<(Vec<u8>, u8), (String, String)> {
             }
         }
         Command::Extract { charts, .. } => {
-            let bytes = query::bounded_json(&workbook, max_output).map_err(|error| {
-                let message = if charts && error.code == "output_limit" {
-                    "canonical JSON exceeds the output budget. Use charts to recover saved chart data. Use inspect, find, or read for other evidence, or raise the configured output limit.".into()
-                } else {
-                    error.message
-                };
-                (error.code, message)
+            canonical::write_stdout(workbook, max_output).map_err(|mut error| {
+                if charts && error.0 == "output_limit" {
+                    error.1 = "canonical JSON exceeds the output budget. Use charts to recover saved chart data. Use inspect, find, or read for other evidence, or raise the configured output limit.".into();
+                }
+                error
             })?;
-            return Ok((bytes, extraction_exit));
+            return Ok(CommandOutput::Written(extraction_exit));
         }
         Command::Tables {
             sheet,
@@ -471,7 +469,7 @@ fn run_workbook(cli: Cli) -> Result<(Vec<u8>, u8), (String, String)> {
                 .map_err(|error| ("table_request_failed".into(), error.to_string()))?;
             let bytes = query::bounded_json(&result, max_output)
                 .map_err(|error| (error.code, error.message))?;
-            return Ok((bytes, extraction_exit));
+            return Ok(CommandOutput::Bytes(bytes, extraction_exit));
         }
         Command::ReadTable {
             file,
@@ -545,7 +543,7 @@ fn run_workbook(cli: Cli) -> Result<(Vec<u8>, u8), (String, String)> {
                     formula_view,
                     max_output,
                 )?;
-                return Ok((bytes, extraction_exit));
+                return Ok(CommandOutput::Bytes(bytes, extraction_exit));
             }
             let bytes = match format {
                 TableFormat::Markdown => {
@@ -573,7 +571,7 @@ fn run_workbook(cli: Cli) -> Result<(Vec<u8>, u8), (String, String)> {
                         .map_err(|error| (error.code, error.message))?
                 }
             };
-            return Ok((bytes, extraction_exit));
+            return Ok(CommandOutput::Bytes(bytes, extraction_exit));
         }
     }
     .map_err(|error| (error.code, error.message))?;
@@ -584,7 +582,7 @@ fn run_workbook(cli: Cli) -> Result<(Vec<u8>, u8), (String, String)> {
     };
     let bytes =
         query::bounded_json(&response, max_output).map_err(|error| (error.code, error.message))?;
-    Ok((bytes, exit))
+    Ok(CommandOutput::Bytes(bytes, exit))
 }
 
 fn sheet_id<'a>(
