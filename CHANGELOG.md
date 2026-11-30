@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Retain an explicit prefix of BIFF8 and Cell8 worksheets with `sheetLimit`.
+- Build the WASI artifacts with stable source paths.
+
 - Read a compact, bounded sheet view with `loadUntackSpreadsheet()`. Open a
   snapshot once and read selected sheets or row ranges without reopening the
   workbook.
