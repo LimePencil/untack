@@ -251,6 +251,45 @@ fn legacy_source_sheet_selection_keeps_slots_and_checks_encryption() {
 }
 
 #[test]
+fn legacy_snapshot_can_retain_a_prefix_of_an_over_limit_catalog() {
+    let defaults = Limits::default();
+    for cell8 in [false, true] {
+        let sheets = vec![vec![number(cell8, 0, 0, 13.0)]; 257];
+        let bytes = compound(&workbook(cell8, &[], &sheets));
+        assert!(matches!(
+            extract_bytes(bytes.clone(), &defaults),
+            Err(PackageError::Limit(_))
+        ));
+        let limits = Limits {
+            max_cells: 1,
+            ..Limits::default()
+        };
+        let options = OpenOptions {
+            sheet_limit: std::num::NonZeroU32::new(100),
+            sheet_indices: Some(vec![0, 100, 256]),
+            ..OpenOptions::default()
+        };
+        let snapshot = spreadsheet::extract_bytes_with_options(bytes, &limits, options).unwrap();
+        let view: serde_json::Value = serde_json::from_slice(
+            &snapshot
+                .bounded_json(Selection::default(), &limits)
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(view["sheet_count"], 100);
+        assert_eq!(view["sheets"][0]["cells"][0][2], "13");
+        assert_eq!(view["sheets"][99]["cells"], serde_json::json!([]));
+        assert!(
+            view["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| item["code"] == "sheet_limit_reached")
+        );
+    }
+}
+
+#[test]
 fn stored_biff_xf_records_consume_the_metadata_allowance() {
     for cell8 in [false, true] {
         let stream = workbook(

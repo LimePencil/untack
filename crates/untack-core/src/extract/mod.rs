@@ -538,6 +538,7 @@ fn legacy_content(
             include_charts: budget.include_charts,
             recover_value_columns: budget.snapshot_options.recover_sheets,
             sheet_indices: budget.snapshot_options.sheet_indices.as_deref(),
+            sheet_limit: budget.snapshot_options.sheet_limit,
         },
     )
     .map_err(|error| global_time_error(error, budget))?;

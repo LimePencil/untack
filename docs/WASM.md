@@ -78,16 +78,17 @@ and slots, with empty content for sheets outside the selection. Pass
 both the direct reader and `open()`. Older BIFF readers may decode worksheet
 content to build the catalog.
 
-For OOXML input, pass `sheetLimit` when opening to retain at most that many
-initial sheets, subject to the extraction sheet ceiling. Pass
-`recoverSheets: true` to keep the original slots of missing or malformed
+For OOXML, BIFF8, and Cell8 input, pass `sheetLimit` when opening to retain up
+to that many initial sheets, subject to the extraction sheet ceiling. When the
+limit truncates the workbook, `sheet_limit_reached` reports both counts.
+
+For OOXML input, pass `recoverSheets: true` to keep the original slots of missing or malformed
 worksheet parts when another selected sheet is usable. A failed slot has
 empty content and a `missing_worksheet_part` or `malformed_worksheet_part`
 diagnostic. Invalid hyperlink anchors are omitted with a diagnostic, while
 the sheet cells and valid links remain available. The reader can recover a
 canonical styles or shared-string part without a workbook relationship when
-the manifest explicitly declares its role and the XML root matches. When the limit truncates the workbook, `sheet_limit_reached`
-reports how many sheets were retained and how many were declared.
+the manifest explicitly declares its role and the XML root matches.
 In BIFF8, `recoverSheets: true` skips scalar value records outside the
 supported grid and reports `legacy_out_of_bounds_cell`.
 
