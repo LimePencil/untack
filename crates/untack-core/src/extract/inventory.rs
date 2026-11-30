@@ -142,14 +142,14 @@ pub(super) fn inventory_xml(
     }
 }
 
-fn unselected_parts<'a>(
+fn omitted_parts<'a>(
     package: &'a Package,
     sheet_parts: &BTreeSet<&'a str>,
     supported: &BTreeSet<String>,
-    unavailable: &BTreeSet<String>,
+    unavailable: &'a BTreeSet<String>,
     budget: &Budget<'_>,
 ) -> Result<BTreeSet<&'a str>, PackageError> {
-    if sheet_parts.is_empty() {
+    if sheet_parts.is_empty() && unavailable.is_empty() {
         return Ok(BTreeSet::new());
     }
     let graph: BTreeMap<_, _> = package.all_relationships().collect();
@@ -163,17 +163,15 @@ fn unselected_parts<'a>(
     let roots: BTreeSet<_> = sheet_parts
         .iter()
         .copied()
-        .filter(|part| !supported.contains(*part) && !unavailable.contains(*part))
+        .chain(unavailable.iter().map(String::as_str))
+        .filter(|part| !supported.contains(*part))
         .collect();
     let mut omitted = roots.clone();
     let mut pending: Vec<_> = roots.iter().copied().collect();
     while let Some(owner) = pending.pop() {
         budget.check_time()?;
         for target in targets(owner) {
-            if !supported.contains(target)
-                && !unavailable.contains(target)
-                && omitted.insert(target)
-            {
+            if !supported.contains(target) && omitted.insert(target) {
                 pending.push(target);
             }
         }
@@ -189,6 +187,7 @@ fn unselected_parts<'a>(
             pending.extend(targets(part));
         }
     }
+    omitted.retain(|part| !unavailable.contains(*part));
     Ok(omitted)
 }
 
@@ -221,7 +220,7 @@ pub(super) fn inventory_package(
         };
     // Inventory relationships first so each target's PackagePart coverage
     // includes features identified independently of its path/content type.
-    let omitted = unselected_parts(
+    let omitted = omitted_parts(
         package,
         unselected_sheet_parts,
         supported,
@@ -229,7 +228,9 @@ pub(super) fn inventory_package(
         budget,
     )?;
     for (owner, relationships) in package.all_relationships() {
-        if omitted.contains(owner) {
+        if omitted.contains(owner)
+            || (unavailable_sheet_parts.contains(owner) && !supported.contains(owner))
+        {
             continue;
         }
         for rel in relationships {
