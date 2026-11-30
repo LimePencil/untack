@@ -777,13 +777,19 @@ fn read_pages_unsorted_cells_in_coordinate_order_and_keeps_equal_address_order()
         cell("A1", "hidden"),
         cell("B2", "second B2"),
         cell("B3", "B3"),
-        cell("C2", "outside"),
+        cell("C2", "hidden column"),
         cell("A10", "outside"),
     ];
     sheet.rows.push(RowMetadata {
         row: 1,
         hidden: true,
         ..RowMetadata::default()
+    });
+    sheet.columns.push(ColumnMetadata {
+        first: 3,
+        last: 3,
+        hidden: true,
+        ..ColumnMetadata::default()
     });
     let mut request = ReadRequest {
         cells_only: true,
@@ -793,7 +799,7 @@ fn read_pages_unsorted_cells_in_coordinate_order_and_keeps_equal_address_order()
             ..QueryOptions::default()
         },
         sheet: "sheet:1".into(),
-        range: "A1:B3".parse().unwrap(),
+        range: "A1:C3".parse().unwrap(),
     };
     let limits = Limits::default();
     let mut cached = RangeReader::new(&workbook);
@@ -815,6 +821,17 @@ fn read_pages_unsorted_cells_in_coordinate_order_and_keeps_equal_address_order()
         assert_eq!(page.continuation.is_some(), start == 0);
         request.options.continuation = page.continuation;
     }
+
+    let expired = Limits {
+        max_processing_millis: 0,
+        ..limits.clone()
+    };
+    let error = cached.read(&request, &expired).unwrap_err();
+    assert_eq!(error.code, "processing_limit");
+
+    request.options = QueryOptions::default();
+    let page = cached.read(&request, &limits).unwrap();
+    assert_eq!(page.total_items, 6);
 }
 
 #[test]
