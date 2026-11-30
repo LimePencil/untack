@@ -396,6 +396,8 @@ pub(super) fn inventory_package(
         } else if unavailable_sheet_parts.contains(part) && !supported.contains(part) {
             mark(features, "cells", part, true);
             unsupported = true;
+        } else if budget.unavailable_optional_parts.contains(part) && !supported.contains(part) {
+            unsupported = true;
         } else if is_xml && !presentation_part && !extracted_picture {
             let bytes = package.read_part(part)?;
             let prior_entries = extension_content.len();

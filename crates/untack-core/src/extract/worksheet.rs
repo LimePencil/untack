@@ -7,12 +7,12 @@ use super::strings::{
 };
 use super::styles::{NumberFormatIndex, WorkbookStyles, resolve_inherited_formats};
 use super::{
-    Budget, Features, TIME_CHECK_INTERVAL, boolean, cell_metadata, children, clone_raw, copied,
-    copied_option, count_hint, counted_attributes, diagnostic, drawing_text, extended_metadata,
-    extensions, global_time_error, internal_target, malformed, mark, optional_bool, optional_uint,
-    range, relationship, relationship_id, remaining_xml_limits, required_attr, scalar_text,
-    shared_formulas, sheet_rules, simple_text, singleton, source, spreadsheet,
-    standard_relationship, uint, vendor_extensions, xml_part,
+    Budget, Features, TIME_CHECK_INTERVAL, boolean, can_recover_part, cell_metadata, children,
+    clone_raw, copied, copied_option, count_hint, counted_attributes, diagnostic, drawing_text,
+    extended_metadata, extensions, global_time_error, internal_target, malformed, mark,
+    optional_bool, optional_uint, range, recover_optional_part, relationship, relationship_id,
+    remaining_xml_limits, required_attr, scalar_text, shared_formulas, sheet_rules, simple_text,
+    singleton, source, spreadsheet, standard_relationship, uint, vendor_extensions, xml_part,
 };
 use crate::address::{AddressError, CellAddress, CellRange, MAX_COLUMNS};
 use crate::limits::Limits;
@@ -257,15 +257,31 @@ fn parse_cell(
     let shared_string = if storage == CellStorageType::SharedString
         && let RawValue::Text(text) = &raw
     {
-        let index: usize = scalar_text(text)
-            .parse()
-            .map_err(|_| malformed(format!("invalid shared string index {text}")))?;
-        Some(inputs.strings.get(index).ok_or_else(|| {
-            malformed(format!(
-                "shared string index {index} is outside {} records",
-                inputs.strings.len()
-            ))
-        })?)
+        let entry = scalar_text(text)
+            .parse::<usize>()
+            .map_err(|_| malformed(format!("invalid shared string index {text}")))
+            .and_then(|index| {
+                inputs.strings.get(index).ok_or_else(|| {
+                    malformed(format!(
+                        "shared string index {index} is outside {} records",
+                        inputs.strings.len()
+                    ))
+                })
+            });
+        match entry {
+            Ok(value) => Some(value),
+            Err(cause) if can_recover_part(&cause, budget) => {
+                mark(features, "typed_values", part, true);
+                citation.warning(
+                    diagnostics,
+                    budget,
+                    "unavailable_shared_string_value",
+                    &cause.to_string(),
+                )?;
+                None
+            }
+            Err(cause) => return Err(cause),
+        }
     } else {
         None
     };
@@ -816,17 +832,34 @@ pub(super) fn parse_sheet(
         for node in children(links, "hyperlink") {
             budget.metadata_item()?;
             let id = relationship_id(node);
-            let target = match id {
-                None => None,
-                Some(id) => {
+            let linked_target = id
+                .map(|id| {
                     let rel = relationship(&relationships, id)?;
-                    if !standard_relationship(rel, "hyperlink") {
-                        return Err(malformed(format!(
+                    if standard_relationship(rel, "hyperlink") {
+                        copied(&rel.target, budget)
+                    } else {
+                        Err(malformed(format!(
                             "hyperlink {id} has wrong relationship type"
-                        )));
+                        )))
                     }
-                    Some(copied(&rel.target, budget)?)
+                })
+                .transpose();
+            let target = match linked_target {
+                Ok(target) => target,
+                Err(cause) if can_recover_part(&cause, budget) => {
+                    mark(features, "hyperlinks", &sheet.part, true);
+                    diagnostic(
+                        &mut sheet.diagnostics,
+                        budget,
+                        "unavailable_hyperlink_target",
+                        &cause.to_string(),
+                        &sheet.part,
+                        None,
+                        Severity::Warning,
+                    )?;
+                    None
                 }
+                Err(cause) => return Err(cause),
             };
             let anchor = match required_attr(node, "ref").and_then(range) {
                 Err(PackageError::MalformedPackage(message)) if recover => {
@@ -871,9 +904,19 @@ pub(super) fn parse_sheet(
             continue;
         }
         let part = internal_target(rel)?;
-        parse_comments(package, part, sheet, budget, features)?;
-        comment_parts.push(part.to_owned());
-        mark(features, "comments", part, false);
+        let parsed = parse_comments(package, part, sheet, budget, features);
+        if recover_optional_part(
+            parsed,
+            part,
+            "unavailable_sheet_comments",
+            &mut sheet.diagnostics,
+            budget,
+        )?
+        .is_some()
+        {
+            comment_parts.push(part.to_owned());
+            mark(features, "comments", part, false);
+        }
     }
     if let (Some(declared), Some(observed)) = (sheet.declared_bounds, sheet.observed_bounds) {
         if !declared.contains_range(observed) {
@@ -1041,14 +1084,22 @@ fn parse_comments(
             let address = comment_range.start();
             let author = match optional_uint(node, "authorId")? {
                 None => None,
-                Some(id) => Some(copied(
-                    simple_text(
-                        authors
-                            .get(id as usize)
-                            .ok_or_else(|| malformed("comment author id out of bounds"))?,
-                    )?,
-                    budget,
-                )?),
+                Some(id) => match authors.get(id as usize) {
+                    Some(author) => Some(copied(simple_text(author)?, budget)?),
+                    None if budget.snapshot_options.recover_sheets => {
+                        diagnostic(
+                            &mut sheet.diagnostics,
+                            budget,
+                            "invalid_comment_author",
+                            "Comment author id is out of bounds; retained the comment text",
+                            part,
+                            None,
+                            Severity::Warning,
+                        )?;
+                        None
+                    }
+                    None => return Err(malformed("comment author id out of bounds")),
+                },
             };
             let text =
                 singleton(node, "text")?.ok_or_else(|| malformed("comment has no text element"))?;

@@ -52,6 +52,7 @@ struct Budget<'a> {
     derive_formula_text: bool,
     include_charts: bool,
     snapshot_options: OpenOptions,
+    unavailable_optional_parts: BTreeSet<String>,
 }
 
 impl<'a> Budget<'a> {
@@ -67,7 +68,16 @@ impl<'a> Budget<'a> {
             derive_formula_text: true,
             include_charts: false,
             snapshot_options: OpenOptions::default(),
+            unavailable_optional_parts: BTreeSet::new(),
         }
+    }
+
+    fn note_unavailable_optional_part(&mut self, part: &str) -> Result<(), PackageError> {
+        if !self.unavailable_optional_parts.contains(part) {
+            let path = copied(part, self)?;
+            self.unavailable_optional_parts.insert(path);
+        }
+        Ok(())
     }
 
     fn check_time(&self) -> Result<(), PackageError> {
@@ -311,6 +321,97 @@ fn workbook_resource<'a>(
             part,
             implicit: true,
         }))
+}
+
+fn optional_workbook_resource<'a>(
+    package: &'a Package,
+    relationships: &'a [Relationship],
+    kind: &str,
+    diagnostics: &mut Vec<Diagnostic>,
+    budget: &mut Budget<'_>,
+) -> Result<Option<WorkbookResource<'a>>, PackageError> {
+    let result = workbook_resource(
+        package,
+        relationships,
+        kind,
+        budget.snapshot_options.recover_sheets,
+    );
+    match result {
+        Ok(resource) => Ok(resource),
+        Err(cause) if can_recover_part(&cause, budget) => {
+            for rel in relationships
+                .iter()
+                .filter(|rel| standard_relationship(rel, kind))
+            {
+                budget.check_time()?;
+                if let Some(part) = rel.resolved_target.as_deref() {
+                    budget.note_unavailable_optional_part(part)?;
+                }
+            }
+            diagnostic(
+                diagnostics,
+                budget,
+                "unavailable_workbook_resource",
+                &cause.to_string(),
+                package.workbook_part(),
+                None,
+                Severity::Warning,
+            )?;
+            Ok(None)
+        }
+        Err(cause) => Err(cause),
+    }
+}
+
+fn workbook_sheet_target<'a>(
+    package: &'a Package,
+    workbook: &str,
+    rel: &'a Relationship,
+    recover: bool,
+) -> Option<&'a str> {
+    if recover
+        && standard_relationship(rel, "worksheet")
+        && let Some(target) = package.workbook_prefixed_part(workbook, rel)
+    {
+        return Some(target);
+    }
+    rel.resolved_target.as_deref()
+}
+
+fn can_recover_part(cause: &PackageError, budget: &Budget<'_>) -> bool {
+    budget.snapshot_options.recover_sheets
+        && matches!(
+            cause,
+            PackageError::MissingPart(_)
+                | PackageError::MalformedPackage(_)
+                | PackageError::Xml(XmlError::Malformed(_))
+        )
+}
+
+fn recover_optional_part<T>(
+    result: Result<T, PackageError>,
+    part: &str,
+    code: &str,
+    diagnostics: &mut Vec<Diagnostic>,
+    budget: &mut Budget<'_>,
+) -> Result<Option<T>, PackageError> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(cause) if can_recover_part(&cause, budget) => {
+            budget.note_unavailable_optional_part(part)?;
+            diagnostic(
+                diagnostics,
+                budget,
+                code,
+                &cause.to_string(),
+                part,
+                None,
+                Severity::Warning,
+            )?;
+            Ok(None)
+        }
+        Err(cause) => Err(cause),
+    }
 }
 
 fn xml_part(
@@ -858,57 +959,104 @@ fn extract_package(
         mark(&mut features, "calculation_properties", part, false);
     }
     let recover_declared = budget.snapshot_options.recover_sheets;
-    if let Some(resource) = workbook_resource(package, &relationships, "styles", recover_declared)?
-        && let Some(styles) = parse_styles(package, resource, budget, &mut workbook.diagnostics)?
-    {
-        resource.report_inference("styles", &mut workbook.diagnostics, budget)?;
-        workbook.styles = styles;
-        supported.insert(resource.part.to_owned());
-        mark(&mut features, "number_formats", resource.part, false);
+    if let Some(resource) = optional_workbook_resource(
+        package,
+        &relationships,
+        "styles",
+        &mut workbook.diagnostics,
+        budget,
+    )? {
+        let mut style_diagnostics = Vec::new();
+        let parsed = parse_styles(package, resource, budget, &mut style_diagnostics);
+        if let Some(Some(styles)) = recover_optional_part(
+            parsed,
+            resource.part,
+            "unavailable_workbook_resource",
+            &mut workbook.diagnostics,
+            budget,
+        )? {
+            workbook.diagnostics.extend(style_diagnostics);
+            resource.report_inference("styles", &mut workbook.diagnostics, budget)?;
+            workbook.styles = styles;
+            supported.insert(resource.part.to_owned());
+            mark(&mut features, "number_formats", resource.part, false);
+        }
     }
-    let strings = if let Some(resource) =
-        workbook_resource(package, &relationships, "sharedStrings", recover_declared)?
-        && let Some(strings) = parse_strings(package, resource, budget)?
-    {
-        resource.report_inference("sharedStrings", &mut workbook.diagnostics, budget)?;
-        supported.insert(resource.part.to_owned());
-        mark(&mut features, "shared_strings", resource.part, false);
-        strings
-    } else {
-        Vec::new()
-    };
+    let mut strings = Vec::new();
+    if let Some(resource) = optional_workbook_resource(
+        package,
+        &relationships,
+        "sharedStrings",
+        &mut workbook.diagnostics,
+        budget,
+    )? {
+        let parsed = parse_strings(package, resource, budget);
+        if let Some(Some(values)) = recover_optional_part(
+            parsed,
+            resource.part,
+            "unavailable_workbook_resource",
+            &mut workbook.diagnostics,
+            budget,
+        )? {
+            resource.report_inference("sharedStrings", &mut workbook.diagnostics, budget)?;
+            supported.insert(resource.part.to_owned());
+            mark(&mut features, "shared_strings", resource.part, false);
+            strings = values;
+        }
+    }
     let sheet_nodes = singleton(root, "sheets")?
         .into_iter()
         .flat_map(|sheets| children(sheets, "sheet"));
     let sheet_count = sheet_nodes.clone().count();
     let has_selection = budget.snapshot_options.sheet_indices.is_some();
-    let worksheet_target = |rel: &'_ Relationship| {
-        (recover_declared && standard_relationship(rel, "worksheet"))
-            .then(|| package.workbook_prefixed_part(part, rel))
-            .flatten()
-    };
-    let sheet_targets: BTreeMap<_, _> =
-        if has_selection || budget.snapshot_options.sheet_limit.is_some() {
-            relationships
-                .iter()
-                .filter_map(|rel| {
-                    Some((
-                        rel.id.as_str(),
-                        worksheet_target(rel).or(rel.resolved_target.as_deref())?,
-                    ))
-                })
-                .collect()
-        } else {
-            BTreeMap::new()
-        };
-    let known_target = |node: &XmlNode| {
+    let sheet_relationships: BTreeMap<_, _> = relationships
+        .iter()
+        .map(|rel| (rel.id.as_str(), rel))
+        .collect();
+    let explicit_target = |node: &XmlNode| {
         relationship_id(node)
-            .and_then(|id| sheet_targets.get(id).copied())
-            .or_else(|| package.implicit_worksheet(part, node.attr("sheetId")))
+            .and_then(|id| sheet_relationships.get(id))
+            .and_then(|rel| workbook_sheet_target(package, part, rel, recover_declared))
     };
+    let mut claimed_parts = BTreeSet::new();
+    let mut repeated_sheet_ids = BTreeSet::new();
+    if recover_declared {
+        let mut source_ids = BTreeSet::new();
+        for node in sheet_nodes.clone() {
+            budget.check_time()?;
+            if let Some(target) = explicit_target(node) {
+                claimed_parts.insert(target);
+            }
+            if let Some(id) = node.attr("sheetId")
+                && !source_ids.insert(id)
+            {
+                repeated_sheet_ids.insert(id);
+            }
+        }
+    }
+    let infer_target = |index: usize, node: &XmlNode| {
+        let source_id = node.attr("sheetId");
+        if recover_declared && source_id.is_some_and(|id| repeated_sheet_ids.contains(id)) {
+            return None;
+        }
+        let implicit = package.implicit_worksheet(part, source_id);
+        if implicit.is_some() || !recover_declared {
+            return implicit;
+        }
+        let source_id = source_id?;
+        if relationship_id(node).is_some_and(|id| sheet_relationships.contains_key(id))
+            || source_id.parse::<usize>().ok() != index.checked_add(1)
+        {
+            return None;
+        }
+        package
+            .canonical_worksheet(part, Some(source_id))
+            .filter(|target| !claimed_parts.contains(target))
+    };
+    let known_target = |index, node| explicit_target(node).or_else(|| infer_target(index, node));
     // A broken sheet binding can leave an orphaned relationship or a detached
     // part with a sheet content type. Keep their paths without assigning slots.
-    let mut unselected_sheet_parts: BTreeSet<_> = if has_selection {
+    let catalogued_sheet_parts = || {
         relationships
             .iter()
             .filter(|rel| {
@@ -916,9 +1064,11 @@ fn extract_package(
                     .iter()
                     .any(|kind| standard_relationship(rel, kind))
             })
-            .filter_map(|rel| worksheet_target(rel).or(rel.resolved_target.as_deref()))
+            .filter_map(|rel| workbook_sheet_target(package, part, rel, recover_declared))
             .chain(package.manifest_sheet_parts())
-            .collect()
+    };
+    let mut unselected_sheet_parts: BTreeSet<_> = if has_selection {
+        catalogued_sheet_parts().collect()
     } else {
         BTreeSet::new()
     };
@@ -935,9 +1085,9 @@ fn extract_package(
                 None,
                 Severity::Warning,
             )?;
-            for node in sheet_nodes.clone().skip(retained) {
+            for (index, node) in sheet_nodes.clone().enumerate().skip(retained) {
                 budget.check_time()?;
-                if let Some(target) = known_target(node) {
+                if let Some(target) = known_target(index, node) {
                     unavailable_sheet_parts.insert(target.to_owned());
                 }
             }
@@ -956,6 +1106,7 @@ fn extract_package(
     let mut sheet_ids = BTreeSet::new();
     let mut has_usable_sheet = false;
     let mut first_unavailable = None;
+    let mut missing_binding = false;
     {
         let workbook_styles = WorkbookStyles::new(&workbook.styles);
         for (index, node) in sheet_nodes.take(retained_sheets).enumerate() {
@@ -984,13 +1135,14 @@ fn extract_package(
             }
             let rel_id = relationship_id(node);
             let selected = budget.includes_sheet(order);
+            let mut binding_error = None;
             let (rel, target) = if !selected {
-                let target = known_target(node);
+                let target = known_target(index, node);
                 if let Some(target) = target {
                     unselected_sheet_parts.insert(target);
                 }
                 (None, target.unwrap_or_default())
-            } else if let Some(target) = package.implicit_worksheet(part, source_sheet_id) {
+            } else if let Some(target) = infer_target(index, node) {
                 if supported.contains(target) {
                     return Err(malformed(format!(
                         "multiple sheets would use inferred worksheet part {target}"
@@ -1000,20 +1152,28 @@ fn extract_package(
                     &mut workbook.diagnostics,
                     budget,
                     "implicit_worksheet_part",
-                    "Workbook relationships are absent; used the canonical worksheet path matching the sheetId",
+                    "Used the canonical worksheet part matching the sheetId to recover a missing sheet binding",
                     target,
                     None,
                     Severity::Warning,
                 )?;
                 (None, target)
             } else {
-                let rel_id = rel_id.ok_or_else(|| malformed("sheet has no relationship id"))?;
-                let rel = relationship(&relationships, rel_id)?;
-                let target = match worksheet_target(rel) {
-                    Some(target) => target,
-                    None => internal_target(rel)?,
-                };
-                (Some(rel), target)
+                let binding = rel_id
+                    .ok_or_else(|| malformed("sheet has no relationship id"))
+                    .and_then(|id| relationship(&relationships, id));
+                match binding {
+                    Ok(rel) => (
+                        Some(rel),
+                        workbook_sheet_target(package, part, rel, recover_declared)
+                            .map_or_else(|| internal_target(rel), Ok)?,
+                    ),
+                    Err(cause) if recover_declared => {
+                        binding_error = Some(cause);
+                        (None, "")
+                    }
+                    Err(cause) => return Err(cause),
+                }
             };
             let name = if selected {
                 required_attr(node, "name")?
@@ -1036,6 +1196,22 @@ fn extract_package(
                 Some(state) => return Err(malformed(format!("invalid sheet visibility {state}"))),
             };
             if !selected {
+                workbook.sheets.push(sheet);
+                continue;
+            }
+            if let Some(cause) = binding_error {
+                missing_binding = true;
+                diagnostic(
+                    &mut sheet.diagnostics,
+                    budget,
+                    "missing_worksheet_binding",
+                    &cause.to_string(),
+                    part,
+                    None,
+                    Severity::Warning,
+                )?;
+                mark(&mut features, "cells", part, true);
+                first_unavailable.get_or_insert(cause);
                 workbook.sheets.push(sheet);
                 continue;
             }
@@ -1101,10 +1277,33 @@ fn extract_package(
                 }
             } else if let Some(rel) = rel {
                 if standard_relationship(rel, "chartsheet") {
-                    let document = xml_part(package, target, budget)?;
-                    if !spreadsheet(&document.root) || document.root.local_name() != "chartsheet" {
-                        return Err(malformed("chartsheet part has an invalid root"));
-                    }
+                    let document = xml_part(package, target, budget).and_then(|document| {
+                        if spreadsheet(&document.root) && document.root.local_name() == "chartsheet"
+                        {
+                            Ok(document)
+                        } else {
+                            Err(malformed("chartsheet part has an invalid root"))
+                        }
+                    });
+                    let document = match document {
+                        Ok(document) => document,
+                        Err(cause) if can_recover_part(&cause, budget) => {
+                            diagnostic(
+                                &mut sheet.diagnostics,
+                                budget,
+                                "unavailable_chartsheet_part",
+                                &cause.to_string(),
+                                target,
+                                None,
+                                Severity::Warning,
+                            )?;
+                            unavailable_sheet_parts.insert(target.to_owned());
+                            first_unavailable.get_or_insert(cause);
+                            workbook.sheets.push(sheet);
+                            continue;
+                        }
+                        Err(cause) => return Err(cause),
+                    };
                     let sheet_relationships = package.relationships(target)?;
                     drawing_text::extract(
                         package,
@@ -1136,6 +1335,14 @@ fn extract_package(
                 }
             }
             workbook.sheets.push(sheet);
+        }
+    }
+    if missing_binding && !has_selection {
+        for target in catalogued_sheet_parts() {
+            budget.check_time()?;
+            if !claimed_parts.contains(target) && !supported.contains(target) {
+                unselected_sheet_parts.insert(target);
+            }
         }
     }
     if !has_selection
@@ -1239,25 +1446,36 @@ fn extract_package(
             .is_some_and(|content_type| content_type.ends_with("extended-properties+xml"))
             || app_part == "docProps/app.xml"
         {
-            let properties = xml_part(package, app_part, budget)?;
-            if !properties.root.is(EXTENDED_PROPERTIES_NS, "Properties")
-                && !properties
-                    .root
-                    .is(STRICT_EXTENDED_PROPERTIES_NS, "Properties")
-            {
-                return Err(malformed(format!(
-                    "invalid extended properties root in {app_part}"
-                )));
+            let properties = (|| {
+                let properties = xml_part(package, app_part, budget)?;
+                if !properties.root.is(EXTENDED_PROPERTIES_NS, "Properties")
+                    && !properties
+                        .root
+                        .is(STRICT_EXTENDED_PROPERTIES_NS, "Properties")
+                {
+                    return Err(malformed(format!(
+                        "invalid extended properties root in {app_part}"
+                    )));
+                }
+                let application = property_text(&properties.root, "Application")?;
+                let version = property_text(&properties.root, "AppVersion")?;
+                Ok(ProducerInfo {
+                    application: copied_option(application, budget)?,
+                    version: copied_option(version, budget)?,
+                    source_part: copied(app_part, budget)?,
+                })
+            })();
+            if let Some(producer) = recover_optional_part(
+                properties,
+                app_part,
+                "unavailable_workbook_resource",
+                &mut workbook.diagnostics,
+                budget,
+            )? {
+                workbook.producer = Some(producer);
+                supported.insert(app_part.to_owned());
+                break;
             }
-            let application = property_text(&properties.root, "Application")?;
-            let version = property_text(&properties.root, "AppVersion")?;
-            workbook.producer = Some(ProducerInfo {
-                application: copied_option(application, budget)?,
-                version: copied_option(version, budget)?,
-                source_part: copied(app_part, budget)?,
-            });
-            supported.insert(app_part.to_owned());
-            break;
         }
     }
     pivots::extract_workbook(

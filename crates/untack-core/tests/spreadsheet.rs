@@ -255,7 +255,171 @@ fn recovering_workbook_prefixed_sheet_targets_prefers_the_relative_part() {
 }
 
 #[test]
-fn recovery_skips_bad_sheet_dependencies_only_when_they_have_no_readable_owner() {
+fn missing_sheet_bindings_use_unclaimed_matching_canonical_parts() {
+    const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const PACKAGE: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
+    let limits = Limits::default();
+    for (attribute, link, id, first_target, expected) in [
+        ("", true, 2, "source1", Some("84")),
+        (r#"r:id="missing""#, true, 2, "source1", Some("84")),
+        (r#"r:id="sheet2""#, false, 2, "source1", Some("84")),
+        (r#"r:id="missing""#, true, 3, "source1", None),
+        (r#"r:id="missing""#, true, 2, "sheet2", None),
+    ] {
+        let worksheet = format!(
+            r#"<worksheet xmlns="{MAIN}"><sheetData><row r="1"><c r="A1"><v>84</v></c></row></sheetData></worksheet>"#
+        );
+        let input = ooxml_with_parts(
+            [Some(SHEET_BODY), None],
+            &[("xl/worksheets/sheet2.xml", &worksheet)],
+        );
+        let workbook = format!(
+            r#"<workbook xmlns="{MAIN}" xmlns:r="{REL}"><sheets><sheet name="First" sheetId="1" r:id="sheet1"/><sheet name="Second" sheetId="{id}" {attribute}/></sheets></workbook>"#,
+        );
+        let second_link = if link {
+            format!(
+                r#"<Relationship Id="sheet2" Type="{REL}/worksheet" Target="worksheets/sheet2.xml"/>"#
+            )
+        } else {
+            String::new()
+        };
+        let relationships = format!(
+            r#"<Relationships xmlns="{PACKAGE}"><Relationship Id="sheet1" Type="{REL}/worksheet" Target="worksheets/{first_target}.xml"/>{second_link}</Relationships>"#,
+        );
+        let input = replace_parts(
+            &input,
+            &[
+                ("xl/workbook.xml", &workbook),
+                ("xl/_rels/workbook.xml.rels", &relationships),
+            ],
+        );
+        assert!(spreadsheet::extract_bytes(input.clone(), &limits, false).is_err());
+        for indices in [None, Some(vec![1])] {
+            let book = spreadsheet::extract_bytes_with_options(
+                input.clone(),
+                &limits,
+                OpenOptions {
+                    recover_sheets: true,
+                    sheet_indices: indices,
+                    ..OpenOptions::default()
+                },
+            )
+            .unwrap();
+            let view = projection(&book, Selection::default());
+            let selected = &view["sheets"][1];
+            assert_eq!(view["sheet_count"], 2);
+            assert_eq!(selected["order"], 1);
+            if let Some(value) = expected {
+                assert_eq!(selected["cells"][0][2], value);
+            } else {
+                assert_eq!(selected["cells"], json!([]));
+                assert_eq!(
+                    selected["diagnostics"][0]["code"],
+                    "missing_worksheet_binding"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn missing_or_malformed_optional_sheet_parts_leave_readable_sheets() {
+    const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const PACKAGE: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
+    let limits = Limits::default();
+    for (kind, target) in [
+        ("styles", "styles.xml"),
+        ("sharedStrings", "sharedStrings.xml"),
+        ("chartsheet", "chartsheets/chart.xml"),
+    ] {
+        let (id, sheets, code) = if kind == "chartsheet" {
+            (
+                "sheet2",
+                vec![Some(SHEET_BODY), None],
+                "unavailable_chartsheet_part",
+            )
+        } else {
+            (
+                "optional",
+                vec![Some(SHEET_BODY)],
+                "unavailable_workbook_resource",
+            )
+        };
+        for malformed_part in [false, true] {
+            let path = format!("xl/{target}");
+            let parts = if malformed_part {
+                vec![(path.as_str(), "<broken")]
+            } else {
+                Vec::new()
+            };
+            let original = ooxml_with_parts(sheets.iter().copied(), &parts);
+            let relationships = format!(
+                r#"<Relationships xmlns="{PACKAGE}"><Relationship Id="sheet1" Type="{REL}/worksheet" Target="worksheets/source1.xml"/><Relationship Id="{id}" Type="{REL}/{kind}" Target="{target}"/></Relationships>"#,
+            );
+            let input = replace_parts(&original, &[("xl/_rels/workbook.xml.rels", &relationships)]);
+            assert!(spreadsheet::extract_bytes(input.clone(), &limits, false).is_err());
+            let book = spreadsheet::extract_bytes_with_options(
+                input,
+                &limits,
+                OpenOptions {
+                    recover_sheets: true,
+                    ..OpenOptions::default()
+                },
+            )
+            .unwrap();
+            let view = projection(&book, Selection::default());
+            assert_eq!(view["sheets"][0]["cells"][0][2], "7");
+            let diagnostics = if kind == "chartsheet" {
+                &view["sheets"][1]["diagnostics"]
+            } else {
+                &view["diagnostics"]
+            };
+            assert!(
+                diagnostics
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|entry| entry["code"] == code)
+            );
+        }
+    }
+}
+
+#[test]
+fn duplicate_optional_workbook_relationships_do_not_block_cells() {
+    const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const PACKAGE: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
+    let limits = Limits::default();
+    for kind in ["styles", "sharedStrings"] {
+        let original = ooxml_with_parts(
+            [Some(SHEET_BODY)],
+            &[("xl/first.xml", "<broken"), ("xl/second.xml", "<broken")],
+        );
+        let relationships = format!(
+            r#"<Relationships xmlns="{PACKAGE}"><Relationship Id="sheet1" Type="{REL}/worksheet" Target="worksheets/source1.xml"/><Relationship Id="first" Type="{REL}/{kind}" Target="first.xml"/><Relationship Id="second" Type="{REL}/{kind}" Target="second.xml"/></Relationships>"#,
+        );
+        let input = replace_parts(&original, &[("xl/_rels/workbook.xml.rels", &relationships)]);
+        assert!(spreadsheet::extract_bytes(input.clone(), &limits, false).is_err());
+        let book = spreadsheet::extract_bytes_with_options(
+            input,
+            &limits,
+            OpenOptions {
+                recover_sheets: true,
+                ..OpenOptions::default()
+            },
+        )
+        .unwrap();
+        let view = projection(&book, Selection::default());
+        assert_eq!(view["sheets"][0]["cells"][0][2], "7", "{kind}");
+        assert_eq!(
+            view["diagnostics"][0]["code"],
+            "unavailable_workbook_resource"
+        );
+    }
+}
+
+#[test]
+fn recovery_reports_bad_optional_dependencies_only_for_readable_owners() {
     const RELATIONSHIPS: &str = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="note" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="../comments1.xml"/></Relationships>"#;
     let parts = [
         ("xl/worksheets/_rels/source1.xml.rels", RELATIONSHIPS),
@@ -281,10 +445,13 @@ fn recovery_skips_bad_sheet_dependencies_only_when_they_have_no_readable_owner()
     assert_eq!(view["sheets"][1]["cells"][0][2], "7");
 
     let shared = ooxml_with_parts(sheets, &parts);
-    assert!(matches!(
-        spreadsheet::extract_bytes_with_options(shared, &limits, options),
-        Err(PackageError::Xml(XmlError::Malformed(_)))
-    ));
+    let book = spreadsheet::extract_bytes_with_options(shared, &limits, options).unwrap();
+    let view = projection(&book, Selection::default());
+    assert_eq!(view["sheets"][1]["cells"][0][2], "7");
+    assert_eq!(
+        view["sheets"][1]["diagnostics"][0]["code"],
+        "unavailable_sheet_comments"
+    );
 }
 
 #[test]
@@ -551,13 +718,24 @@ fn recovery_propagates_resource_errors_and_requires_a_usable_sheet() {
             ),
         )],
     );
-    let error = spreadsheet::extract_bytes_with_options(related_part, &Limits::default(), options)
+    let error = spreadsheet::extract_bytes(related_part.clone(), &Limits::default(), false)
         .err()
-        .expect("related-part errors remain fatal");
+        .expect("strict extraction rejects the bad comments part");
     assert!(
         error.to_string().contains("comment has no text element"),
         "{error}"
     );
+    let recovered =
+        spreadsheet::extract_bytes_with_options(related_part, &Limits::default(), options).unwrap();
+    let view = projection(&recovered, Selection::default());
+    assert!(view["sheets"].as_array().unwrap().iter().any(|sheet| {
+        !sheet["cells"].as_array().unwrap().is_empty()
+            && sheet["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|diagnostic| diagnostic["code"] == "unavailable_sheet_comments")
+    }));
 }
 
 #[test]

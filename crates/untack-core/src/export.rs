@@ -6,8 +6,8 @@ use crate::{
     date_display::cell_date_or_time,
     limits::{LimitError, Limits},
     model::{
-        Cell, CellValue, Comment, ImageFormat, ImageSource, RawValue, Sheet, SheetImage,
-        ThreadedComment, Workbook,
+        Cell, CellStorageType, CellValue, Comment, ImageFormat, ImageSource, RawValue, Sheet,
+        SheetImage, ThreadedComment, Workbook,
     },
     tables::{MAX_HTML_COLUMN_SPAN, MAX_HTML_ROW_SPAN},
 };
@@ -186,6 +186,9 @@ pub(crate) fn saved_scalar(cell: &Cell) -> (Option<&CellValue>, &RawValue) {
 
 pub(crate) fn saved_cell_text<'a>(cell: &'a Cell, workbook: &Workbook) -> Option<Cow<'a, str>> {
     let (value, raw) = saved_scalar(cell);
+    if value.is_none() && cell.stored.storage_type == CellStorageType::SharedString {
+        return None;
+    }
     if cell.formula.is_some()
         && matches!(
             (value, raw),
