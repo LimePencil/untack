@@ -2,23 +2,28 @@
 
 ## Unreleased
 
-- Retain an explicit prefix of BIFF8 and Cell8 worksheets with `sheetLimit`.
-- Build the WASI artifacts with stable source paths.
+## [0.1.2] (2026-11-30)
 
-- Read a compact, bounded sheet view with `loadUntackSpreadsheet()`. Open a
-  snapshot once and read selected sheets or row ranges without reopening the
-  workbook.
-- Open a compact snapshot by source sheet index while retaining the sheet
-  catalog and original positions.
+- Read saved cells and formula results with `loadUntackSpreadsheet()`. Open a
+  workbook once, select source sheets, and read bounded row and column ranges.
+  Selections retain the sheet catalog and original positions.
+- Use `sheetLimit` to retain an initial set of OOXML, BIFF8, or Cell8 worksheets.
+  Use the large input profile for workbooks with larger XML parts.
+- Enable worksheet recovery to keep readable OOXML sheets when another sheet is
+  missing or malformed. Recover supported parts in incomplete OOXML packages
+  and skip malformed hyperlink anchors while retaining valid cells.
 - Extract saved OOXML title, author, description, and timestamps from core
   document properties.
-- Read usable worksheets when another OOXML sheet is missing or malformed
-  by opting into sheet recovery. Use the large input profile for supported
-  workbooks with larger XML parts.
-- Recognize safe worksheet locations in incomplete OOXML packages and keep
-  valid cells when corrupt cell references are outside the sheet grid.
-- Distinguish BIFF workbook padding from trailing content and preserve inherited
-  number-format IDs in the compact sheet view.
+- Distinguish BIFF workbook padding from trailing content, preserve inherited
+  number-format IDs, and skip out-of-grid BIFF8 scalar records when recovery is
+  enabled.
+- Use `untack charts` to page through saved chart values with source citations.
+  Use `untack inspect --charts` for chart coverage and diagnostics.
+- `untack chunks` now reports `output_limit` for oversized JSON Lines output
+  and explains how to retry in pages.
+- Use the new static musl archive on Linux x86-64. Release checks cover Ubuntu
+  20.04 and AlmaLinux 8 for musl and Ubuntu 22.04 for GNU.
+- Build WASI artifacts with stable source paths.
 
 ## [0.1.1] (2026-11-30)
 
@@ -42,5 +47,6 @@
   x86-64. The WASI archive includes the CLI and a Node.js module for exporting
   workbook bytes to Markdown.
 
+[0.1.2]: https://github.com/LimePencil/untack/releases/tag/v0.1.2
 [0.1.1]: https://github.com/LimePencil/untack/releases/tag/v0.1.1
 [0.1.0]: https://github.com/LimePencil/untack/releases/tag/v0.1.0
