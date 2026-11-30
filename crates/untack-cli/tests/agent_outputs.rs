@@ -37,11 +37,12 @@ fn json_output(command: &str, book: &str, args: &[&str]) -> Value {
     serde_json::from_slice(&result.stdout).unwrap()
 }
 
-fn failure(output: &Output, code: &str) {
+fn failure(output: &Output, code: &str) -> Value {
     assert_eq!(output.status.code(), Some(1));
     assert!(output.stdout.is_empty());
     let error: Value = serde_json::from_slice(&output.stderr).unwrap();
     assert_eq!(error["error"]["code"], code);
+    error
 }
 
 #[test]
@@ -103,6 +104,38 @@ fn saving_chunks_reports_partial_extraction_and_preserves_existing_file_on_failu
     assert_eq!(failure.status.code(), Some(1));
     assert!(failure.stdout.is_empty());
     assert_eq!(fs::read(path).unwrap(), saved);
+}
+
+#[test]
+fn chunk_stream_output_limit_suggests_paging_and_preserves_destination() {
+    let streamed = run("chunks", "settlement", &[]);
+    success(&streamed, 0);
+    let budget = (streamed.stdout.len() - 1).to_string();
+    let dir = TestDirectory::new("untack-chunks-output-limit");
+    let path = dir.path.join("index.jsonl");
+    let original = b"existing index\n";
+    fs::write(&path, original).unwrap();
+    let destination = path.to_str().unwrap();
+    let args = ["--max-output-bytes", budget.as_str()];
+    let save_args = [&args[..], &["--output", destination]].concat();
+
+    for args in [&args[..], &save_args] {
+        let error = failure(&run("chunks", "settlement", args), "output_limit");
+        let message = error["error"]["message"].as_str().unwrap();
+        assert!(message.contains("--page-size"), "{message}");
+        assert!(message.contains("omit --output"), "{message}");
+    }
+    assert_eq!(fs::read(path).unwrap(), original);
+
+    let page = run(
+        "chunks",
+        "settlement",
+        &[&args[..], &["--page-size", "1"]].concat(),
+    );
+    success(&page, 2);
+    let page: Value = serde_json::from_slice(&page.stdout).unwrap();
+    assert_eq!(page["records"].as_array().unwrap().len(), 1);
+    assert!(page["continuation"].is_string());
 }
 
 #[test]

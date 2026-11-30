@@ -34,6 +34,13 @@ pub enum ChunkError {
     Serialize(#[from] serde_json::Error),
 }
 
+impl ChunkError {
+    /// Whether the serialized JSON Lines output exceeded its byte limit.
+    pub fn is_output_limit(&self) -> bool {
+        matches!(self, Self::Limit(error) if error.resource == output::OUTPUT_BYTES)
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum ChunkPageError {
     #[error(transparent)]

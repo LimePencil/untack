@@ -236,7 +236,16 @@ fn run_workbook(cli: Cli) -> Result<(Vec<u8>, u8), (String, String)> {
                 chunk_bytes,
                 &chunk_limits,
             )
-            .map_err(|error| ("chunk_failed".into(), error.to_string()))?;
+            .map_err(|error| {
+                if error.is_output_limit() {
+                    (
+                        "output_limit".into(),
+                        format!("{error}. Retry with --page-size N and omit --output."),
+                    )
+                } else {
+                    ("chunk_failed".into(), error.to_string())
+                }
+            })?;
             let bytes = if let Some(path) = output {
                 output::save_document(
                     &file,
