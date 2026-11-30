@@ -760,6 +760,28 @@ fn core_properties_preserve_saved_text_and_require_the_expected_qnames() {
 }
 
 #[test]
+fn core_properties_use_terms_title_when_elements_title_is_missing_or_blank() {
+    for (body, expected) in [
+        ("<b:title>Fallback</b:title>", "Fallback"),
+        (
+            "<a:title> </a:title><b:title>Fallback</b:title>",
+            "Fallback",
+        ),
+        (
+            "<b:title>Fallback</b:title><a:title>Primary</a:title>",
+            "Primary",
+        ),
+    ] {
+        let mut package = parts("<sheetData/>");
+        package.insert(CORE_PATH.into(), core_properties(body));
+        assert_eq!(
+            extract(package).core_properties.unwrap().title.as_deref(),
+            Some(expected)
+        );
+    }
+}
+
+#[test]
 fn core_properties_prefer_root_relationship_then_content_type_over_default_path() {
     let mut package = parts("<sheetData/>");
     package.insert(
