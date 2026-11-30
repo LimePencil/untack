@@ -796,6 +796,7 @@ pub(super) fn parse_sheet(
             &mut row_ids,
             prepared.as_ref(),
         )?;
+        singleton(&document.root, "hyperlinks")?;
         Ok(document)
     }) {
         Err(
@@ -811,7 +812,7 @@ pub(super) fn parse_sheet(
     let root = &document.root;
     let relationships = package.relationships(&sheet.part)?;
     drawing_text::extract(package, root, &relationships, sheet, budget, features)?;
-    if let Some(links) = singleton(root, "hyperlinks")? {
+    if let Some(links) = children(root, "hyperlinks").next() {
         for node in children(links, "hyperlink") {
             budget.metadata_item()?;
             let id = relationship_id(node);

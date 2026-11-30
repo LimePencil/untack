@@ -153,6 +153,12 @@ fn recovery_keeps_failed_slots_and_does_not_publish_partly_parsed_rows() {
             ),
             "malformed_worksheet_part",
         ),
+        (
+            Some(
+                r#"<sheetData><row r="1"><c r="A1"><v>99</v></c></row></sheetData><hyperlinks/><hyperlinks/>"#,
+            ),
+            "malformed_worksheet_part",
+        ),
     ] {
         let input = ooxml_with_sheet_bodies([Some(SHEET_BODY), middle, Some(SHEET_BODY)]);
         let limits = Limits::default();
@@ -185,6 +191,39 @@ fn recovery_keeps_failed_slots_and_does_not_publish_partly_parsed_rows() {
         assert_eq!(third["sheets"][0]["cells"][0][2], "7");
         assert_eq!(third["sheets"][0]["order"], 2);
     }
+}
+
+#[test]
+fn recovery_skips_bad_sheet_dependencies_only_when_they_have_no_readable_owner() {
+    const RELATIONSHIPS: &str = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="note" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="../comments1.xml"/></Relationships>"#;
+    let parts = [
+        ("xl/worksheets/_rels/source1.xml.rels", RELATIONSHIPS),
+        ("xl/comments1.xml", "<comments>"),
+        ("xl/worksheets/_rels/source2.xml.rels", RELATIONSHIPS),
+    ];
+    let options = OpenOptions {
+        recover_sheets: true,
+        ..OpenOptions::default()
+    };
+    let limits = Limits::default();
+    let sheets = [Some("</broken>"), Some(SHEET_BODY)];
+
+    let input = ooxml_with_parts(sheets, &parts[..2]);
+    let book = spreadsheet::extract_bytes_with_options(input, &limits, options.clone()).unwrap();
+    let view = projection(&book, Selection::default());
+    assert_eq!(view["extraction_status"], "partial");
+    assert_eq!(
+        view["sheets"][0]["diagnostics"][0]["code"],
+        "malformed_worksheet_part"
+    );
+    assert_eq!(view["sheets"][0]["cells"], json!([]));
+    assert_eq!(view["sheets"][1]["cells"][0][2], "7");
+
+    let shared = ooxml_with_parts(sheets, &parts);
+    assert!(matches!(
+        spreadsheet::extract_bytes_with_options(shared, &limits, options),
+        Err(PackageError::Xml(XmlError::Malformed(_)))
+    ));
 }
 
 #[test]
