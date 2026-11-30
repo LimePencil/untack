@@ -1,10 +1,27 @@
 use std::io::{self, BufWriter, Write};
-use untack_core::{model::Workbook, query};
+use untack_core::{extract::CanonicalSnapshot, model::Workbook, query};
 
 type CliError = (String, String);
 
 const MAX_BUFFERED_JSON_BYTES: usize = 8 * 1024 * 1024;
 const STDOUT_BUFFER_BYTES: usize = 256 * 1024;
+
+pub(crate) fn write_snapshot_stdout(
+    snapshot: &mut CanonicalSnapshot,
+    max_bytes: u64,
+) -> Result<(), CliError> {
+    if let Some(workbook) = snapshot.workbook() {
+        return write_stdout(workbook, max_bytes);
+    }
+    let output = snapshot
+        .prepare(max_bytes)
+        .map_err(|error| (error.code, error.message))?;
+    let mut stdout = BufWriter::with_capacity(STDOUT_BUFFER_BYTES, io::stdout().lock());
+    output
+        .write(&mut stdout)
+        .and_then(|()| stdout.flush())
+        .map_err(stdout_error)
+}
 
 pub(crate) fn write_stdout(workbook: &Workbook, max_bytes: u64) -> Result<(), CliError> {
     if max_bytes <= MAX_BUFFERED_JSON_BYTES as u64 {

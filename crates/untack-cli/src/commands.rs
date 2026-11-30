@@ -8,7 +8,7 @@ use std::mem::ManuallyDrop;
 use untack_core::{
     chunks::{self, ChunkError, ChunkPageError, ChunkPageRequest, ChunkSelection},
     extract::{
-        ExtractOptions, extract_cells_read_path, extract_path_with_options,
+        ExtractOptions, extract_canonical_path, extract_cells_read_path, extract_path_with_options,
         extract_sheet_inventory_path,
     },
     limits::Limits,
@@ -28,6 +28,13 @@ fn extraction_exit(status: ExtractionStatus) -> u8 {
         ExtractionStatus::Partial => 2,
         ExtractionStatus::Unsupported | ExtractionStatus::Failed => 1,
     }
+}
+
+fn extract_output_error(mut error: (String, String), charts: bool) -> (String, String) {
+    if charts && error.0 == "output_limit" {
+        error.1 = "canonical JSON exceeds the output budget. Use charts to recover saved chart data. Use inspect, find, or read for other evidence, or raise the configured output limit.".into();
+    }
+    error
 }
 
 pub(crate) fn run(cli: Cli) -> Result<CommandOutput, (String, String)> {
@@ -152,6 +159,24 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
     // One-shot commands let process exit reclaim the parsed workbook. Dropping
     // millions of records individually adds measurable time. Sessions use
     // their own dispatch and drop their workbooks normally.
+    if let Command::Extract { charts, .. } = &cli.command
+        && password.is_none()
+    {
+        let mut snapshot = ManuallyDrop::new(
+            extract_canonical_path(
+                file,
+                &limits,
+                ExtractOptions {
+                    include_charts: *charts,
+                },
+            )
+            .map_err(|error| ("extraction_failed".into(), error.to_string()))?,
+        );
+        let exit = extraction_exit(snapshot.status());
+        canonical::write_snapshot_stdout(&mut snapshot, max_output)
+            .map_err(|error| extract_output_error(error, *charts))?;
+        return Ok(CommandOutput::Written(exit));
+    }
     if let Command::Sheets { exclude_hidden, .. } = &cli.command
         && password.is_none()
     {
@@ -448,12 +473,8 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             }
         }
         Command::Extract { charts, .. } => {
-            canonical::write_stdout(workbook, max_output).map_err(|mut error| {
-                if charts && error.0 == "output_limit" {
-                    error.1 = "canonical JSON exceeds the output budget. Use charts to recover saved chart data. Use inspect, find, or read for other evidence, or raise the configured output limit.".into();
-                }
-                error
-            })?;
+            canonical::write_stdout(workbook, max_output)
+                .map_err(|error| extract_output_error(error, charts))?;
             return Ok(CommandOutput::Written(extraction_exit));
         }
         Command::Tables {
