@@ -36,7 +36,8 @@ use record::{Record, exact, malformed, read_f64, read_u16, read_u32};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    ops::Range,
+    num::NonZeroU32,
+    ops::{Bound::Excluded, Bound::Unbounded, Range},
     time::Instant,
 };
 
@@ -243,6 +244,7 @@ pub(crate) struct ExtractOptions<'a> {
     pub include_charts: bool,
     pub recover_value_columns: bool,
     pub sheet_indices: Option<&'a [u32]>,
+    pub sheet_limit: Option<NonZeroU32>,
 }
 
 pub(crate) fn extract_bytes_with_options(
@@ -412,7 +414,9 @@ fn parse_stream_with_pivots(
         );
     }
     let (version, records, global_end) = globals(stream, limits, started)?;
-    if options.sheet_indices.is_some() && records.iter().any(|record| record.id == 0x002f) {
+    if (options.sheet_indices.is_some() || options.sheet_limit.is_some())
+        && records.iter().any(|record| record.id == 0x002f)
+    {
         return Err(encrypted_filepass());
     }
     let cell8 = version == 0x1001;
@@ -585,7 +589,11 @@ fn parse_stream_with_pivots(
                     visibility: b[4] & 3,
                     kind: b[5],
                 });
-                Limits::check("sheets", infos.len() as u64, limits.max_sheets)?;
+                if options.sheet_limit.is_some() {
+                    budget.metadata_item()?;
+                } else {
+                    Limits::check("sheets", infos.len() as u64, limits.max_sheets)?;
+                }
             }
             0x00fc => {
                 if saw_sst {
@@ -806,15 +814,32 @@ fn parse_stream_with_pivots(
     if infos.is_empty() {
         return Err(malformed("workbook contains no BOUNDSHEET records"));
     }
+    let retained = options.sheet_limit.map_or(infos.len(), |limit| {
+        infos
+            .len()
+            .min(u64::from(limit.get()).min(limits.max_sheets) as usize)
+    });
+    if retained < infos.len() {
+        budget.metadata_item()?;
+        let message = format!(
+            "Retained the first {retained} of {} workbook sheets",
+            infos.len()
+        );
+        budget.text(&message)?;
+        let mut diagnostic = Diagnostic::new("sheet_limit_reached", Severity::Warning, message);
+        diagnostic.part = Some(stream_name.into());
+        workbook.diagnostics.push(diagnostic);
+    }
     let mut offsets = BTreeSet::new();
     for info in &infos {
+        budget.time()?;
         if !offsets.insert(info.offset) {
             return Err(malformed("duplicate sheet stream offset"));
         }
-        if !records
-            .iter()
-            .any(|r| r.offset == info.offset && r.id == 0x0809)
-        {
+        let begin = records
+            .binary_search_by_key(&info.offset, |record| record.offset)
+            .map_err(|_| malformed("sheet offset does not point to a BOF record"))?;
+        if records[begin].id != 0x0809 {
             return Err(malformed("sheet offset does not point to a BOF record"));
         }
         if info.offset <= records[global_end].offset {
@@ -1035,17 +1060,16 @@ fn parse_stream_with_pivots(
     let mut unsupported_comment_notes = 0usize;
     let mut hyperlink_counts = (0usize, 0usize, 0usize, 0usize);
     for (order, info) in infos.iter().enumerate() {
+        budget.time()?;
         let begin = records
-            .iter()
-            .position(|r| r.offset == info.offset)
-            .ok_or_else(|| malformed("missing sheet BOF"))?;
+            .binary_search_by_key(&info.offset, |record| record.offset)
+            .map_err(|_| malformed("missing sheet BOF"))?;
         let end =
             modern_substream_end(&records, begin).ok_or_else(|| malformed("missing sheet EOF"))?;
-        let next = infos
-            .iter()
-            .filter(|s| s.offset > info.offset)
-            .map(|s| s.offset)
-            .min()
+        let next = offsets
+            .range((Excluded(info.offset), Unbounded))
+            .next()
+            .copied()
             .unwrap_or(stream.len());
         if records[end].offset >= next {
             return Err(malformed("sheet EOF overlaps another sheet"));
@@ -1060,6 +1084,15 @@ fn parse_stream_with_pivots(
         ) {
             return Err(malformed("sheet BOF type disagrees with BOUNDSHEET type"));
         }
+        let visibility = match info.visibility {
+            0 => SheetVisibility::Visible,
+            1 => SheetVisibility::Hidden,
+            2 => SheetVisibility::VeryHidden,
+            _ => return Err(malformed("invalid sheet visibility")),
+        };
+        if order >= retained {
+            continue;
+        }
         let mut sheet = Sheet::new(
             format!("sheet{}", order + 1),
             info.name.clone(),
@@ -1067,12 +1100,7 @@ fn parse_stream_with_pivots(
             stream_name,
         );
         sheet.source_sheet_id = Some(format!("offset:{}", info.offset));
-        sheet.visibility = match info.visibility {
-            0 => SheetVisibility::Visible,
-            1 => SheetVisibility::Hidden,
-            2 => SheetVisibility::VeryHidden,
-            _ => return Err(malformed("invalid sheet visibility")),
-        };
+        sheet.visibility = visibility;
         if !crate::spreadsheet::includes_sheet(options.sheet_indices, sheet.order) {
             workbook.sheets.push(sheet);
             continue;
