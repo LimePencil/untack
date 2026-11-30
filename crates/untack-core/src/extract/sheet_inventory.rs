@@ -1,4 +1,4 @@
-use super::{Budget, extract_path_with_budget};
+use super::{Budget, StyledBlankRetention, extract_path_with_budget};
 use crate::{
     address::CellRange,
     limits::Limits,
@@ -35,11 +35,14 @@ pub fn extract_sheet_inventory_path(
     let started = Instant::now();
     limits.validate()?;
     let mut budget = Budget::new(limits, started);
-    budget.sheet_inventory = Some(BTreeMap::new());
+    budget.styled_blanks = StyledBlankRetention::Inventory(BTreeMap::new());
     let workbook = extract_path_with_budget(path.as_ref(), &mut budget)?;
+    let StyledBlankRetention::Inventory(omitted_counts) = budget.styled_blanks else {
+        unreachable!("sheet inventory retention was configured")
+    };
     Ok(SheetInventorySnapshot {
         workbook,
-        omitted_counts: budget.sheet_inventory.unwrap(),
+        omitted_counts,
     })
 }
 

@@ -821,6 +821,27 @@ fn cells_only_read_matches_library_and_retains_formula_evidence() {
 }
 
 #[test]
+fn cells_only_read_reports_extraction_failure_before_invalid_range() {
+    let directory = TestDirectory::new("untack-cells-only-read");
+    let malformed = directory.path.join("invalid.xlsx");
+    std::fs::write(&malformed, b"invalid workbook").unwrap();
+    for (input, code) in [
+        (fixture("agent-report"), "invalid_range"),
+        (malformed, "extraction_failed"),
+    ] {
+        let output = cli(
+            "read",
+            &input,
+            &["--sheet-id", "sheet:1", "--range", "B1:A1", "--cells-only"],
+        );
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stdout.is_empty());
+        let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+        assert_eq!(error["error"]["code"], code);
+    }
+}
+
+#[test]
 fn find_annotations_cites_saved_drawing_and_cell_note() {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/hancell");
     let native = directory.join("drawings-native.cell");

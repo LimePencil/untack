@@ -4,15 +4,19 @@ use std::{
     collections::BTreeMap,
     fs,
     io::{Cursor, Write},
+    path::Path,
     sync::atomic::{AtomicU64, Ordering},
 };
 use untack_core::{
     content::extract_saved_values_bytes,
     export::markdown,
-    extract::{SheetInventory, extract_bytes, extract_sheet_inventory_path},
+    extract::{
+        SheetInventory, extract_bytes, extract_cells_read_path, extract_sheet_inventory_path,
+    },
     limits::Limits,
     model::{CellValue, CoreProperties, CoverageStatus, DateSystem, NameScope, RawValue, Workbook},
     package::PackageError,
+    query::{self, QueryOptions, ReadRequest, SheetSelector},
     xml::XmlError,
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
@@ -71,17 +75,23 @@ fn append(parts: &mut BTreeMap<String, String>, part: &str, end: &str, xml: &str
     *body = body.replace(end, &format!("{xml}{end}"));
 }
 
-fn inventory_from_bytes(bytes: &[u8], limits: &Limits) -> Result<SheetInventory, PackageError> {
+fn with_workbook_file<T>(bytes: &[u8], read: impl FnOnce(&Path) -> T) -> T {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let path = std::env::temp_dir().join(format!(
-        "untack-inventory-{}-{}.xlsx",
+        "untack-compatibility-{}-{}.xlsx",
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     fs::write(&path, bytes).unwrap();
-    let result = extract_sheet_inventory_path(&path, limits).map(|snapshot| snapshot.summary());
+    let result = read(&path);
     fs::remove_file(&path).unwrap();
     result
+}
+
+fn inventory_from_bytes(bytes: &[u8], limits: &Limits) -> Result<SheetInventory, PackageError> {
+    with_workbook_file(bytes, |path| {
+        extract_sheet_inventory_path(path, limits).map(|snapshot| snapshot.summary())
+    })
 }
 
 fn inventory_styles(parts: &mut BTreeMap<String, String>) {
@@ -147,6 +157,68 @@ fn sheet_inventory_counts_styled_blanks_and_preserves_late_validation() {
 }
 
 #[test]
+fn cell_range_read_preserves_explicit_blanks_and_outside_formula_dependencies() {
+    let mut parts = parts(
+        r#"<sheetData>
+          <row r="1"><c r="B1"><f t="shared" ref="B1:B2" si="7">A1+1</f><v>1</v></c></row>
+          <row r="2"><c r="D2" s="1"/><c r="A2" s="0"/><c r="B2"><f t="shared" si="7"/><v>2</v></c></row>
+          <row r="3"><c r="A3" s="0"/><c r="B3" s="99"/></row>
+        </sheetData>"#,
+    );
+    inventory_styles(&mut parts);
+    let bytes = bytes(parts);
+    let limits = Limits::default();
+    let canonical = extract_bytes(bytes.clone(), &limits).unwrap();
+    let range = "A2:B2";
+    let snapshot =
+        with_workbook_file(&bytes, |path| extract_cells_read_path(path, range, &limits)).unwrap();
+    let selector = SheetSelector::Id(&canonical.sheets[0].id);
+    let mut request = ReadRequest {
+        options: QueryOptions {
+            page_size: 1,
+            ..QueryOptions::default()
+        },
+        sheet: canonical.sheets[0].id.clone(),
+        range: range.parse().unwrap(),
+        cells_only: true,
+    };
+    let first = query::read_by_sheet_id(&canonical, &request, &limits).unwrap();
+    assert_eq!(first.items[0].data["stored"]["value"]["type"], "blank");
+    let actual = snapshot
+        .read(selector, request.options.clone(), &limits)
+        .unwrap();
+    assert_eq!(
+        query::bounded_json(&actual, limits.max_output_bytes).unwrap(),
+        query::bounded_json(&first, limits.max_output_bytes).unwrap(),
+    );
+    request.options.continuation = first.continuation;
+    let second = query::read_by_sheet_id(&canonical, &request, &limits).unwrap();
+    assert_eq!(
+        canonical.sheets[0].cells[2]
+            .formula
+            .as_ref()
+            .unwrap()
+            .derived_expression_text(),
+        Some("A2+1"),
+    );
+    let actual = snapshot.read(selector, request.options, &limits).unwrap();
+    assert_eq!(
+        query::bounded_json(&actual, limits.max_output_bytes).unwrap(),
+        query::bounded_json(&second, limits.max_output_bytes).unwrap(),
+    );
+
+    let limits = Limits {
+        max_cells: 5,
+        ..limits
+    };
+    let expected = extract_bytes(bytes.clone(), &limits).unwrap_err();
+    let actual = with_workbook_file(&bytes, |path| extract_cells_read_path(path, range, &limits))
+        .err()
+        .unwrap();
+    assert_eq!(actual.to_string(), expected.to_string());
+}
+
+#[test]
 fn duplicate_cell_errors_include_preceding_styled_blanks() {
     let mut parts = parts(
         r#"<sheetData><row r="3"><c r="B3" s="0"/><c r="A3" s="0"/><c><v>1</v></c></row></sheetData>"#,
@@ -156,6 +228,12 @@ fn duplicate_cell_errors_include_preceding_styled_blanks() {
     let error = inventory_from_bytes(&bytes, &Limits::default()).unwrap_err();
     assert!(matches!(error, PackageError::MalformedPackage(_)));
     assert!(error.to_string().contains("duplicate cell B3"));
+    let read_error = with_workbook_file(&bytes, |path| {
+        extract_cells_read_path(path, "C3", &Limits::default())
+    })
+    .err()
+    .unwrap();
+    assert_eq!(read_error.to_string(), error.to_string());
 }
 
 #[test]
