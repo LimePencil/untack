@@ -296,7 +296,15 @@ impl Serialize for SheetView<'_> {
         let intersects =
             |range: CellRange| range.start().row() <= scope.end && range.end().row() >= scope.start;
         let includes = |range: Option<CellRange>| range.is_none_or(intersects);
-        let rows = cells_in_rows(sheet, scope.start, scope.end);
+        let (first_column, last_column) =
+            scope.columns.as_ref().map_or((1, MAX_COLUMNS), |columns| {
+                (*columns.start(), *columns.end())
+            });
+        let cells = cells_between(
+            &sheet.cells,
+            (scope.start, first_column),
+            (scope.end, last_column),
+        );
 
         let mut output = serializer.serialize_struct("Sheet", 14)?;
         output.serialize_field("id", &sheet.id)?;
@@ -308,7 +316,7 @@ impl Serialize for SheetView<'_> {
         output.serialize_field(
             "cells",
             &Items(
-                when(scope.mode != ProjectionMode::Metadata, rows)
+                when(scope.mode != ProjectionMode::Metadata, cells)
                     .iter()
                     .filter(|cell| {
                         scope
@@ -341,7 +349,7 @@ impl Serialize for SheetView<'_> {
         output.serialize_field(
             "comments",
             &Items(
-                when(metadata, rows)
+                when(metadata, cells)
                     .iter()
                     .flat_map(|cell| {
                         cell.comments
@@ -396,14 +404,11 @@ impl Serialize for SheetView<'_> {
     }
 }
 
-fn cells_in_rows(sheet: &Sheet, start: u32, end: u32) -> &[Cell] {
-    let first = sheet
-        .cells
-        .partition_point(|cell| cell.address.row() < start);
-    let last = sheet
-        .cells
-        .partition_point(|cell| cell.address.row() <= end);
-    &sheet.cells[first..last]
+fn cells_between(cells: &[Cell], start: (u32, u32), end: (u32, u32)) -> &[Cell] {
+    let position = |cell: &Cell| (cell.address.row(), cell.address.column());
+    let first = cells.partition_point(|cell| position(cell) < start);
+    let last = cells.partition_point(|cell| position(cell) <= end);
+    &cells[first..last]
 }
 
 fn has_saved_content(cell: &&Cell) -> bool {

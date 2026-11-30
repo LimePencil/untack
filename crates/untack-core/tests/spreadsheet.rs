@@ -1077,6 +1077,52 @@ fn column_windows_recover_sparse_cells_with_original_coordinates() {
 }
 
 #[test]
+fn column_windows_keep_inclusive_endpoints_across_sparse_rows() {
+    let body = r#"
+        <sheetData>
+            <row r="1"><c r="C1"><v>13</v></c><c r="B1"><v>12</v></c></row>
+            <row r="2"><c r="A2"><v>21</v></c><c r="B2"><v>22</v></c><c r="C2"><v>23</v></c></row>
+            <row r="3"><c r="A3"><v>31</v></c><c r="B3"><v>32</v></c></row>
+            <row r="5"><c r="A5"><v>51</v></c><c r="C5"><v>53</v></c></row>
+            <row r="1048576"><c r="XFD1048576"><v>99</v></c></row>
+        </sheetData>"#;
+    let limits = Limits::default();
+    let snapshot =
+        spreadsheet::extract_bytes(ooxml_with_sheet_bodies([Some(body)]), &limits, false).unwrap();
+    for (rows, columns, expected) in [
+        (1..=1, 2..=2, json!([[1, 2, "12", {"kind": "number"}]])),
+        (
+            1..=3,
+            2..=2,
+            json!([
+                [1, 2, "12", {"kind": "number"}],
+                [2, 2, "22", {"kind": "number"}],
+                [3, 2, "32", {"kind": "number"}]
+            ]),
+        ),
+        (4..=5, 2..=2, json!([])),
+        (5..=6, 2..=2, json!([])),
+        (
+            1_048_575..=1_048_576,
+            16_384..=16_384,
+            json!([[1_048_576, 16_384, "99", {"kind": "number"}]]),
+        ),
+    ] {
+        let selection = Selection {
+            sheet_index: Some(0),
+            start_row: Some(*rows.start()),
+            end_row: Some(*rows.end()),
+            mode: ProjectionMode::Cells,
+        };
+        let bytes = snapshot
+            .bounded_json_in_columns(selection, columns, &limits)
+            .unwrap();
+        let view: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(view["sheets"][0]["cells"], expected, "rows {rows:?}");
+    }
+}
+
+#[test]
 fn large_workbook_fits_default_projection_and_can_recover_from_a_smaller_cap() {
     let mut sheet = r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>"#.to_owned();
     for row in 1..=40_000 {
