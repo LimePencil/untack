@@ -176,9 +176,22 @@ impl<'a> Chunks<'a> {
         cell8: bool,
         budget: &Budget<'_>,
     ) -> Result<String, PackageError> {
+        const TIME_CHECK_UNITS: usize = 256;
+        if !wide
+            && let Some(bytes) = self.parts[self.part].get(self.at..self.at + count)
+            && bytes.is_ascii()
+        {
+            for _ in bytes.chunks(TIME_CHECK_UNITS) {
+                budget.time()?;
+            }
+            self.at += count;
+            self.remaining -= count;
+            return Ok(std::str::from_utf8(bytes).unwrap().to_owned());
+        }
         let mut units = Vec::with_capacity(count);
-        for index in 0..count {
-            if index % 256 == 0 {
+        while units.len() < count {
+            let until_check = TIME_CHECK_UNITS - units.len() % TIME_CHECK_UNITS;
+            if until_check == TIME_CHECK_UNITS {
                 budget.time()?;
             }
             if self.part >= self.parts.len() {
@@ -193,14 +206,23 @@ impl<'a> Chunks<'a> {
                 }
             }
             let width = if wide { 2 } else { 1 };
-            if self.parts[self.part].len() - self.at < width {
+            let available = &self.parts[self.part][self.at..];
+            let batch = (available.len() / width)
+                .min(count - units.len())
+                .min(until_check);
+            if batch == 0 {
                 return Err(malformed("UTF-16 code unit splits a record boundary"));
             }
-            units.push(if wide {
-                self.word()?
+            let size = batch * width;
+            let bytes = &available[..size];
+            if wide {
+                let (pairs, _) = bytes.as_chunks::<2>();
+                units.extend(pairs.iter().copied().map(u16::from_le_bytes));
             } else {
-                self.byte()? as u16
-            });
+                units.extend(bytes.iter().copied().map(u16::from));
+            }
+            self.at += size;
+            self.remaining -= size;
         }
         String::from_utf16(&units).map_err(|_| malformed("invalid UTF-16 string"))
     }
@@ -1399,6 +1421,21 @@ mod tests {
                 .string(false, false, true, &mut budget(&limits))
                 .unwrap(),
             "가나"
+        );
+        assert_eq!(chunks.remaining(), 0);
+    }
+
+    #[test]
+    fn biff_sst_continuations_keep_latin1_and_split_surrogate_pairs() {
+        let limits = Limits::default();
+        let mut first = vec![2, 1, 0];
+        first.extend([0xe9; 255]);
+        let mut chunks = Chunks::new(vec![&first, &[1, 0x3d, 0xd8], &[1, 0, 0xde], &[0, b'Z']]);
+        assert_eq!(
+            chunks
+                .string(false, false, true, &mut budget(&limits))
+                .unwrap(),
+            format!("{}😀Z", "é".repeat(255))
         );
         assert_eq!(chunks.remaining(), 0);
     }
