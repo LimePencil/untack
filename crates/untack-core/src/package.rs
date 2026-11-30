@@ -758,6 +758,9 @@ impl Package {
     }
     pub fn relationships(&self, source_part: &str) -> Result<Vec<Relationship>, PackageError> {
         self.check_elapsed()?;
+        Ok(self.relationships_for(source_part).to_vec())
+    }
+    pub(crate) fn relationships_for(&self, source_part: &str) -> &[Relationship] {
         let source = if source_part.is_empty() {
             ""
         } else {
@@ -765,7 +768,7 @@ impl Package {
                 .get(&source_part.to_ascii_lowercase())
                 .map_or(source_part, String::as_str)
         };
-        Ok(self.relationships.get(source).cloned().unwrap_or_default())
+        self.relationships.get(source).map_or(&[], Vec::as_slice)
     }
     pub(crate) fn workbook_prefixed_part(
         &self,
