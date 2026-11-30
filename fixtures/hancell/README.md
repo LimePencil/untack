@@ -207,9 +207,10 @@ when it opens the control. After an edit to H4096, HanCell's native save
 writes a physical formula at C1000 and shortens the first repeat to row
 999. Untack follows each file's actual repeat records and saved caches.
 
-These workbooks document controlled reproduction and round trips for issue
-35. An independently published workbook with a native repeated formula is
-still required by the issue.
+These round trips provide authored evidence for saved results and physical
+formula citations in repeated Cell8 rows. The search for an independently
+published workbook with a formula on an active repetition source row is
+documented in the [current status](../../docs/CURRENT_STATUS.md#native-repeated-row-formulas-updated-2026-11-30).
 
 Run the extraction checks with
 `cargo test -p untack-core --locked --test hancell_formula_context`.
@@ -327,7 +328,7 @@ equivalent BIFF8 save retains the coordinates. HanCell writes the shorter
 
 `deleted-sheet-repeat.cell` is the HanCell resave of a loader control that
 repeats row 6 through row 9. The repeat retains exact formula-source records
-and number, Boolean and error caches. This is an authored control for issue 35.
+and number, Boolean and error caches.
 
 ## Sheet span formulas
 

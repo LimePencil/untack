@@ -3,14 +3,22 @@
 These dated checkpoints record coverage and research results. See [Capabilities](CAPABILITIES.md)
 and the [CLI guide](CLI.md) for current behavior.
 
-## Current handoff, 2026-11-23
+## Native repeated-row formulas, updated 2026-11-30
 
-The only open issue is #35, native formulas in repeated rows.
-It needs a genuine Cell8 workbook with a formula on the row that a native
-repetition copies. A file containing both records on unrelated rows cannot
-establish the formula's origin or its shared, array or data-table membership.
+The repeated-row formula issue closed on November 25. Untack preserves saved
+results and cites the physical source formula for active Cell8 row repeats.
+It reconstructs supported ordinary, shared, and array formula text. It reports
+array and data-table membership within saved ranges when the source links and
+coverage checks pass. Repeated shared-formula membership remains unknown, and
+repeated data-table expressions remain unavailable. See the exact limits under
+[bounded native formula support](CAPABILITIES.md#bounded-native-formula-support).
+
+The [HanCell round-trip fixtures](../fixtures/hancell/README.md#repeated-formula-context)
+exercise this behavior with authored workbooks. The original-workbook search has
+yet to find an independently published Cell8 workbook with a physical formula
+on an active repetition source row.
 Use the [physical-record inventory](../scripts/README.md#rare-legacy-candidate-inventory)
-to screen candidates, then check any hit against the original sheet records.
+to screen candidate files and confirm any hit against the original sheet records.
 The [November 22 source search](MISSING_ORIGINAL_SOURCE_FOLLOWUP_20261028.md#native-repeated-row-search-2026-11-22)
 includes reproducible examples of genuine native repetitions in embedded
 HanCell and a 2013 ITQ workbook. The repeat sources contain no formulas.
@@ -18,11 +26,13 @@ The [November 23 ledger](MISSING_ORIGINAL_SOURCE_FOLLOWUP_20261028.md#native-led
 contains native repetitions and physical formulas in one worksheet. Its
 repeated source row contains zero physical formulas.
 
-The maintainer closed #41 on November 11.
-Duplicate table attachments, filter ownership and genuine table-formula and
-filter-criteria examples remain unresolved. The closure asks for a new issue if
-that work resumes. The private filter-analysis directory mentioned below belongs
-to the November 6 checkpoint.
+## Table and filter research, 2026-11-23
+
+The maintainer closed the native table and filter investigation on November 11.
+Duplicate table attachments, filter ownership, and genuine examples of table
+formulas and filter criteria remain unresolved.
+
+## Public formula questions, 2026-11-23
 
 The [public formula questions](FORMULA_CONTEXT.md) exercise sheet visibility
 and original formula text through `find` and `read`. All six answers included
@@ -62,5 +72,3 @@ The 33 rejected inputs retain identical stdout/stderr for both operations.
 All source hashes and exit statuses are unchanged. These are manifest entries,
 including published authored fixtures, not distinct genuine-original counts.
 Generated build files are cleaned; the app disk-cache feature remains.
-#35 and #41 retain their remaining content
-and original-evidence requirements.
