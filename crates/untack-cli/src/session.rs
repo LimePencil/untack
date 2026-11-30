@@ -18,7 +18,9 @@ use untack_core::{
     extract::extract_path,
     limits::Limits,
     model::{ExtractionStatus, Workbook},
-    query::{self, FindRequest, InspectRequest, QueryOptions, ReadRequest, ResponseStatus},
+    query::{
+        self, FindRequest, InspectRequest, QueryOptions, RangeReader, ReadRequest, ResponseStatus,
+    },
 };
 
 type Error = (String, String);
@@ -108,6 +110,7 @@ fn sheet_args(sheet: Option<String>, sheet_id: Option<String>) -> Result<SheetAr
 
 fn response(
     workbook: &Workbook,
+    range_reader: &mut RangeReader<'_>,
     chunk_pager: &mut ChunkPager<'_>,
     limits: &Limits,
     line: &[u8],
@@ -246,9 +249,9 @@ fn response(
                 cells_only,
             };
             if exact_id {
-                query::read_by_sheet_id(workbook, &request, limits)
+                range_reader.read_by_sheet_id(&request, limits)
             } else {
-                query::read(workbook, &request, limits)
+                range_reader.read(&request, limits)
             }
         }
     }
@@ -318,6 +321,7 @@ pub fn run(
     let mut output = io::stdout().lock();
     let mut count = 0;
     let mut line = Vec::new();
+    let mut range_reader = RangeReader::new(&workbook);
     let mut chunk_pager = ChunkPager::new(&workbook);
     loop {
         line.clear();
@@ -337,7 +341,13 @@ pub fn run(
             ));
         }
         count += 1;
-        let bytes = match response(&workbook, &mut chunk_pager, &limits, &line) {
+        let bytes = match response(
+            &workbook,
+            &mut range_reader,
+            &mut chunk_pager,
+            &limits,
+            &line,
+        ) {
             Ok((bytes, truncated)) => {
                 if truncated && status == 0 {
                     status = 2;

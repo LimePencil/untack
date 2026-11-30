@@ -7,7 +7,7 @@ use crate::{
         Workbook,
     },
 };
-use std::{borrow::Borrow, ops::RangeInclusive, time::Instant};
+use std::{borrow::Borrow, collections::HashMap, ops::RangeInclusive, time::Instant};
 
 #[derive(Clone, Copy)]
 pub(super) struct QueryCitation<'a> {
@@ -73,6 +73,20 @@ pub(crate) fn ordered_sheets(workbook: &Workbook) -> Vec<&Sheet> {
 pub(crate) enum OrderedCells<'a> {
     Stored(&'a [Cell]),
     Reordered(Vec<&'a Cell>),
+}
+
+#[derive(Default)]
+pub(crate) struct CellOrderCache<'a> {
+    sheets: HashMap<usize, OrderedCells<'a>>,
+}
+
+impl<'a> CellOrderCache<'a> {
+    pub(crate) fn get(&mut self, sheet: &'a Sheet) -> &OrderedCells<'a> {
+        // Key by the borrowed sheet's identity, including for caller-edited models.
+        self.sheets
+            .entry(std::ptr::from_ref(sheet).addr())
+            .or_insert_with(|| OrderedCells::new(&sheet.cells))
+    }
 }
 
 impl<'a> OrderedCells<'a> {
