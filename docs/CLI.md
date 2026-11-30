@@ -8,6 +8,7 @@ untack sheets report.cell
 untack inspect report.cell
 untack find report.cell --query "총사업비"
 untack read report.cell --sheet "사업비" --range "B6:F24"
+untack charts report.cell --sheet "사업비"
 untack extract report.cell --format json
 ```
 
@@ -35,10 +36,11 @@ Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-
 | `chunks` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9` (requires a sheet), `--exclude-hidden`, `--include-pictures`, `--chunk-bytes 2048`, `--output PATH`, `--page-size N`, `--continuation TOKEN`, `--max-output-bytes 8388608` |
 | `sheets` | `--exclude-hidden`, `--max-output-bytes 65536` |
 | `images` | `--sheet NAME_OR_ID` or `--sheet-id ID`, repeatable `--image ID`, `--output-dir DIR`, `--exclude-hidden`, `--max-output-bytes 1048576` |
-| `inspect` | Common query flags below; `--preview-cells 5` |
+| `charts` | Common query flags; optional `--sheet NAME_OR_ID` or `--sheet-id ID` |
+| `inspect` | Common query flags below; `--preview-cells 5`, `--charts` |
 | `find` | Common query flags; required `--query TEXT`; optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--ignore-case`, `--formulas`, `--annotations`, `--context 1` |
 | `read` | Common query flags; required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9`; optional `--cells-only` |
-| `extract` | `--format json` (only format), `--max-output-bytes 8388608` |
+| `extract` | `--charts`, `--format json` (only format), `--max-output-bytes 8388608` |
 | `export` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--output PATH`, `--max-output-bytes 8388608` |
 | `view` | Required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9`; `--output PATH`, `--max-rows 100`, `--max-columns 32`, `--max-cell-bytes 4096`, `--max-output-bytes 131072` |
 | `tables` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--max-scanned-cells 100000`, `--max-candidates 100`, `--max-label-bytes 4096`, `--nearby-rows 2`, `--max-output-bytes 262144` |
@@ -50,7 +52,7 @@ original name or stable ID and reports an error if multiple sheets match.
 `--sheet-id ID` matches only the stable ID. Use it with the `id` from
 `sheets` or the `sheet_id` from a source citation.
 
-The common query flags for `inspect`, `find`, and `read` are `--exclude-hidden`, `--page-size 100`, `--continuation TOKEN`, `--text-offset 0`, `--text-limit 256`, `--array-offset 0`, `--array-limit 32`, `--object-offset 0`, `--object-limit 32`, repeatable `--window-offset '/original/path=N'`, `--expected-file-hash SHA256`, and `--max-output-bytes 8388608`. Window offsets and continuation are explained below.
+The common query flags for `inspect`, `find`, `read`, and `charts` are `--exclude-hidden`, `--page-size 100`, `--continuation TOKEN`, `--text-offset 0`, `--text-limit 256`, `--array-offset 0`, `--array-limit 32`, `--object-offset 0`, `--object-limit 32`, repeatable `--window-offset '/original/path=N'`, `--expected-file-hash SHA256`, and `--max-output-bytes 8388608`. Window offsets and continuation are explained below.
 
 ## Pick a command for a specific question
 
@@ -308,12 +310,40 @@ Large arrays use `array_windows` with `total_items`/`returned_items`; XML attrib
 
 When changing any window option, restart item pagination; old page tokens reject changed options. For metadata at later item pages, repeat the operation with its updated window offsets/hash and follow its new continuation chain. Return to `original_path` to reconstruct nested arrays at their original indexes. Large metadata keys retain their spelling; if their JSON pointers cannot fit a small budget, raise the response budget. XML names are capped by the reader's documented resource limit.
 
+## Read saved chart data
+
+Use `charts` to page through saved charts from supported OOXML and native
+HanCell Cell8 workbooks. The query emits one item per chart in workbook sheet
+order and saved chart order within each sheet. The source cites the workbook
+hash, sheet ID, and cell anchor when available. The item data carries the title,
+source part, any native stream byte offset, and saved series. Cached chart values
+can be stale.
+
+```bash
+untack charts workbook.xlsx --sheet-id sheet:1 --page-size 1 --array-limit 16
+```
+
+Hidden sheets are included by default. `--exclude-hidden` omits hidden sheets
+and charts with anchors entirely in hidden rows or columns. It keeps unanchored
+charts on visible sheets because their cell placement is unknown. For a one-cell
+anchor, the filter uses the starting cell.
+
+Follow `continuation` for later charts. To recover collection windows, repeat
+the same sheet selection with the initial `file_hash` as `--expected-file-hash`.
+For example, if `/series/0/values` reports a `next_offset` of 16, add
+`--window-offset '/series/0/values=16'` and restart without a continuation.
+For chart coverage details and diagnostics, run
+`untack inspect FILE --charts --preview-cells 0`. Follow the inspection's
+`continuation` to read later pages. Start a new inspection when changing
+whether chart coverage is included.
+
 ## Canonical extraction and custom limits
 
 `extract --format json` serializes the canonical workbook model with all stored evidence and metadata. It does not apply response windows. If the complete encoded document cannot fit, `output_limit` writes no stdout and recommends bounded inspect/find/read recovery. Raising the configured budget is another explicit option; canonical extraction never silently drops cells or metadata.
 
 Add `--charts` to include saved chart titles, categories, series, and values in
-the JSON under each sheet's `charts` field. This works with supported OOXML
+the JSON under each sheet's `charts` field. If that output exceeds the budget,
+use `charts` for bounded recovery. Chart extraction works with supported OOXML
 workbooks, including OOXML `.cell` saves, and supported native HanCell Cell8
 chart records. Check `chart_content` in the coverage list for supported chart
 extraction. Saved chart values can be stale.
@@ -326,9 +356,9 @@ untack extract workbook.cell --charts
 In Rust, pass `ExtractOptions { include_charts: true }` to
 `extract::extract_path_with_options` or `extract::extract_bytes_with_options`.
 
-All commands accept `--limits FILE`, a bounded JSON configuration with any subset of the [Limits fields](LIMITS.md). Unspecified fields retain defaults. For example, a configuration with `{"max_output_bytes":16777216}` permits `--max-output-bytes 16777216`. The output flag by itself cannot exceed the configuration's ceiling. Processing deadlines are checked separately during extraction and during each inspect/find/read query; they are work budgets, not a hard process/RSS isolation boundary.
+All commands accept `--limits FILE`, a bounded JSON configuration with any subset of the [Limits fields](LIMITS.md). Unspecified fields retain defaults. For example, a configuration with `{"max_output_bytes":16777216}` permits `--max-output-bytes 16777216`. The output flag by itself cannot exceed the configuration's ceiling. Processing deadlines are checked separately during extraction and during each bounded query. They limit processing work.
 
-The public library exposes `extract_path`, `query::inspect`, `query::find`, `query::read`, `query::bounded_json`, `chunks::jsonl`, and `chunks::page_json`. Use `query::find_by_sheet_id` and `query::read_by_sheet_id` to match the request's sheet field against stable IDs only. Request/response structs and exact source references are described in [SCHEMA.md](SCHEMA.md). End-to-end tests compare each CLI operation with those public results and independently check lookup, aggregation, formula/cache distinctions, hidden policies, Unicode recovery, exact budgets, and changed-file continuation.
+The public library exposes `extract_path`, `query::inspect`, `query::find`, `query::read`, `query::charts`, `query::bounded_json`, `chunks::jsonl`, and `chunks::page_json`. Use `query::find_by_sheet_id` and `query::read_by_sheet_id` to match the request's sheet field against stable IDs only. Pass a `SheetSelector` to `query::charts` to select one sheet. Request/response structs and exact source references are described in [SCHEMA.md](SCHEMA.md). End-to-end tests check lookup, aggregation, formula/cache distinctions, hidden policies, Unicode recovery, exact budgets, and changed-file continuation.
 
 ## Optional table conveniences
 

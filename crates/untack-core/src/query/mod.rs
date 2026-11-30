@@ -21,7 +21,8 @@ mod metadata;
 use metadata::*;
 mod operations;
 pub use operations::{
-    find, find_by_sheet_id, find_with_annotations, inspect, read, read_by_sheet_id,
+    charts, find, find_by_sheet_id, find_with_annotations, inspect, inspect_with_charts, read,
+    read_by_sheet_id,
 };
 #[cfg(test)]
 mod tests;

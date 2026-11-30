@@ -274,6 +274,7 @@ struct PageItem {
 
 pub(super) struct Page<'a> {
     pub(super) read_scope: Option<ReadScope>,
+    pub(super) coverage_details_operation: &'static str,
     pub(super) workbook: &'a Workbook,
     operation: &'a str,
     pub(super) options: &'a QueryOptions,
@@ -330,6 +331,7 @@ impl<'a> Page<'a> {
             options,
             request_hash,
             read_scope: None,
+            coverage_details_operation: "inspect",
             start,
             count: 0,
             items: Vec::new(),
@@ -381,7 +383,7 @@ impl<'a> Page<'a> {
             "",
             self.options,
             &mut windows,
-            kind == "annotation_match",
+            matches!(kind, "annotation_match" | "chart"),
         );
         let item = QueryItem {
             kind: kind.into(),
@@ -424,7 +426,10 @@ impl<'a> Page<'a> {
             operation: self.operation.into(),
             file_hash: self.workbook.source.sha256.clone(),
             extraction_status: self.workbook.extraction_status.clone(),
-            coverage: CoverageOverview::from_workbook(self.workbook),
+            coverage: CoverageOverview::from_workbook(
+                self.workbook,
+                self.coverage_details_operation,
+            ),
             include_hidden: self.options.include_hidden,
             response_status: ResponseStatus::Complete,
             total_items: self.count,

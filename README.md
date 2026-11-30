@@ -43,7 +43,7 @@ To cite `B2`, use `source.file_hash` for the original report's SHA-256 hash, `so
 | Read the workbook as a document | `export` | Markdown with saved values and readable tables |
 | Inspect the full extraction | `extract` | JSON with the full workbook model, including cells, metadata, coverage, and diagnostics |
 
-To extract saved chart data, run `untack extract workbook.xlsx --charts`.
+To read saved chart data with source citations, run `untack charts workbook.xlsx`.
 
 To save passages from the OOXML example workbook `settlement.cell`, run `./untack chunks settlement.cell --output settlement.jsonl` on Linux or macOS. Use `.\untack.exe` in PowerShell. Untack saves the passages as JSON Lines in `settlement.jsonl` and prints a JSON receipt to standard output. After retrieving a passage, pass its sheet ID and cell range to `read --cells-only` to verify the source cells.
 
