@@ -16,14 +16,14 @@ use pagination::*;
 pub(crate) use pagination::{BoundedJsonError, write_bounded_json};
 mod selection;
 use selection::*;
-pub(crate) use selection::{OrderedCells, VisibilityIndex, ordered_sheets};
+pub(crate) use selection::{CellOrderCache, OrderedCells, VisibilityIndex, ordered_sheets};
 pub use selection::{SheetSelector, resolve_sheet, select_images};
 mod metadata;
 use metadata::*;
 mod operations;
 pub use operations::{
-    charts, find, find_by_sheet_id, find_with_annotations, inspect, inspect_with_charts, read,
-    read_by_sheet_id,
+    RangeReader, charts, find, find_by_sheet_id, find_with_annotations, inspect,
+    inspect_with_charts, read, read_by_sheet_id,
 };
 #[cfg(test)]
 mod tests;

@@ -796,8 +796,14 @@ fn read_pages_unsorted_cells_in_coordinate_order_and_keeps_equal_address_order()
         range: "A1:B3".parse().unwrap(),
     };
     let limits = Limits::default();
+    let mut cached = RangeReader::new(&workbook);
     for (start, expected) in [(0, ["A2", "first B2"]), (2, ["second B2", "B3"])] {
         let page = read(&workbook, &request, &limits).unwrap();
+        let cached_page = cached.read(&request, &limits).unwrap();
+        assert_eq!(
+            bounded_json(&cached_page, request.options.max_output_bytes).unwrap(),
+            bounded_json(&page, request.options.max_output_bytes).unwrap()
+        );
         assert_eq!(page.total_items, 4);
         assert_eq!(page.start_index, start);
         let values: Vec<_> = page
