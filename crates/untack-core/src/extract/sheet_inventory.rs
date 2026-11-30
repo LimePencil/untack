@@ -1,8 +1,47 @@
+use super::{Budget, extract_path_with_budget};
 use crate::{
     address::CellRange,
+    limits::Limits,
     model::{CoverageStatus, ExtractionStatus, FileHash, Sheet, SheetVisibility, Workbook},
+    package::PackageError,
 };
 use serde::Serialize;
+use std::{collections::BTreeMap, path::Path, time::Instant};
+
+/// Parsed state for an exact sheet inventory.
+pub struct SheetInventorySnapshot {
+    workbook: Workbook,
+    omitted_counts: BTreeMap<u32, u64>,
+}
+
+impl SheetInventorySnapshot {
+    /// Return workbook identity, coverage and exact sheet counts.
+    pub fn summary(&self) -> SheetInventory {
+        let mut inventory = SheetInventory::from(&self.workbook);
+        for sheet in &mut inventory.sheets {
+            if let Some(&omitted) = self.omitted_counts.get(&sheet.order) {
+                sheet.stored_cell_count += omitted;
+            }
+        }
+        inventory
+    }
+}
+
+/// Read the exact sheet inventory of a supported unencrypted spreadsheet.
+pub fn extract_sheet_inventory_path(
+    path: impl AsRef<Path>,
+    limits: &Limits,
+) -> Result<SheetInventorySnapshot, PackageError> {
+    let started = Instant::now();
+    limits.validate()?;
+    let mut budget = Budget::new(limits, started);
+    budget.sheet_inventory = Some(BTreeMap::new());
+    let workbook = extract_path_with_budget(path.as_ref(), &mut budget)?;
+    Ok(SheetInventorySnapshot {
+        workbook,
+        omitted_counts: budget.sheet_inventory.unwrap(),
+    })
+}
 
 /// Workbook identity, coverage and exact sheet counts without cell contents.
 #[derive(Debug, PartialEq, Eq)]

@@ -30,7 +30,9 @@ mod styles;
 mod vendor_extensions;
 mod worksheet;
 
-pub use sheet_inventory::{SheetInventory, SheetSummary};
+pub use sheet_inventory::{
+    SheetInventory, SheetInventorySnapshot, SheetSummary, extract_sheet_inventory_path,
+};
 pub(crate) use styles::{BaseNumberFormat, base_number_format};
 
 const SPREADSHEET_NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -721,26 +723,6 @@ pub fn extract_path_with_options(
     let mut budget = Budget::new(limits, started);
     budget.include_charts = options.include_charts;
     extract_path_with_budget(path.as_ref(), &mut budget)
-}
-
-/// Read the exact sheet inventory of a supported unencrypted spreadsheet.
-pub fn extract_sheet_inventory_path(
-    path: impl AsRef<Path>,
-    limits: &Limits,
-) -> Result<SheetInventory, PackageError> {
-    let started = Instant::now();
-    limits.validate()?;
-    let mut budget = Budget::new(limits, started);
-    budget.sheet_inventory = Some(BTreeMap::new());
-    let workbook = extract_path_with_budget(path.as_ref(), &mut budget)?;
-    let mut inventory = SheetInventory::from(&workbook);
-    let omitted_counts = budget.sheet_inventory.unwrap();
-    for sheet in &mut inventory.sheets {
-        if let Some(&omitted) = omitted_counts.get(&sheet.order) {
-            sheet.stored_cell_count += omitted;
-        }
-    }
-    Ok(inventory)
 }
 
 fn extract_path_with_budget(

@@ -140,27 +140,29 @@ fn run_workbook(cli: Cli) -> Result<(Vec<u8>, u8), (String, String)> {
     };
     let limits = load_limits(limits_path)?;
     check_output_limit(max_output, &limits)?;
-    // One-shot sheet discovery can count plain blanks without storing them.
     let password = cli
         .password_file
         .as_deref()
         .map(read_password)
         .transpose()?;
+
+    // One-shot commands let process exit reclaim the parsed workbook. Dropping
+    // millions of records individually adds measurable time. Sessions use
+    // their own dispatch and drop their workbooks normally.
     if let Command::Sheets { exclude_hidden, .. } = &cli.command
         && password.is_none()
     {
-        let inventory = extract_sheet_inventory_path(file, &limits)
-            .map_err(|error| ("extraction_failed".into(), error.to_string()))?;
+        let snapshot = ManuallyDrop::new(
+            extract_sheet_inventory_path(file, &limits)
+                .map_err(|error| ("extraction_failed".into(), error.to_string()))?,
+        );
+        let inventory = snapshot.summary();
         let exit = extraction_exit(inventory.extraction_status);
         let bytes = sheets::summary_json(inventory, !exclude_hidden, max_output)
             .map_err(|error| (error.code, error.message))?;
         return Ok((bytes, exit));
     }
 
-    // A one-shot command exits right after producing its output, and the
-    // operating system reclaims the model at once. Freeing millions of cell
-    // records individually took several percent of total run time, so the
-    // model is deliberately not dropped. Sessions use their own dispatch.
     let content_workbook: ManuallyDrop<_>;
     let evidence_workbook: ManuallyDrop<_>;
     let options = ExtractOptions {
