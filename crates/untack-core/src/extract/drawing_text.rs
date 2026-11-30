@@ -189,19 +189,58 @@ pub(super) fn extract(
     features: &mut Features,
 ) -> Result<(), PackageError> {
     for node in children(root, "drawing") {
-        let id = relationship_id(node)
-            .ok_or_else(|| malformed("worksheet drawing has no relationship id"))?;
-        let rel = relationship(relationships, id)?;
-        if !standard_relationship(rel, "drawing") {
-            return Err(malformed(format!(
-                "drawing {id} has wrong relationship type"
-            )));
-        }
-        let part = internal_target(rel)?;
+        let binding = (|| {
+            let id = relationship_id(node)
+                .ok_or_else(|| malformed("worksheet drawing has no relationship id"))?;
+            let rel = relationship(relationships, id)?;
+            if !standard_relationship(rel, "drawing") {
+                return Err(malformed(format!(
+                    "drawing {id} has wrong relationship type"
+                )));
+            }
+            internal_target(rel)
+        })();
+        let part = match binding {
+            Ok(part) => part,
+            Err(cause) if can_recover_part(&cause, budget) => {
+                mark(features, "drawings", &sheet.part, true);
+                diagnostic(
+                    &mut sheet.diagnostics,
+                    budget,
+                    "unavailable_sheet_drawing",
+                    &cause.to_string(),
+                    &sheet.part,
+                    None,
+                    Severity::Warning,
+                )?;
+                continue;
+            }
+            Err(cause) => return Err(cause),
+        };
         let document = if budget.include_charts {
-            xml_part_with_charts(package, part, budget)?
+            xml_part_with_charts(package, part, budget)
         } else {
-            xml_part(package, part, budget)?
+            xml_part(package, part, budget)
+        }
+        .and_then(|document| {
+            if drawing(&document.root, "wsDr") || document.root.is(BETA_XDR, "wsDr") {
+                Ok(document)
+            } else {
+                Err(malformed(format!(
+                    "invalid worksheet drawing root in {part}"
+                )))
+            }
+        });
+        let Some(document) = recover_optional_part(
+            document,
+            part,
+            "unavailable_sheet_drawing",
+            &mut sheet.diagnostics,
+            budget,
+        )?
+        else {
+            mark(features, "drawings", part, true);
+            continue;
         };
         if document.root.is(BETA_XDR, "wsDr") {
             mark(features, "drawings", part, true);
@@ -218,10 +257,21 @@ pub(super) fn extract(
             continue;
         }
         let before = sheet.drawing_text.len();
-        let pictures = parse(&document, part, &mut sheet.drawing_text, budget)?;
+        let parsed_pictures = parse(&document, part, &mut sheet.drawing_text, budget);
         if sheet.drawing_text.len() != before {
             mark(features, "drawing_text", part, false);
         }
+        let Some(pictures) = recover_optional_part(
+            parsed_pictures,
+            part,
+            "unavailable_sheet_drawing",
+            &mut sheet.diagnostics,
+            budget,
+        )?
+        else {
+            mark(features, "drawings", part, true);
+            continue;
+        };
         if budget.include_charts {
             chart_content::extract(package, &document, part, sheet, budget, features)?;
         }
@@ -235,8 +285,16 @@ pub(super) fn extract(
                     picture,
                     sheet,
                     budget,
-                )?;
-                sheet.images.push(image);
+                );
+                if let Some(image) = recover_optional_part(
+                    image,
+                    part,
+                    "unavailable_sheet_drawing",
+                    &mut sheet.diagnostics,
+                    budget,
+                )? {
+                    sheet.images.push(image);
+                }
             }
         }
     }

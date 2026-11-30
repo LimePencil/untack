@@ -647,7 +647,18 @@ impl Package {
         workbook: &str,
         sheet_id: Option<&str>,
     ) -> Option<&str> {
-        if !workbook.eq_ignore_ascii_case(WORKBOOK_PART) || self.contains(WORKBOOK_RELS) {
+        if self.contains(WORKBOOK_RELS) {
+            return None;
+        }
+        self.canonical_worksheet(workbook, sheet_id)
+    }
+
+    pub(crate) fn canonical_worksheet(
+        &self,
+        workbook: &str,
+        sheet_id: Option<&str>,
+    ) -> Option<&str> {
+        if !workbook.eq_ignore_ascii_case(WORKBOOK_PART) {
             return None;
         }
         let sheet_id = sheet_id?;

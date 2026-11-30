@@ -196,6 +196,54 @@ fn missing_workbook_relationships_allow_only_canonical_sheet_ids() {
 }
 
 #[test]
+fn recovery_never_uses_one_implicit_sheet_for_duplicate_source_ids() {
+    use untack_core::spreadsheet::{OpenOptions, Selection, extract_bytes_with_options};
+
+    let mut entries = parts();
+    entries.retain(|(path, _)| path != "xl/_rels/workbook.xml.rels");
+    let workbook = entries
+        .iter_mut()
+        .find(|(path, _)| path == "xl/workbook.xml")
+        .unwrap();
+    workbook.1 = format!(
+        r#"<workbook xmlns="{MAIN}" xmlns:r="{REL}"><sheets>
+          <sheet name="First" sheetId="1" r:id="first"/>
+          <sheet name="Second" sheetId="1" r:id="second"/>
+        </sheets></workbook>"#,
+    )
+    .into_bytes();
+    entries.push((
+        "xl/worksheets/sheet2.xml".into(),
+        format!(
+            r#"<worksheet xmlns="{MAIN}"><sheetData><row r="1"><c r="A1"><v>84</v></c></row></sheetData></worksheet>"#,
+        ).into_bytes(),
+    ));
+    let limits = Limits::default();
+    let snapshot = extract_bytes_with_options(
+        zip_parts(&entries, CompressionMethod::Stored),
+        &limits,
+        OpenOptions {
+            recover_sheets: true,
+            sheet_indices: Some(vec![1]),
+            ..OpenOptions::default()
+        },
+    )
+    .unwrap();
+    let view: serde_json::Value = serde_json::from_slice(
+        &snapshot
+            .bounded_json(Selection::default(), &limits)
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(view["sheets"][1]["name"], "Second");
+    assert_eq!(view["sheets"][1]["cells"], serde_json::json!([]));
+    assert_eq!(
+        view["sheets"][1]["diagnostics"][0]["code"],
+        "missing_worksheet_binding"
+    );
+}
+
+#[test]
 fn incomplete_packages_keep_xml_relationship_and_format_validation() {
     let mut entries = parts();
     entries.retain(|(name, _)| !matches!(name.as_str(), "[Content_Types].xml" | "_rels/.rels"));
@@ -268,7 +316,33 @@ fn optional_recovery_reads_a_declared_unlinked_shared_string_part() {
         ..OpenOptions::default()
     };
     let untyped = zip_parts(&entries, CompressionMethod::Stored);
-    assert!(spreadsheet::extract_bytes_with_options(untyped, &limits, options.clone()).is_err());
+    assert!(spreadsheet::extract_bytes(untyped.clone(), &limits, false).is_err());
+    let recovered =
+        spreadsheet::extract_bytes_with_options(untyped, &limits, options.clone()).unwrap();
+    for mode in [
+        spreadsheet::ProjectionMode::All,
+        spreadsheet::ProjectionMode::Cells,
+    ] {
+        let view = recovered
+            .bounded_json(
+                Selection {
+                    sheet_index: Some(0),
+                    mode,
+                    ..Selection::default()
+                },
+                &limits,
+            )
+            .unwrap();
+        let view: serde_json::Value = serde_json::from_slice(&view).unwrap();
+        assert!(view["sheets"][0]["cells"][0][2].is_null());
+        assert_eq!(view["sheets"][0]["cells"][0][3]["raw"], "0");
+        if mode == spreadsheet::ProjectionMode::All {
+            assert_eq!(
+                view["sheets"][0]["diagnostics"][0]["code"],
+                "unavailable_shared_string_value"
+            );
+        }
+    }
     let (_, manifest) = entries
         .iter_mut()
         .find(|(name, _)| name == "[Content_Types].xml")
