@@ -903,7 +903,22 @@ pub(super) fn parse_sheet(
         if !standard_relationship(rel, "comments") {
             continue;
         }
-        let part = internal_target(rel)?;
+        let part = match internal_target(rel) {
+            Ok(part) => part,
+            Err(cause) if can_recover_part(&cause, budget) => {
+                diagnostic(
+                    &mut sheet.diagnostics,
+                    budget,
+                    "unavailable_sheet_comments",
+                    &cause.to_string(),
+                    &sheet.part,
+                    None,
+                    Severity::Warning,
+                )?;
+                continue;
+            }
+            Err(cause) => return Err(cause),
+        };
         let parsed = parse_comments(package, part, sheet, budget, features);
         if recover_optional_part(
             parsed,

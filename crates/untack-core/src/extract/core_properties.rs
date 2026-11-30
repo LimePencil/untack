@@ -99,11 +99,15 @@ pub(super) fn project(
         modified: None,
     };
     let mut terms_title = None;
+    let mut ambiguous_terms_title = false;
     for child in &root.children {
         budget.check_time()?;
         let value = match (child.namespace(), child.local_name()) {
             (Some(ELEMENTS), "title") => &mut properties.title,
-            (Some(TERMS), "title") => &mut terms_title,
+            (Some(TERMS), "title") => {
+                ambiguous_terms_title |= terms_title.replace(child).is_some();
+                continue;
+            }
             (Some(ELEMENTS), "creator") => &mut properties.creator,
             (Some(ELEMENTS), "description") => &mut properties.description,
             (Some(TERMS), "created") => &mut properties.created,
@@ -118,13 +122,15 @@ pub(super) fn project(
         }
         *value = Some(copied(simple_text(child)?, budget)?);
     }
-    if terms_title.is_some()
+    if !ambiguous_terms_title
         && properties
             .title
             .as_deref()
             .is_none_or(|title| title.trim().is_empty())
+        && let Some(fallback) = terms_title
+        && let Ok(title) = simple_text(fallback)
     {
-        properties.title = terms_title;
+        properties.title = Some(copied(title, budget)?);
     }
     Ok(properties)
 }

@@ -363,21 +363,6 @@ fn optional_workbook_resource<'a>(
     }
 }
 
-fn workbook_sheet_target<'a>(
-    package: &'a Package,
-    workbook: &str,
-    rel: &'a Relationship,
-    recover: bool,
-) -> Option<&'a str> {
-    if recover
-        && standard_relationship(rel, "worksheet")
-        && let Some(target) = package.workbook_prefixed_part(workbook, rel)
-    {
-        return Some(target);
-    }
-    rel.resolved_target.as_deref()
-}
-
 fn can_recover_part(cause: &PackageError, budget: &Budget<'_>) -> bool {
     budget.snapshot_options.recover_sheets
         && matches!(
@@ -1013,19 +998,27 @@ fn extract_package(
         .iter()
         .map(|rel| (rel.id.as_str(), rel))
         .collect();
-    let explicit_target = |node: &XmlNode| {
-        relationship_id(node)
-            .and_then(|id| sheet_relationships.get(id))
-            .and_then(|rel| workbook_sheet_target(package, part, rel, recover_declared))
-    };
+    let find_sheet_relationship =
+        |node: &XmlNode| relationship_id(node).and_then(|id| sheet_relationships.get(id).copied());
     let mut claimed_parts = BTreeSet::new();
+    let mut prefixed_parts = BTreeSet::new();
+    let mut prefixed_targets = BTreeMap::new();
     let mut repeated_sheet_ids = BTreeSet::new();
     if recover_declared {
+        let mut ambiguous_prefixes = BTreeSet::new();
         let mut source_ids = BTreeSet::new();
-        for node in sheet_nodes.clone() {
+        for (index, node) in sheet_nodes.clone().enumerate() {
             budget.check_time()?;
-            if let Some(target) = explicit_target(node) {
-                claimed_parts.insert(target);
+            if let Some(rel) = find_sheet_relationship(node) {
+                claimed_parts.extend(rel.resolved_target.as_deref());
+                if standard_relationship(rel, "worksheet")
+                    && let Some(target) = package.workbook_prefixed_part(part, rel)
+                {
+                    if !prefixed_parts.insert(target) {
+                        ambiguous_prefixes.insert(target);
+                    }
+                    prefixed_targets.insert(index, target);
+                }
             }
             if let Some(id) = node.attr("sheetId")
                 && !source_ids.insert(id)
@@ -1033,7 +1026,31 @@ fn extract_package(
                 repeated_sheet_ids.insert(id);
             }
         }
+        // A prefixed spelling is a recovery guess. The same bytes must not
+        // acquire two sheet identities, even when only one sheet was requested.
+        if !prefixed_parts.is_empty() {
+            for (index, node) in sheet_nodes.clone().enumerate() {
+                budget.check_time()?;
+                if find_sheet_relationship(node).is_none()
+                    && let Some(id) = node.attr("sheetId")
+                    && !repeated_sheet_ids.contains(id)
+                    && id.parse::<usize>().ok() == index.checked_add(1)
+                    && let Some(target) = package.canonical_worksheet(part, Some(id))
+                    && prefixed_parts.contains(target)
+                {
+                    ambiguous_prefixes.insert(target);
+                }
+            }
+        }
+        prefixed_targets.retain(|_, target| {
+            !claimed_parts.contains(target) && !ambiguous_prefixes.contains(target)
+        });
     }
+    let explicit_target = |index: usize, node: &XmlNode| {
+        prefixed_targets.get(&index).copied().or_else(|| {
+            find_sheet_relationship(node).and_then(|rel| rel.resolved_target.as_deref())
+        })
+    };
     let infer_target = |index: usize, node: &XmlNode| {
         let source_id = node.attr("sheetId");
         if recover_declared && source_id.is_some_and(|id| repeated_sheet_ids.contains(id)) {
@@ -1051,9 +1068,10 @@ fn extract_package(
         }
         package
             .canonical_worksheet(part, Some(source_id))
-            .filter(|target| !claimed_parts.contains(target))
+            .filter(|target| !claimed_parts.contains(target) && !prefixed_parts.contains(target))
     };
-    let known_target = |index, node| explicit_target(node).or_else(|| infer_target(index, node));
+    let known_target =
+        |index, node| explicit_target(index, node).or_else(|| infer_target(index, node));
     // A broken sheet binding can leave an orphaned relationship or a detached
     // part with a sheet content type. Keep their paths without assigning slots.
     let catalogued_sheet_parts = || {
@@ -1064,7 +1082,8 @@ fn extract_package(
                     .iter()
                     .any(|kind| standard_relationship(rel, kind))
             })
-            .filter_map(|rel| workbook_sheet_target(package, part, rel, recover_declared))
+            .filter_map(|rel| rel.resolved_target.as_deref())
+            .chain(prefixed_parts.iter().copied())
             .chain(package.manifest_sheet_parts())
     };
     let mut unselected_sheet_parts: BTreeSet<_> = if has_selection {
@@ -1161,13 +1180,16 @@ fn extract_package(
             } else {
                 let binding = rel_id
                     .ok_or_else(|| malformed("sheet has no relationship id"))
-                    .and_then(|id| relationship(&relationships, id));
+                    .and_then(|id| relationship(&relationships, id))
+                    .and_then(|rel| {
+                        let target = prefixed_targets
+                            .get(&index)
+                            .copied()
+                            .map_or_else(|| internal_target(rel), Ok)?;
+                        Ok((rel, target))
+                    });
                 match binding {
-                    Ok(rel) => (
-                        Some(rel),
-                        workbook_sheet_target(package, part, rel, recover_declared)
-                            .map_or_else(|| internal_target(rel), Ok)?,
-                    ),
+                    Ok((rel, target)) => (Some(rel), target),
                     Err(cause) if recover_declared => {
                         binding_error = Some(cause);
                         (None, "")

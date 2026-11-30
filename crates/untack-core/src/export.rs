@@ -186,7 +186,10 @@ pub(crate) fn saved_scalar(cell: &Cell) -> (Option<&CellValue>, &RawValue) {
 
 pub(crate) fn saved_cell_text<'a>(cell: &'a Cell, workbook: &Workbook) -> Option<Cow<'a, str>> {
     let (value, raw) = saved_scalar(cell);
-    if value.is_none() && cell.stored.storage_type == CellStorageType::SharedString {
+    if value.is_none()
+        && cell.stored.storage_type == CellStorageType::SharedString
+        && matches!(raw, RawValue::Text(_))
+    {
         return None;
     }
     if cell.formula.is_some()

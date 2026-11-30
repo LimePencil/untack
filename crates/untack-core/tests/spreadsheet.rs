@@ -255,6 +255,77 @@ fn recovering_workbook_prefixed_sheet_targets_prefers_the_relative_part() {
 }
 
 #[test]
+fn prefixed_sheet_recovery_never_borrows_another_sheets_part() {
+    const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const PACKAGE: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
+    const STANDARD: &str = "worksheets/sheet1.xml";
+    const PREFIXED: &str = "xl/worksheets/sheet1.xml";
+    let limits = Limits::default();
+    let part = format!(r#"<worksheet xmlns="{MAIN}">{SHEET_BODY}</worksheet>"#);
+    for (first_target, second_target, owner) in [
+        (Some(STANDARD), PREFIXED, Some(0)),
+        (Some(PREFIXED), STANDARD, Some(1)),
+        (Some(PREFIXED), PREFIXED, None),
+        (None, PREFIXED, None),
+    ] {
+        let original = ooxml_with_parts([None, None], &[("xl/worksheets/sheet1.xml", &part)]);
+        let first = first_target.map_or_else(String::new, |target| {
+            format!(r#"<Relationship Id="sheet1" Type="{REL}/worksheet" Target="{target}"/>"#)
+        });
+        let rels = format!(
+            r#"<Relationships xmlns="{PACKAGE}">{first}<Relationship Id="sheet2" Type="{REL}/worksheet" Target="{second_target}"/></Relationships>"#,
+        );
+        let input = replace_parts(&original, &[("xl/_rels/workbook.xml.rels", &rels)]);
+        for indices in [None, Some(vec![0]), Some(vec![1])] {
+            let expected = owner.filter(|owner| {
+                indices
+                    .as_ref()
+                    .is_none_or(|indices| indices.contains(owner))
+            });
+            let result = spreadsheet::extract_bytes_with_options(
+                input.clone(),
+                &limits,
+                OpenOptions {
+                    recover_sheets: true,
+                    sheet_indices: indices.clone(),
+                    ..OpenOptions::default()
+                },
+            );
+            if indices.is_none() && owner.is_none() {
+                assert!(matches!(
+                    result,
+                    Err(PackageError::MissingPart(_) | PackageError::MalformedPackage(_))
+                ));
+                continue;
+            }
+            let view = projection(&result.unwrap(), Selection::default());
+            assert_eq!(view["sheet_count"], 2);
+            for index in 0..2 {
+                let sheet = &view["sheets"][index];
+                if expected == Some(index as u32) {
+                    assert_eq!(sheet["cells"][0][2], "7");
+                } else {
+                    assert_eq!(sheet["cells"], json!([]));
+                    if indices
+                        .as_ref()
+                        .is_none_or(|indices| indices.contains(&(index as u32)))
+                    {
+                        assert!(sheet["diagnostics"].as_array().unwrap().iter().any(
+                            |diagnostic| {
+                                matches!(
+                                    diagnostic["code"].as_str(),
+                                    Some("missing_worksheet_part" | "missing_worksheet_binding")
+                                )
+                            }
+                        ));
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn missing_sheet_bindings_use_unclaimed_matching_canonical_parts() {
     const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     const PACKAGE: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -416,6 +487,59 @@ fn duplicate_optional_workbook_relationships_do_not_block_cells() {
             "unavailable_workbook_resource"
         );
     }
+}
+
+#[test]
+fn shared_string_cells_without_an_index_keep_empty_values() {
+    let input = ooxml_with_sheet_bodies([Some(
+        r#"<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Visible</t></is></c><c r="B1" t="s"/><c r="C1" t="s"><v/></c></row></sheetData>"#,
+    )]);
+    let limits = Limits::default();
+    let workbook = extract::extract_bytes(input.clone(), &limits).unwrap();
+    let markdown = untack_core::export::markdown(&workbook, None, &limits).unwrap();
+    assert_eq!(markdown.trim(), "## Sheet1\n\nVisible");
+    let book = spreadsheet::extract_bytes(input, &limits, false).unwrap();
+    let view = projection(&book, Selection::default());
+    assert_eq!(view["sheets"][0]["cells"], json!([[1, 1, "Visible"]]));
+}
+
+#[test]
+fn recovery_keeps_cells_without_following_external_sheet_or_comment_bindings() {
+    const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const PACKAGE: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
+    let workbook_rels = format!(
+        r#"<Relationships xmlns="{PACKAGE}"><Relationship Id="sheet1" Type="{REL}/worksheet" Target="worksheets/source1.xml"/><Relationship Id="sheet2" Type="{REL}/worksheet" TargetMode="External" Target="urn:unavailable-sheet"/></Relationships>"#,
+    );
+    let comment_rels = format!(
+        r#"<Relationships xmlns="{PACKAGE}"><Relationship Id="note" Type="{REL}/comments" TargetMode="External" Target="urn:unavailable-notes"/></Relationships>"#,
+    );
+    let input = ooxml_with_parts(
+        [Some(SHEET_BODY), None],
+        &[("xl/worksheets/_rels/source1.xml.rels", &comment_rels)],
+    );
+    let input = replace_parts(&input, &[("xl/_rels/workbook.xml.rels", &workbook_rels)]);
+    let limits = Limits::default();
+    assert!(spreadsheet::extract_bytes(input.clone(), &limits, false).is_err());
+    let book = spreadsheet::extract_bytes_with_options(
+        input,
+        &limits,
+        OpenOptions {
+            recover_sheets: true,
+            ..OpenOptions::default()
+        },
+    )
+    .unwrap();
+    let view = projection(&book, Selection::default());
+    assert_eq!(view["sheets"][0]["cells"][0][2], "7");
+    assert_eq!(
+        view["sheets"][0]["diagnostics"][0]["code"],
+        "unavailable_sheet_comments"
+    );
+    assert_eq!(view["sheets"][1]["cells"], json!([]));
+    assert_eq!(
+        view["sheets"][1]["diagnostics"][0]["code"],
+        "missing_worksheet_binding"
+    );
 }
 
 #[test]
