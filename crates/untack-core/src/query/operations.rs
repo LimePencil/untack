@@ -474,6 +474,7 @@ pub fn read(
         request,
         limits,
         SheetSelector::NameOrId(&request.sheet),
+        None,
     )
 }
 
@@ -483,14 +484,70 @@ pub fn read_by_sheet_id(
     request: &ReadRequest,
     limits: &Limits,
 ) -> Result<QueryResponse, QueryError> {
-    read_selected(workbook, request, limits, SheetSelector::Id(&request.sheet))
+    read_selected(
+        workbook,
+        request,
+        limits,
+        SheetSelector::Id(&request.sheet),
+        None,
+    )
 }
 
-fn read_selected(
-    workbook: &Workbook,
+/// Read ranges repeatedly from an immutable workbook, reusing the cell order of each visited sheet.
+pub struct RangeReader<'a> {
+    workbook: &'a Workbook,
+    cell_order: CellOrderCache<'a>,
+}
+
+impl<'a> RangeReader<'a> {
+    /// Start a reader without checking any sheet's cell order yet.
+    pub fn new(workbook: &'a Workbook) -> Self {
+        Self {
+            workbook,
+            cell_order: CellOrderCache::default(),
+        }
+    }
+
+    /// Match `request.sheet` against exact sheet names or stable IDs.
+    pub fn read(
+        &mut self,
+        request: &ReadRequest,
+        limits: &Limits,
+    ) -> Result<QueryResponse, QueryError> {
+        self.read_selected(request, limits, SheetSelector::NameOrId(&request.sheet))
+    }
+
+    /// Match `request.sheet` only against stable IDs.
+    pub fn read_by_sheet_id(
+        &mut self,
+        request: &ReadRequest,
+        limits: &Limits,
+    ) -> Result<QueryResponse, QueryError> {
+        self.read_selected(request, limits, SheetSelector::Id(&request.sheet))
+    }
+
+    fn read_selected(
+        &mut self,
+        request: &ReadRequest,
+        limits: &Limits,
+        selector: SheetSelector<'_>,
+    ) -> Result<QueryResponse, QueryError> {
+        read_selected(
+            self.workbook,
+            request,
+            limits,
+            selector,
+            Some(&mut self.cell_order),
+        )
+    }
+}
+
+fn read_selected<'a>(
+    workbook: &'a Workbook,
     request: &ReadRequest,
     limits: &Limits,
     selector: SheetSelector<'_>,
+    cell_order: Option<&mut CellOrderCache<'a>>,
 ) -> Result<QueryResponse, QueryError> {
     let selected = selector.resolve(workbook);
     // OOXML cells always have explicit rows, so only metadata can change item offsets.
@@ -517,7 +574,14 @@ fn read_selected(
     }
     let visibility =
         VisibilityIndex::new(sheet, request.options.include_hidden, || page.check_time())?;
-    let cells = OrderedCells::new(&sheet.cells);
+    let uncached;
+    let cells = match cell_order {
+        Some(cache) => cache.get(sheet),
+        None => {
+            uncached = OrderedCells::new(&sheet.cells);
+            &uncached
+        }
+    };
     page.check_time()?;
     let rows = request.range.start().row()..=request.range.end().row();
     for cell in cells.iter(Some(rows)) {

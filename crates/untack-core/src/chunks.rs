@@ -9,7 +9,7 @@ use crate::{
     annotations::{AnnotationSelection, Hidden},
     limits::{LimitError, Limits},
     model::{ExtractionStatus, FileHash, Sheet, SheetVisibility, Workbook},
-    query::{OrderedCells, ResponseStatus, VisibilityIndex, ordered_sheets},
+    query::{CellOrderCache, OrderedCells, ResponseStatus, VisibilityIndex, ordered_sheets},
 };
 use serde::Serialize;
 use std::{num::NonZeroU64, ops::Range};
@@ -87,9 +87,10 @@ pub struct ChunkPage {
     pub response_status: ResponseStatus,
 }
 
-/// Page an immutable workbook while retaining one verified row boundary for the next request.
+/// Page an immutable workbook, reusing each visited sheet's cell order and the last verified row boundary.
 pub struct ChunkPager<'w> {
     workbook: &'w Workbook,
+    cell_order: CellOrderCache<'w>,
     bookmark: Option<RowBookmark>,
 }
 
@@ -98,6 +99,7 @@ impl<'w> ChunkPager<'w> {
     pub fn new(workbook: &'w Workbook) -> Self {
         Self {
             workbook,
+            cell_order: CellOrderCache::default(),
             bookmark: None,
         }
     }
@@ -145,6 +147,7 @@ impl<'w> ChunkPager<'w> {
             resume,
             &mut output,
             include_pictures,
+            Some(&mut self.cell_order),
         );
         let (page, bookmark) = output.finish_page(result)?;
         self.bookmark = bookmark;
@@ -219,8 +222,15 @@ fn jsonl_impl(
 ) -> Result<Vec<u8>, ChunkError> {
     validate_selection(workbook, selection)?;
     let mut output = Output::new(limits);
-    emit(workbook, selection, None, &mut output, include_pictures)
-        .map_err(EmitError::into_chunk_error)?;
+    emit(
+        workbook,
+        selection,
+        None,
+        &mut output,
+        include_pictures,
+        None,
+    )
+    .map_err(EmitError::into_chunk_error)?;
     Ok(output.into_bytes())
 }
 
@@ -267,12 +277,13 @@ fn validate_selection(
     Ok(())
 }
 
-fn emit(
-    workbook: &Workbook,
+fn emit<'w>(
+    workbook: &'w Workbook,
     selection: ChunkSelection<'_>,
     resume: Option<RowStart>,
     output: &mut Output<'_>,
     include_pictures: bool,
+    mut cell_order: Option<&mut CellOrderCache<'w>>,
 ) -> Result<(), EmitError> {
     for (sheet_index, sheet) in ordered_sheets(workbook)
         .into_iter()
@@ -293,20 +304,23 @@ fn emit(
             resume_row,
             output,
             include_pictures,
+            cell_order.as_deref_mut(),
         )?;
     }
     output.check_time()?;
     Ok(())
 }
 
-fn write_sheet(
-    workbook: &Workbook,
-    sheet: &Sheet,
+#[allow(clippy::too_many_arguments)]
+fn write_sheet<'w>(
+    workbook: &'w Workbook,
+    sheet: &'w Sheet,
     selection: ChunkSelection<'_>,
     sheet_index: usize,
     resume_row: Option<u32>,
     output: &mut Output<'_>,
     include_pictures: bool,
+    cell_order: Option<&mut CellOrderCache<'w>>,
 ) -> Result<(), EmitError> {
     let ChunkSelection {
         range,
@@ -321,7 +335,14 @@ fn write_sheet(
         range,
         include_hidden,
     };
-    let stored = OrderedCells::new(&sheet.cells);
+    let uncached;
+    let stored = match cell_order {
+        Some(cache) => cache.get(sheet),
+        None => {
+            uncached = OrderedCells::new(&sheet.cells);
+            &uncached
+        }
+    };
     let annotation_rows = range.map(|bounds| bounds.start().row()..=bounds.end().row());
     let value_rows = match resume_row {
         Some(first) => Some(first..=range.map_or(MAX_ROWS, |bounds| bounds.end().row())),
