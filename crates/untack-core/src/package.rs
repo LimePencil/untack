@@ -756,6 +756,22 @@ impl Package {
         };
         Ok(self.relationships.get(source).cloned().unwrap_or_default())
     }
+    pub(crate) fn workbook_prefixed_part(
+        &self,
+        workbook: &str,
+        rel: &Relationship,
+    ) -> Option<&str> {
+        let (directory, _) = workbook.rsplit_once('/')?;
+        let resolved = rel.resolved_target.as_deref()?;
+        // Some producers store the workbook directory in a relative sheet target.
+        // Keep the standard resolution whenever that part exists.
+        if !rel.target.strip_prefix(directory)?.starts_with('/') || self.contains(resolved) {
+            return None;
+        }
+        let target = resolve_relationship_target("", &rel.target).ok()?;
+        self.part(&target).map(|(name, _)| name)
+    }
+
     pub fn all_relationships(&self) -> impl Iterator<Item = (&str, &[Relationship])> {
         self.relationships
             .iter()

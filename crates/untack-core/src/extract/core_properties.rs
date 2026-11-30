@@ -98,10 +98,12 @@ pub(super) fn project(
         created: None,
         modified: None,
     };
+    let mut terms_title = None;
     for child in &root.children {
         budget.check_time()?;
         let value = match (child.namespace(), child.local_name()) {
             (Some(ELEMENTS), "title") => &mut properties.title,
+            (Some(TERMS), "title") => &mut terms_title,
             (Some(ELEMENTS), "creator") => &mut properties.creator,
             (Some(ELEMENTS), "description") => &mut properties.description,
             (Some(TERMS), "created") => &mut properties.created,
@@ -115,6 +117,14 @@ pub(super) fn project(
             )));
         }
         *value = Some(copied(simple_text(child)?, budget)?);
+    }
+    if terms_title.is_some()
+        && properties
+            .title
+            .as_deref()
+            .is_none_or(|title| title.trim().is_empty())
+    {
+        properties.title = terms_title;
     }
     Ok(properties)
 }

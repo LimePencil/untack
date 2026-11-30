@@ -194,6 +194,67 @@ fn recovery_keeps_failed_slots_and_does_not_publish_partly_parsed_rows() {
 }
 
 #[test]
+fn recovering_only_unavailable_selected_sheets_keeps_their_slots() {
+    const CORE: &str = r#"<coreProperties xmlns="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Budget</dc:title></coreProperties>"#;
+    let limits = Limits::default();
+    for (body, code) in [
+        (None, "missing_worksheet_part"),
+        (Some("</broken>"), "malformed_worksheet_part"),
+    ] {
+        let input = ooxml_with_parts([Some(SHEET_BODY), body], &[("docProps/core.xml", CORE)]);
+        let book = spreadsheet::extract_bytes_with_options(
+            input,
+            &limits,
+            OpenOptions {
+                recover_sheets: true,
+                sheet_indices: Some(vec![1]),
+                ..OpenOptions::default()
+            },
+        )
+        .unwrap();
+        let view = projection(&book, Selection::default());
+        assert_eq!(view["sheet_count"], 2);
+        assert_eq!(view["core_properties"]["title"], "Budget");
+        assert_eq!(view["extraction_status"], "partial");
+        assert_eq!(view["sheets"][0]["cells"], json!([]));
+        assert_eq!(view["sheets"][1]["order"], 1);
+        assert_eq!(view["sheets"][1]["cells"], json!([]));
+        assert_eq!(view["sheets"][1]["diagnostics"][0]["code"], code);
+    }
+}
+
+#[test]
+fn recovering_workbook_prefixed_sheet_targets_prefers_the_relative_part() {
+    const RELS: &str = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="sheet1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="xl/worksheets/source1.xml"/></Relationships>"#;
+    const STANDARD_TARGET: &str = "xl/xl/worksheets/source1.xml";
+    let limits = Limits::default();
+    for (parts, expected) in [
+        (Vec::new(), "7"),
+        (
+            vec![(
+                STANDARD_TARGET,
+                r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>42</v></c></row></sheetData></worksheet>"#,
+            )],
+            "42",
+        ),
+    ] {
+        let original = ooxml_with_parts([Some(SHEET_BODY)], &parts);
+        let input = replace_parts(&original, &[("xl/_rels/workbook.xml.rels", RELS)]);
+        let book = spreadsheet::extract_bytes_with_options(
+            input,
+            &limits,
+            OpenOptions {
+                recover_sheets: true,
+                ..OpenOptions::default()
+            },
+        )
+        .unwrap();
+        let view = projection(&book, Selection::default());
+        assert_eq!(view["sheets"][0]["cells"][0][2], expected);
+    }
+}
+
+#[test]
 fn recovery_skips_bad_sheet_dependencies_only_when_they_have_no_readable_owner() {
     const RELATIONSHIPS: &str = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="note" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="../comments1.xml"/></Relationships>"#;
     let parts = [

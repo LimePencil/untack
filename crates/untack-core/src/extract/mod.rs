@@ -882,11 +882,21 @@ fn extract_package(
         .flat_map(|sheets| children(sheets, "sheet"));
     let sheet_count = sheet_nodes.clone().count();
     let has_selection = budget.snapshot_options.sheet_indices.is_some();
+    let worksheet_target = |rel: &'_ Relationship| {
+        (recover_declared && standard_relationship(rel, "worksheet"))
+            .then(|| package.workbook_prefixed_part(part, rel))
+            .flatten()
+    };
     let sheet_targets: BTreeMap<_, _> =
         if has_selection || budget.snapshot_options.sheet_limit.is_some() {
             relationships
                 .iter()
-                .filter_map(|rel| Some((rel.id.as_str(), rel.resolved_target.as_deref()?)))
+                .filter_map(|rel| {
+                    Some((
+                        rel.id.as_str(),
+                        worksheet_target(rel).or(rel.resolved_target.as_deref())?,
+                    ))
+                })
                 .collect()
         } else {
             BTreeMap::new()
@@ -906,7 +916,7 @@ fn extract_package(
                     .iter()
                     .any(|kind| standard_relationship(rel, kind))
             })
-            .filter_map(|rel| rel.resolved_target.as_deref())
+            .filter_map(|rel| worksheet_target(rel).or(rel.resolved_target.as_deref()))
             .chain(package.manifest_sheet_parts())
             .collect()
     } else {
@@ -999,7 +1009,11 @@ fn extract_package(
             } else {
                 let rel_id = rel_id.ok_or_else(|| malformed("sheet has no relationship id"))?;
                 let rel = relationship(&relationships, rel_id)?;
-                (Some(rel), internal_target(rel)?)
+                let target = match worksheet_target(rel) {
+                    Some(target) => target,
+                    None => internal_target(rel)?,
+                };
+                (Some(rel), target)
             };
             let name = if selected {
                 required_attr(node, "name")?
@@ -1124,7 +1138,10 @@ fn extract_package(
             workbook.sheets.push(sheet);
         }
     }
-    if !has_usable_sheet && let Some(error) = first_unavailable {
+    if !has_selection
+        && !has_usable_sheet
+        && let Some(error) = first_unavailable
+    {
         return Err(error);
     }
     if let Some(names) = singleton(root, "definedNames")? {
@@ -1365,20 +1382,39 @@ fn extract_package(
                 "style_inheritance" => {
                     "Some inherited number formats remain unresolved; original style records are retained"
                 }
+                "tables" => {
+                    "Table definitions are not included in the extracted worksheet cell grid"
+                }
                 _ => {
                     "Present content or metadata is preserved or inventoried where supported; this feature is not fully interpreted"
                 }
             };
             coverage.detail = Some(copied(detail, budget)?);
-            diagnostic(
-                &mut workbook.diagnostics,
-                budget,
-                &format!("unsupported_{feature}"),
-                detail,
-                coverage.parts.first().map(String::as_str).unwrap_or(part),
-                None,
-                Severity::Warning,
-            )?;
+            if feature == "tables" && !coverage.sheet_ids.is_empty() {
+                for sheet in &mut workbook.sheets {
+                    if coverage.parts.contains(&sheet.part) {
+                        diagnostic(
+                            &mut sheet.diagnostics,
+                            budget,
+                            "unsupported_tables",
+                            detail,
+                            &sheet.part,
+                            None,
+                            Severity::Warning,
+                        )?;
+                    }
+                }
+            } else {
+                diagnostic(
+                    &mut workbook.diagnostics,
+                    budget,
+                    &format!("unsupported_{feature}"),
+                    detail,
+                    coverage.parts.first().map(String::as_str).unwrap_or(part),
+                    None,
+                    Severity::Warning,
+                )?;
+            }
         }
         workbook.coverage.push(coverage);
     }
