@@ -1935,8 +1935,42 @@ fn coordinate(bytes: &[u8], cell8: bool) -> Result<(CellAddress, u16, usize), Pa
     Ok((address, read_u16(bytes, width + 2)?, width + 4))
 }
 
+enum SheetCells {
+    Ordered(Vec<Cell>),
+    Indexed(BTreeMap<CellAddress, Cell>),
+}
+
+impl SheetCells {
+    fn new(require_index: bool) -> Self {
+        if require_index {
+            Self::Indexed(BTreeMap::new())
+        } else {
+            Self::Ordered(Vec::new())
+        }
+    }
+
+    fn get_mut(&mut self, address: &CellAddress) -> Option<&mut Cell> {
+        match self {
+            Self::Ordered(cells) => {
+                let index = cells
+                    .binary_search_by_key(address, |cell| cell.address)
+                    .ok()?;
+                Some(&mut cells[index])
+            }
+            Self::Indexed(cells) => cells.get_mut(address),
+        }
+    }
+
+    fn into_ordered(self) -> Vec<Cell> {
+        match self {
+            Self::Ordered(cells) => cells,
+            Self::Indexed(cells) => cells.into_values().collect(),
+        }
+    }
+}
+
 fn insert_cell(
-    cells: &mut BTreeMap<CellAddress, Cell>,
+    cells: &mut SheetCells,
     cell: Cell,
     cell8: bool,
     stream: &[u8],
@@ -1944,6 +1978,18 @@ fn insert_cell(
     budget: &mut Budget<'_>,
 ) -> Result<(), PackageError> {
     use std::collections::btree_map::Entry;
+    let cells = match cells {
+        SheetCells::Ordered(ordered) => {
+            debug_assert!(
+                ordered
+                    .last()
+                    .is_none_or(|last| last.address < cell.address)
+            );
+            ordered.push(cell);
+            return Ok(());
+        }
+        SheetCells::Indexed(index) => index,
+    };
     match cells.entry(cell.address) {
         Entry::Vacant(entry) => {
             entry.insert(cell);

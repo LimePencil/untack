@@ -1,7 +1,7 @@
 use super::{
-    Budget, SheetFeatureCounts, auto_filters, comments, coordinate, data_tables, drawing_text,
-    encrypted_filepass, error_value, formula, formula_groups, group_coverage, hyperlinks,
-    insert_cell, modern_substream_end, native_tables, physical_cell, pivots,
+    Budget, SheetCells, SheetFeatureCounts, auto_filters, comments, coordinate, data_tables,
+    drawing_text, encrypted_filepass, error_value, formula, formula_groups, group_coverage,
+    hyperlinks, insert_cell, modern_substream_end, native_tables, physical_cell, pivots,
     record::{Record, exact, malformed, read_f64, read_u16, read_u32},
     rk_number, row_repeats, scalar_number, sheet_rules, strings, unsupported,
 };
@@ -9,7 +9,7 @@ use crate::{
     address::{CellAddress, CellRange},
     limits::Limits,
     model::{
-        CacheFreshness, CachedResult, Cell, CellStorageType, CellValue, ColumnMetadata,
+        CacheFreshness, CachedResult, CellStorageType, CellValue, ColumnMetadata,
         DerivationProvenance, DerivedContent, Diagnostic, Formula, FormulaKind, MergedRange,
         RawValue, RowMetadata, Severity, Sheet, StoredCell, Styles,
     },
@@ -29,6 +29,49 @@ enum FormulaSequence {
     NoFormula,
     Last(CellAddress),
     AwaitingString(CellAddress),
+}
+
+fn single_cell_record(id: u16) -> bool {
+    matches!(
+        id,
+        0x00fd | 0x0204 | 0x0203 | 0x027e | 0x0205 | 0x0201 | 0x0006 | 0x00d6
+    )
+}
+
+fn cells_are_in_order(
+    records: &[Record<'_>],
+    cell8: bool,
+    budget: &Budget<'_>,
+) -> Result<bool, PackageError> {
+    let mut previous = None;
+    for (index, record) in records.iter().enumerate() {
+        if index % 1024 == 0 {
+            budget.time()?;
+        }
+        let multiple = matches!(record.id, 0x00bd | 0x00be);
+        if !multiple && !single_cell_record(record.id) {
+            continue;
+        }
+        let Ok((first, _, _)) = coordinate(record.data, cell8) else {
+            return Ok(false);
+        };
+        if previous.is_some_and(|last| last >= first) {
+            return Ok(false);
+        }
+        previous = if multiple {
+            let last_column = u32::from(u16::from_le_bytes(*record.data.last_chunk().unwrap())) + 1;
+            if last_column < first.column() {
+                return Ok(false);
+            }
+            let Ok(last) = CellAddress::new(first.row(), last_column) else {
+                return Ok(false);
+            };
+            Some(last)
+        } else {
+            Some(first)
+        };
+    }
+    Ok(true)
 }
 
 pub(super) fn parse_sheet(
@@ -63,7 +106,16 @@ pub(super) fn parse_sheet(
     let groups = formula_groups::extract(records, cell8, cell8, budget)?;
     let tables = data_tables::extract(records, cell8, cell8, budget)?;
     let extracted_links = hyperlinks::extract(records, cell8, stream_name, budget)?;
-    let mut cells = BTreeMap::<CellAddress, Cell>::new();
+    let check_arrays = cell8 && groups.has_incomplete_arrays();
+    let check_tables = cell8 && tables.has_incomplete_tables();
+    let mut cells = SheetCells::new(
+        has_repeats
+            || check_arrays
+            || check_tables
+            || groups.has_unlinked()
+            || tables.has_unlinked()
+            || !cells_are_in_order(records, cell8, budget)?,
+    );
     // Physical offsets survive repeated copies, including chains.
     let mut repeat_sources = row_repeats::SourceContext::default();
     let mut formula_sequence = FormulaSequence::NoFormula;
@@ -182,7 +234,7 @@ pub(super) fn parse_sheet(
                     "Cell8 RSTRING layout is not established by the native reader",
                 ));
             }
-            0x00fd | 0x0204 | 0x0203 | 0x027e | 0x0205 | 0x0201 | 0x0006 | 0x00d6 => {
+            id if single_cell_record(id) => {
                 // Value records outside column IV cannot refer to a BIFF8 cell.
                 // Keep going after a misplaced value; formula records and their
                 // associated STRING records still go through the state machine.
@@ -756,11 +808,14 @@ pub(super) fn parse_sheet(
                 }
             }
             0xb002 if cell8 => {
+                let SheetCells::Indexed(cells) = &mut cells else {
+                    unreachable!("repeated rows require indexed cells");
+                };
                 row_repeats::expand(
                     record,
                     stream,
                     stream_name,
-                    &mut cells,
+                    cells,
                     sheet,
                     budget,
                     &mut repeat_sources,
@@ -871,38 +926,38 @@ pub(super) fn parse_sheet(
     if matches!(formula_sequence, FormulaSequence::AwaitingString(_)) {
         return Err(malformed("unresolved formula STRING cache"));
     }
-    groups.validate_unlinked(&cells, sheet, budget)?;
-    tables.validate_unlinked(&cells, sheet, budget)?;
-    let check_arrays = cell8 && groups.has_incomplete_arrays();
-    let check_tables = cell8 && tables.has_incomplete_tables();
-    let mut repeated = BTreeMap::<CellAddress, u64>::new();
-    if has_repeats && (check_arrays || check_tables) {
-        for cell in cells.values() {
-            budget.time()?;
-            if let Some(formula) = &cell.formula
-                && let Some(range) = formula.range
-                && matches!(formula.kind, FormulaKind::Array | FormulaKind::DataTable)
-                && formula
-                    .attributes
-                    .contains_key(row_repeats::SOURCE_FORMULA_KIND)
-            {
-                let count = match repeated.entry(range.start()) {
-                    std::collections::btree_map::Entry::Vacant(entry) => {
-                        budget.metadata_item()?;
-                        entry.insert(0)
-                    }
-                    std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
-                };
-                *count += 1;
+    if let SheetCells::Indexed(index) = &cells {
+        groups.validate_unlinked(index, sheet, budget)?;
+        tables.validate_unlinked(index, sheet, budget)?;
+        let mut repeated = BTreeMap::<CellAddress, u64>::new();
+        if has_repeats && (check_arrays || check_tables) {
+            for cell in index.values() {
+                budget.time()?;
+                if let Some(formula) = &cell.formula
+                    && let Some(range) = formula.range
+                    && matches!(formula.kind, FormulaKind::Array | FormulaKind::DataTable)
+                    && formula
+                        .attributes
+                        .contains_key(row_repeats::SOURCE_FORMULA_KIND)
+                {
+                    let count = match repeated.entry(range.start()) {
+                        std::collections::btree_map::Entry::Vacant(entry) => {
+                            budget.metadata_item()?;
+                            entry.insert(0)
+                        }
+                        std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+                    };
+                    *count += 1;
+                }
             }
         }
-    }
-    let mut coverage = group_coverage::Cell8Coverage::new(&cells, has_repeats);
-    if check_arrays {
-        groups.validate_cell8_coverage(&mut coverage, &repeated, sheet, budget)?;
-    }
-    if check_tables {
-        tables.validate_cell8_coverage(&mut coverage, &repeated, sheet, budget)?;
+        let mut coverage = group_coverage::Cell8Coverage::new(index, has_repeats);
+        if check_arrays {
+            groups.validate_cell8_coverage(&mut coverage, &repeated, sheet, budget)?;
+        }
+        if check_tables {
+            tables.validate_cell8_coverage(&mut coverage, &repeated, sheet, budget)?;
+        }
     }
     for comment in extracted_comments.comments {
         if let Some(cell) = cells.get_mut(&comment.address) {
@@ -924,7 +979,7 @@ pub(super) fn parse_sheet(
             message,
         ));
     }
-    sheet.cells = cells.into_values().collect();
+    sheet.cells = cells.into_ordered();
     for cell in &sheet.cells {
         sheet.observed_bounds = Some(
             sheet
@@ -950,7 +1005,7 @@ fn attach_formula_string(
     record_index: usize,
     cell8: bool,
     address: CellAddress,
-    cells: &mut BTreeMap<CellAddress, Cell>,
+    cells: &mut SheetCells,
     budget: &mut Budget<'_>,
 ) -> Result<usize, PackageError> {
     let b = records[record_index].data;
