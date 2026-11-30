@@ -23,12 +23,14 @@ mod inventory;
 mod legacy_xml;
 mod pivots;
 mod shared_formulas;
+mod sheet_inventory;
 mod sheet_rules;
 mod strings;
 mod styles;
 mod vendor_extensions;
 mod worksheet;
 
+pub use sheet_inventory::{SheetInventory, SheetSummary};
 pub(crate) use styles::{BaseNumberFormat, base_number_format};
 
 const SPREADSHEET_NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -53,6 +55,7 @@ struct Budget<'a> {
     include_charts: bool,
     snapshot_options: OpenOptions,
     unavailable_optional_parts: BTreeSet<String>,
+    sheet_inventory: Option<BTreeMap<u32, u64>>,
 }
 
 impl<'a> Budget<'a> {
@@ -69,6 +72,7 @@ impl<'a> Budget<'a> {
             include_charts: false,
             snapshot_options: OpenOptions::default(),
             unavailable_optional_parts: BTreeSet::new(),
+            sheet_inventory: None,
         }
     }
 
@@ -714,16 +718,42 @@ pub fn extract_path_with_options(
 ) -> Result<Workbook, PackageError> {
     let started = Instant::now();
     limits.validate()?;
-    let path = path.as_ref();
     let mut budget = Budget::new(limits, started);
     budget.include_charts = options.include_charts;
-    let bytes = read_input_bytes(path, limits.max_input_bytes)
-        .map_err(|error| global_time_error(error, &budget))?;
+    extract_path_with_budget(path.as_ref(), &mut budget)
+}
+
+/// Read the exact sheet inventory of a supported unencrypted spreadsheet.
+pub fn extract_sheet_inventory_path(
+    path: impl AsRef<Path>,
+    limits: &Limits,
+) -> Result<SheetInventory, PackageError> {
+    let started = Instant::now();
+    limits.validate()?;
+    let mut budget = Budget::new(limits, started);
+    budget.sheet_inventory = Some(BTreeMap::new());
+    let workbook = extract_path_with_budget(path.as_ref(), &mut budget)?;
+    let mut inventory = SheetInventory::from(&workbook);
+    let omitted_counts = budget.sheet_inventory.unwrap();
+    for sheet in &mut inventory.sheets {
+        if let Some(&omitted) = omitted_counts.get(&sheet.order) {
+            sheet.stored_cell_count += omitted;
+        }
+    }
+    Ok(inventory)
+}
+
+fn extract_path_with_budget(
+    path: &Path,
+    budget: &mut Budget<'_>,
+) -> Result<Workbook, PackageError> {
+    let bytes = read_input_bytes(path, budget.limits.max_input_bytes)
+        .map_err(|error| global_time_error(error, budget))?;
     budget.check_time()?;
     let file_name = path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned());
-    extract_input(bytes, file_name, &mut budget)
+    extract_input(bytes, file_name, budget)
 }
 
 /// Byte-based counterpart for callers that already own the original package.
