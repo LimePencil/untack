@@ -289,6 +289,27 @@ fn visibility_and_range_filter_before_selecting_row_context() {
     let visible = records(&jsonl(&workbook, None, None, false, 512, &limits).unwrap());
     assert_eq!(visible.len(), 1);
     assert_eq!(visible[0]["text"], "public row\tsurviving value");
+    let mut pager = ChunkPager::new(&workbook);
+    for (include_hidden, expected) in [(true, &all), (false, &visible), (true, &all)] {
+        let page = pager
+            .page(
+                ChunkSelection {
+                    sheet_id: None,
+                    range: None,
+                    include_hidden,
+                    chunk_bytes: 512,
+                },
+                ChunkPageRequest {
+                    page_size: NonZeroU64::new(10).unwrap(),
+                    continuation: None,
+                },
+                &limits,
+            )
+            .unwrap();
+        assert_eq!(page.response_status, ResponseStatus::Complete);
+        let envelope: Value = serde_json::from_slice(&page.bytes).unwrap();
+        assert_eq!(envelope["records"].as_array().unwrap(), expected);
+    }
     let selected = records(
         &jsonl(
             &workbook,

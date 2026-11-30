@@ -9,7 +9,7 @@ use crate::{
     annotations::{AnnotationSelection, Hidden},
     limits::{LimitError, Limits},
     model::{ExtractionStatus, FileHash, Sheet, SheetVisibility, Workbook},
-    query::{CellOrderCache, OrderedCells, ResponseStatus, VisibilityIndex, ordered_sheets},
+    query::{OrderedCells, ResponseStatus, SheetQueryCache, VisibilityIndex, ordered_sheets},
 };
 use serde::Serialize;
 use std::{num::NonZeroU64, ops::Range};
@@ -87,10 +87,10 @@ pub struct ChunkPage {
     pub response_status: ResponseStatus,
 }
 
-/// Page an immutable workbook, reusing each visited sheet's cell order and the last verified row boundary.
+/// Page an immutable workbook, reusing sheet indexes and the last verified row boundary.
 pub struct ChunkPager<'w> {
     workbook: &'w Workbook,
-    cell_order: CellOrderCache<'w>,
+    cache: Option<SheetQueryCache<'w>>,
     bookmark: Option<RowBookmark>,
 }
 
@@ -99,7 +99,15 @@ impl<'w> ChunkPager<'w> {
     pub fn new(workbook: &'w Workbook) -> Self {
         Self {
             workbook,
-            cell_order: CellOrderCache::default(),
+            cache: Some(SheetQueryCache::default()),
+            bookmark: None,
+        }
+    }
+
+    fn uncached(workbook: &'w Workbook) -> Self {
+        Self {
+            workbook,
+            cache: None,
             bookmark: None,
         }
     }
@@ -147,7 +155,7 @@ impl<'w> ChunkPager<'w> {
             resume,
             &mut output,
             include_pictures,
-            Some(&mut self.cell_order),
+            self.cache.as_mut(),
         );
         let (page, bookmark) = output.finish_page(result)?;
         self.bookmark = bookmark;
@@ -245,7 +253,7 @@ pub fn page_json(
     request: ChunkPageRequest<'_>,
     limits: &Limits,
 ) -> Result<ChunkPage, ChunkPageError> {
-    ChunkPager::new(workbook).page(selection, request, limits)
+    ChunkPager::uncached(workbook).page(selection, request, limits)
 }
 
 /// Like [`page_json`], for the stream from [`jsonl_with_pictures`].
@@ -255,7 +263,7 @@ pub fn page_json_with_pictures(
     request: ChunkPageRequest<'_>,
     limits: &Limits,
 ) -> Result<ChunkPage, ChunkPageError> {
-    ChunkPager::new(workbook).page_with_pictures(selection, request, limits)
+    ChunkPager::uncached(workbook).page_with_pictures(selection, request, limits)
 }
 
 fn validate_selection(
@@ -283,7 +291,7 @@ fn emit<'w>(
     resume: Option<RowStart>,
     output: &mut Output<'_>,
     include_pictures: bool,
-    mut cell_order: Option<&mut CellOrderCache<'w>>,
+    mut cache: Option<&mut SheetQueryCache<'w>>,
 ) -> Result<(), EmitError> {
     for (sheet_index, sheet) in ordered_sheets(workbook)
         .into_iter()
@@ -304,7 +312,7 @@ fn emit<'w>(
             resume_row,
             output,
             include_pictures,
-            cell_order.as_deref_mut(),
+            cache.as_deref_mut(),
         )?;
     }
     output.check_time()?;
@@ -320,7 +328,7 @@ fn write_sheet<'w>(
     resume_row: Option<u32>,
     output: &mut Output<'_>,
     include_pictures: bool,
-    cell_order: Option<&mut CellOrderCache<'w>>,
+    cache: Option<&mut SheetQueryCache<'w>>,
 ) -> Result<(), EmitError> {
     let ChunkSelection {
         range,
@@ -329,19 +337,20 @@ fn write_sheet<'w>(
         ..
     } = selection;
     let chunk_bytes = usize::try_from(chunk_bytes).unwrap_or(usize::MAX);
-    let visibility = VisibilityIndex::from_sheet(sheet, || output.check_time())?;
+    let uncached_cells;
+    let uncached_visibility;
+    let (stored, visibility) = match cache {
+        Some(cache) => cache.ordered_with_visibility(sheet, || output.check_time())?,
+        None => {
+            uncached_visibility = VisibilityIndex::from_sheet(sheet, || output.check_time())?;
+            uncached_cells = OrderedCells::new(&sheet.cells);
+            (&uncached_cells, &uncached_visibility)
+        }
+    };
     let selection = AnnotationSelection {
-        visibility: &visibility,
+        visibility,
         range,
         include_hidden,
-    };
-    let uncached;
-    let stored = match cell_order {
-        Some(cache) => cache.get(sheet),
-        None => {
-            uncached = OrderedCells::new(&sheet.cells);
-            &uncached
-        }
     };
     let annotation_rows = range.map(|bounds| bounds.start().row()..=bounds.end().row());
     let value_rows = match resume_row {
