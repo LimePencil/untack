@@ -89,6 +89,7 @@ pub struct XmlNode {
     // Text boundaries retain mixed-content order without duplicating text.
     text_boundaries: Vec<(usize, usize)>,
     mc_choice_supported: bool,
+    has_alternate_content: bool,
     retained_bytes: u64,
 }
 
@@ -113,6 +114,7 @@ impl XmlNode {
             source_element_index: self.source_element_index,
             text_boundaries: Vec::new(),
             mc_choice_supported: self.mc_choice_supported,
+            has_alternate_content: false,
             retained_bytes: 0,
         }
     }
@@ -695,12 +697,15 @@ fn parse_xml_stream<E: From<XmlError>>(
 }
 
 pub(crate) fn has_ooxml_escape(text: &str) -> bool {
-    text.as_bytes().windows(7).any(|bytes| {
-        bytes[0] == b'_'
-            && matches!(bytes[1], b'x' | b'X')
-            && bytes[2..6].iter().all(u8::is_ascii_hexdigit)
-            && bytes[6] == b'_'
-    })
+    text.len() >= 7
+        && text.match_indices('_').any(|(index, _)| {
+            let Some(bytes) = text.as_bytes().get(index..index + 7) else {
+                return false;
+            };
+            matches!(bytes[1], b'x' | b'X')
+                && bytes[2..6].iter().all(u8::is_ascii_hexdigit)
+                && bytes[6] == b'_'
+        })
 }
 
 pub(crate) fn has_ooxml_attribute_escape(
@@ -866,6 +871,7 @@ fn finish_node(
             source_element_index: 0,
             text_boundaries: Vec::new(),
             mc_choice_supported: false,
+            has_alternate_content: true,
             retained_bytes: 0,
         };
         normalize_children(&mut wrapper, alternates)?;
@@ -918,6 +924,8 @@ fn finish_node(
             &mut parent.text_boundaries,
         );
     } else if let Some(parent) = stack.last_mut() {
+        parent.has_alternate_content |=
+            node.has_alternate_content || node.is(MC_NS, "AlternateContent");
         parent.retained_bytes = parent.retained_bytes.saturating_add(node.retained_bytes);
         if parent.children.capacity() == 0 {
             if let Some(reused) = budget.recycler.children.pop() {
@@ -1123,7 +1131,9 @@ fn parse_xml_impl<'a>(
                 )?;
                 // Element names repeat heavily; a few recent names already in
                 // the inventory avoid an ordered-set search per element.
-                let recent = recent_names.iter().any(|known| *known == name);
+                let recent = recent_names.iter().any(|known| {
+                    known.local_name == name.local_name && known.namespace == name.namespace
+                });
                 if let Some(ns) = name.namespace.as_ref().filter(|_| !recent) {
                     if !namespace_uris.contains(ns) {
                         namespace_uris.insert(ns.clone());
@@ -1266,6 +1276,7 @@ fn parse_xml_impl<'a>(
                     source_element_index: budget.nodes,
                     text_boundaries: Vec::new(),
                     mc_choice_supported: false,
+                    has_alternate_content: false,
                     retained_bytes: budget.retained.saturating_sub(retained_start),
                 };
                 if let Some(required) = node.attr_ns(MC_NS, "MustUnderstand") {
@@ -1506,6 +1517,9 @@ fn normalize_children(
     node: &mut XmlNode,
     alternates: &mut AlternateContentCounts,
 ) -> Result<(), XmlError> {
+    if !std::mem::take(&mut node.has_alternate_content) {
+        return Ok(());
+    }
     // Ordinary SpreadsheetML records contain no alternatives. Preserve their
     // allocations instead of rebuilding every child vector and text buffer.
     if !node
