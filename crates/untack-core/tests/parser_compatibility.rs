@@ -79,7 +79,7 @@ fn inventory_from_bytes(bytes: &[u8], limits: &Limits) -> Result<SheetInventory,
         NEXT.fetch_add(1, Ordering::Relaxed)
     ));
     fs::write(&path, bytes).unwrap();
-    let result = extract_sheet_inventory_path(&path, limits);
+    let result = extract_sheet_inventory_path(&path, limits).map(|snapshot| snapshot.summary());
     fs::remove_file(&path).unwrap();
     result
 }
