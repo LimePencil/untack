@@ -753,9 +753,9 @@ pub(super) fn extract_workbook(
 
 /// For a cell with a metadata reference, report whether it is inside an MC branch.
 pub(super) fn reference_alternatives(node: &XmlNode, ancestors: &[XmlNode]) -> Option<bool> {
-    if !spreadsheet(node)
-        || node.local_name() != "c"
+    if node.local_name() != "c"
         || (node.attr("cm").is_none() && node.attr("vm").is_none())
+        || !spreadsheet(node)
     {
         return None;
     }
