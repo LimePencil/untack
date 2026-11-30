@@ -225,33 +225,56 @@ fn recovering_only_unavailable_selected_sheets_keeps_their_slots() {
 
 #[test]
 fn recovering_workbook_prefixed_sheet_targets_prefers_the_relative_part() {
-    const RELS: &str = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="sheet1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="xl/worksheets/source1.xml"/></Relationships>"#;
+    const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    const PACKAGE: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
+    const FALLBACK_TARGET: &str = "xl/worksheets/source1.xml";
     const STANDARD_TARGET: &str = "xl/xl/worksheets/source1.xml";
+    const RECOVERY: &str = "recovered_worksheet_target";
     let limits = Limits::default();
-    for (parts, expected) in [
-        (Vec::new(), "7"),
-        (
-            vec![(
-                STANDARD_TARGET,
-                r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><v>42</v></c></row></sheetData></worksheet>"#,
-            )],
-            "42",
-        ),
-    ] {
-        let original = ooxml_with_parts([Some(SHEET_BODY)], &parts);
-        let input = replace_parts(&original, &[("xl/_rels/workbook.xml.rels", RELS)]);
+    let rels = format!(
+        r#"<Relationships xmlns="{PACKAGE}"><Relationship Id="sheet1" Type="{REL}/worksheet" Target="{FALLBACK_TARGET}"/><Relationship Id="sheet2" Type="{REL}/worksheet" Target="worksheets/source2.xml"/></Relationships>"#,
+    );
+    let standard_sheet = format!(
+        r#"<worksheet xmlns="{MAIN}"><sheetData><row r="1"><c r="A1"><v>42</v></c></row></sheetData></worksheet>"#,
+    );
+    let standard_parts = [(STANDARD_TARGET, standard_sheet.as_str())];
+    let read = |first_body, parts: &[(&str, &str)], sheet_indices| {
+        let original = ooxml_with_parts([first_body, Some(SHEET_BODY)], parts);
+        let input = replace_parts(&original, &[("xl/_rels/workbook.xml.rels", &rels)]);
         let book = spreadsheet::extract_bytes_with_options(
             input,
             &limits,
             OpenOptions {
                 recover_sheets: true,
+                sheet_indices,
                 ..OpenOptions::default()
             },
         )
         .unwrap();
-        let view = projection(&book, Selection::default());
-        assert_eq!(view["sheets"][0]["cells"][0][2], expected);
-    }
+        projection(&book, Selection::default())
+    };
+    let recovered = read(Some(SHEET_BODY), &[], Some(vec![0, 1]));
+    assert_eq!(recovered["sheets"][0]["cells"][0][2], "7");
+    let warning = &recovered["sheets"][0]["diagnostics"][0];
+    assert_eq!(warning["code"], RECOVERY);
+    assert_eq!(warning["severity"], "warning");
+    assert_eq!(warning["part"], FALLBACK_TARGET);
+    assert_eq!(recovered["extraction_status"], "partial");
+
+    let competing = read(Some(SHEET_BODY), &standard_parts, None);
+    assert_eq!(competing["sheets"][0]["cells"][0][2], "42");
+    assert_eq!(competing["sheets"][0]["diagnostics"], json!([]));
+
+    let intact = read(None, &standard_parts, None);
+    assert_eq!(intact["sheets"][0]["cells"][0][2], "42");
+    assert_eq!(intact["sheets"][0]["diagnostics"], json!([]));
+    assert_eq!(intact["extraction_status"], "complete_for_supported_scope");
+
+    let skipped = read(Some(SHEET_BODY), &[], Some(vec![1]));
+    assert_eq!(skipped["sheets"][0]["cells"], json!([]));
+    assert_eq!(skipped["sheets"][0]["diagnostics"], json!([]));
+    assert_eq!(skipped["sheets"][1]["cells"][0][2], "7");
+    assert_eq!(skipped["extraction_status"], "complete_for_supported_scope");
 }
 
 #[test]
