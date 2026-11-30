@@ -76,16 +76,47 @@ pub(crate) enum OrderedCells<'a> {
 }
 
 #[derive(Default)]
-pub(crate) struct CellOrderCache<'a> {
-    sheets: HashMap<usize, OrderedCells<'a>>,
+pub(crate) struct SheetQueryCache<'a> {
+    sheets: HashMap<usize, CachedSheet<'a>>,
 }
 
-impl<'a> CellOrderCache<'a> {
-    pub(crate) fn get(&mut self, sheet: &'a Sheet) -> &OrderedCells<'a> {
+#[derive(Default)]
+struct CachedSheet<'a> {
+    cells: Option<OrderedCells<'a>>,
+    visibility: Option<VisibilityIndex>,
+}
+
+impl<'a> SheetQueryCache<'a> {
+    fn entry(&mut self, sheet: &'a Sheet) -> &mut CachedSheet<'a> {
         // Key by the borrowed sheet's identity, including for caller-edited models.
         self.sheets
             .entry(std::ptr::from_ref(sheet).addr())
-            .or_insert_with(|| OrderedCells::new(&sheet.cells))
+            .or_default()
+    }
+
+    pub(crate) fn ordered(&mut self, sheet: &'a Sheet) -> &OrderedCells<'a> {
+        self.entry(sheet)
+            .cells
+            .get_or_insert_with(|| OrderedCells::new(&sheet.cells))
+    }
+
+    pub(crate) fn ordered_with_visibility<E>(
+        &mut self,
+        sheet: &'a Sheet,
+        mut check_time: impl FnMut() -> Result<(), E>,
+    ) -> Result<(&OrderedCells<'a>, &VisibilityIndex), E> {
+        let entry = self.entry(sheet);
+        let visibility = match &mut entry.visibility {
+            Some(visibility) => {
+                check_time()?;
+                visibility
+            }
+            missing @ None => missing.insert(VisibilityIndex::from_sheet(sheet, check_time)?),
+        };
+        let cells = entry
+            .cells
+            .get_or_insert_with(|| OrderedCells::new(&sheet.cells));
+        Ok((cells, visibility))
     }
 }
 

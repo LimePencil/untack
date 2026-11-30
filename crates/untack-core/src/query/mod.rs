@@ -16,7 +16,7 @@ use pagination::*;
 pub(crate) use pagination::{BoundedJsonError, write_bounded_json};
 mod selection;
 use selection::*;
-pub(crate) use selection::{CellOrderCache, OrderedCells, VisibilityIndex, ordered_sheets};
+pub(crate) use selection::{OrderedCells, SheetQueryCache, VisibilityIndex, ordered_sheets};
 pub use selection::{SheetSelector, resolve_sheet, select_images};
 mod metadata;
 use metadata::*;
