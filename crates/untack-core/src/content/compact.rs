@@ -1,6 +1,6 @@
 use super::{PreparedSheet, check_time};
 use crate::{
-    address::{AddressError, CellAddress, CellRange},
+    address::{AddressError, CellAddress, CellRange, MAX_COLUMNS},
     extract::{BaseNumberFormat, base_number_format},
     limits::Limits,
     model::Styles,
@@ -86,7 +86,7 @@ pub(super) fn compact_sheet(
     let mut cells = 0u64;
     let mut omitted = 0u64;
     let mut row = None;
-    let mut cell_ids = BTreeSet::new();
+    let mut row_columns = [0u64; (MAX_COLUMNS as usize).div_ceil(u64::BITS as usize)];
     let mut observed_bounds: Option<CellRange> = None;
     let mut standard_root = false;
     let safe_formats = match safe_blank_formats_cache {
@@ -116,10 +116,23 @@ pub(super) fn compact_sheet(
                 )?;
                 let local_name = event.local_name();
                 let name = local_name.as_ref();
+                let is_cell = name == "c";
+                let mut reference = None;
+                let mut style_attribute = None;
+                let mut simple = empty;
+                let mut plain_attributes = true;
                 for attr in event.attributes() {
                     let attr = attr.map_err(|error| malformed(error.to_string()))?;
                     if attr.key.as_namespace_binding().is_some() && attr.value.contains('&') {
                         return Ok(Compaction::Canonical);
+                    }
+                    if is_cell {
+                        plain_attributes &= !attr.value.contains(['&', '<']);
+                        match attr.key.as_ref() {
+                            "r" => reference = Some(attr.value),
+                            "s" => style_attribute = Some(attr),
+                            _ => simple = false,
+                        }
                     }
                 }
                 if stack.is_empty() && name == "worksheet" {
@@ -128,10 +141,10 @@ pub(super) fn compact_sheet(
                         return Ok(Compaction::Canonical);
                     }
                 }
-                if stack.as_slice() == ["worksheet", "sheetData"] && name == "row" {
+                if name == "row" && stack.as_slice() == ["worksheet", "sheetData"] {
                     row = None;
                     row_format = false;
-                    cell_ids.clear();
+                    row_columns.fill(0);
                     for attr in event.attributes() {
                         let attr = attr.map_err(|error| malformed(error.to_string()))?;
                         if attr.key.as_ref() == "r" {
@@ -183,54 +196,40 @@ pub(super) fn compact_sheet(
                 // The secondary reader matches these names without checking
                 // their parent. Avoid letting unexpected nested records reach
                 // its unchecked coordinate arithmetic.
-                if (name == "c" && stack.as_slice() != ["worksheet", "sheetData", "row"])
+                if (is_cell && stack.as_slice() != ["worksheet", "sheetData", "row"])
                     || (name == "row" && stack.as_slice() != ["worksheet", "sheetData"])
                     || (name == "sheetData" && stack.as_slice() != ["worksheet"])
                 {
                     return Ok(Compaction::Canonical);
                 }
-                if matches!(
-                    name,
-                    "worksheet"
-                        | "dimension"
-                        | "row"
-                        | "sheetData"
-                        | "c"
-                        | "v"
-                        | "f"
-                        | "is"
-                        | "t"
-                        | "r"
-                        | "rPh"
-                ) && !spreadsheet
+                if !spreadsheet
+                    && matches!(
+                        name,
+                        "worksheet"
+                            | "dimension"
+                            | "row"
+                            | "sheetData"
+                            | "c"
+                            | "v"
+                            | "f"
+                            | "is"
+                            | "t"
+                            | "r"
+                            | "rPh"
+                    )
                 {
                     return Ok(Compaction::Canonical);
                 }
-                if standard_root
-                    && stack.as_slice() == ["worksheet", "sheetData", "row"]
-                    && name == "c"
-                {
+                if standard_root && is_cell {
                     cells += 1;
                     Limits::check(
                         "cells",
                         previous_cells.saturating_add(cells),
                         limits.max_cells,
                     )?;
-                    let mut reference = None;
-                    let mut style = None;
-                    let mut simple = empty;
-                    for attr in event.attributes() {
-                        let attr = attr.map_err(|error| malformed(error.to_string()))?;
-                        // Escaped/normalized references stay with the complete
-                        // XML parser, which validates and decodes attributes.
-                        if attr.value.contains('&') || attr.value.contains('<') {
-                            return Ok(Compaction::Canonical);
-                        }
-                        match attr.key.as_ref() {
-                            "r" => reference = Some(attr.value),
-                            "s" => style = Some(attr.value),
-                            _ => simple = false,
-                        }
+                    // The canonical parser validates and decodes escaped attributes.
+                    if !plain_attributes {
+                        return Ok(Compaction::Canonical);
                     }
                     let Some(reference) = reference else {
                         return Ok(Compaction::Canonical);
@@ -247,15 +246,24 @@ pub(super) fn compact_sheet(
                             "cell {address} is outside containing row"
                         )));
                     }
-                    if !cell_ids.insert(address) {
+                    let column = address.column() - 1;
+                    let word = &mut row_columns[(column / u64::BITS) as usize];
+                    let bit = 1 << (column % u64::BITS);
+                    if *word & bit != 0 {
                         return Err(malformed(format!("duplicate cell {address}")));
                     }
+                    *word |= bit;
                     observed_bounds = Some(match observed_bounds {
                         Some(bounds) => bounds.include(address),
                         None => CellRange::single(address),
                     });
-                    let style = match style
-                        .map(|s| s.trim_matches([' ', '\t', '\r', '\n']).parse::<u32>())
+                    let style = match style_attribute
+                        .as_ref()
+                        .map(|attr| {
+                            attr.value
+                                .trim_matches([' ', '\t', '\r', '\n'])
+                                .parse::<u32>()
+                        })
                         .transpose()
                     {
                         Ok(style) => style,
@@ -279,23 +287,18 @@ pub(super) fn compact_sheet(
                             reference.len() as u64,
                             limits.max_string_bytes,
                         )?;
-                        // Both allowed attribute names are one byte; the element
-                        // name is one byte. Even a zero name budget is enforced.
-                        Limits::check("XML name bytes", 1, limits.max_xml_name_bytes)?;
-                        for attr in event.attributes() {
-                            let attr = attr.map_err(|error| malformed(error.to_string()))?;
-                            if attr.value.len() as u64 > limits.max_string_bytes {
-                                // These attributes contain no entities, so XML
-                                // whitespace normalization can only reduce their byte length.
-                                let value = attr
-                                    .normalized_value(XmlVersion::Implicit1_0)
-                                    .map_err(|error| malformed(error.to_string()))?;
-                                Limits::check(
-                                    "XML attribute bytes",
-                                    value.len() as u64,
-                                    limits.max_string_bytes,
-                                )?;
-                            }
+                        if let Some(attr) = style_attribute
+                            && attr.value.len() as u64 > limits.max_string_bytes
+                        {
+                            // Whitespace normalization can only shorten entity-free values.
+                            let value = attr
+                                .normalized_value(XmlVersion::Implicit1_0)
+                                .map_err(|error| malformed(error.to_string()))?;
+                            Limits::check(
+                                "XML attribute bytes",
+                                value.len() as u64,
+                                limits.max_string_bytes,
+                            )?;
                         }
                         output.extend_from_slice(&bytes[copied_to..event_start]);
                         copied_to = reader.buffer_position() as usize;
@@ -371,10 +374,40 @@ mod tests {
     fn duplicate_or_wrong_row_blank_cells_are_not_hidden() {
         for body in [
             "<row r=\"1\"><c r=\"A1\"/><c r=\"A1\"/></row>",
+            "<row r=\"1\"><c r=\"XFD1\"/><c r=\"A1\"/><c r=\"XFD1\"/></row>",
             "<row r=\"1\"><c r=\"A2\"/></row>",
         ] {
             assert!(scan(body, &Limits::default()).is_err());
         }
+    }
+
+    #[test]
+    fn unordered_blank_columns_can_repeat_in_different_rows() {
+        let body = "<row r=\"1\"><c r=\"XFD1\"/><c r=\"A1\"/></row><row r=\"2\"><c r=\"XFD2\"/><c r=\"A2\"/></row>";
+        let Compaction::Prepared(prepared) = scan(body, &Limits::default()).unwrap() else {
+            panic!("expected compacted worksheet");
+        };
+        assert_eq!(prepared.omitted, 4);
+        assert_eq!(prepared.observed_bounds.unwrap().to_string(), "A1:XFD2");
+    }
+
+    #[test]
+    fn cell_attribute_validation_precedes_cell_limits_and_fallback() {
+        let limits = Limits {
+            max_cells: 0,
+            ..Limits::default()
+        };
+        assert!(matches!(
+            scan(
+                "<row r=\"1\"><c r=\"A&#49;\" s=\"0\" s=\"1\"/></row>",
+                &limits
+            ),
+            Err(PackageError::MalformedPackage(_))
+        ));
+        assert!(matches!(
+            scan("<row r=\"1\"><c r=\"A&#49;\"/></row>", &limits),
+            Err(PackageError::Limit(_))
+        ));
     }
 
     #[test]
