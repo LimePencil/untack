@@ -493,7 +493,7 @@ pub fn read_by_sheet_id(
     )
 }
 
-/// Read ranges repeatedly from an immutable workbook, reusing the cell order of each visited sheet.
+/// Read ranges repeatedly from an immutable workbook, reusing cell order and visibility lookups.
 pub struct RangeReader<'a> {
     workbook: &'a Workbook,
     cache: SheetQueryCache<'a>,
@@ -572,14 +572,23 @@ fn read_selected<'a>(
             "selected sheet is hidden; remove --exclude-hidden to retrieve it",
         ));
     }
-    let visibility =
-        VisibilityIndex::new(sheet, request.options.include_hidden, || page.check_time())?;
-    let uncached;
-    let cells = match cache {
-        Some(cache) => cache.ordered(sheet),
-        None => {
-            uncached = OrderedCells::new(&sheet.cells);
-            &uncached
+    let uncached_cells;
+    let uncached_visibility;
+    let (cells, visibility) = match cache {
+        Some(cache) if !request.options.include_hidden => {
+            cache.ordered_with_visibility(sheet, || page.check_time())?
+        }
+        cache => {
+            uncached_visibility =
+                VisibilityIndex::new(sheet, request.options.include_hidden, || page.check_time())?;
+            let cells = match cache {
+                Some(cache) => cache.ordered(sheet),
+                None => {
+                    uncached_cells = OrderedCells::new(&sheet.cells);
+                    &uncached_cells
+                }
+            };
+            (cells, &uncached_visibility)
         }
     };
     page.check_time()?;
@@ -601,7 +610,7 @@ fn read_selected<'a>(
         });
     } else {
         add_workbook_metadata(&mut page, Some(sheet))?;
-        add_sheet_metadata(&mut page, sheet, Some(request.range), &visibility)?;
+        add_sheet_metadata(&mut page, sheet, Some(request.range), visibility)?;
     }
     page.finish()
 }
