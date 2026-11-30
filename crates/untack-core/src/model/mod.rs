@@ -2,7 +2,7 @@
 
 use crate::address::{CellAddress, CellRange};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
-use std::{collections::BTreeMap, error::Error, fmt, str::FromStr};
+use std::{collections::BTreeMap, error::Error, fmt, str::FromStr, sync::Arc};
 
 mod sheet_rules_model;
 pub use sheet_rules_model::*;
@@ -32,14 +32,14 @@ pub const SCHEMA_VERSION: &str = "2.0.0";
 
 /// SHA-256 of original input bytes. Hashes are canonical lowercase hex.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct FileHash(String);
+pub struct FileHash(Arc<str>);
 
 impl FileHash {
     pub fn parse(value: &str) -> Result<Self, InvalidFileHash> {
         if value.len() != 64 || !value.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(InvalidFileHash);
         }
-        Ok(Self(value.to_ascii_lowercase()))
+        Ok(Self(Arc::from(value.to_ascii_lowercase())))
     }
 
     pub fn as_str(&self) -> &str {
