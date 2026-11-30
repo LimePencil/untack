@@ -25,7 +25,7 @@ jobs:
           rustup toolchain install --no-self-update
           rustup target add wasm32-wasip1
       - name: Build the WASI CLI and Node.js module
-        run: cargo build --locked --release --target wasm32-wasip1 -p untack-cli -p untack-wasm
+        run: python scripts/build_wasm.py
       - name: Package and verify the WASI archive
         run: >-
           python scripts/package_release.py --target wasm32-wasip1
