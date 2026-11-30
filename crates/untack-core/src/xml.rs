@@ -1186,16 +1186,13 @@ fn parse_xml_impl<'a>(
                     ));
                 }
                 let plain_attributes = plain_reference_and_style(event.attributes_raw());
-                let mut parsed_inline = None;
-                let (parsed_overflow, declares_namespaces) = if plain_attributes.is_some() {
+                let mut parsed_inline = [const { None }; INLINE_ATTRIBUTES];
+                let (parsed_overflow, declares_namespaces) = if plain_attributes.is_some()
+                    || single_letter_attributes(&event, &mut parsed_inline)
+                {
                     (Vec::new(), false)
                 } else {
-                    let inline = parsed_inline.insert([const { None }; INLINE_ATTRIBUTES]);
-                    if single_letter_attributes(&event, inline) {
-                        (Vec::new(), false)
-                    } else {
-                        checked_attributes(&event, limits, &mut resolver, inline)?
-                    }
+                    checked_attributes(&event, limits, &mut resolver, &mut parsed_inline)?
                 };
                 let (resolved, local) = resolver.resolve_element(event.name());
                 let name = XmlName {
@@ -1278,10 +1275,9 @@ fn parse_xml_impl<'a>(
                 }
                 let mut expanded_names = BTreeSet::new();
                 for attr in parsed_inline
-                    .into_iter()
-                    .flatten()
-                    .map_while(|attr| attr)
-                    .chain(parsed_overflow)
+                    .iter()
+                    .map_while(Option::as_ref)
+                    .chain(&parsed_overflow)
                 {
                     Limits::check(
                         "XML attribute name bytes",
