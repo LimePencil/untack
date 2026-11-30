@@ -12,7 +12,7 @@ use std::{
 };
 
 const PAGE_PREFIX: &[u8] = b"{\"records\":[";
-const OUTPUT_BYTES: &str = "chunk output bytes";
+pub(super) const OUTPUT_BYTES: &str = "chunk output bytes";
 const CURSOR_VERSION: &str = "c1";
 const CURSOR_TOKEN_LEN: usize = CURSOR_VERSION.len() + 3 + 2 * 64 + 16;
 

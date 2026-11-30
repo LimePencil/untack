@@ -90,6 +90,9 @@ annotations and can repeat annotations that span multiple ranges.
 `--exclude-hidden` limits the index to visible content.
 `--output` writes the complete document atomically. The default writes JSON
 Lines to stdout, one record per line.
+If the full stream exceeds `--max-output-bytes`, `chunks` reports `output_limit`
+before writing to stdout or the output file. Retry with `--page-size N` and omit
+`--output`.
 
 Use `--include-pictures` to index saved picture names and alternative text.
 Picture records carry an image ID and the saved anchor when available. Use
