@@ -8,7 +8,7 @@ use crate::limits::{LimitError, Limits};
 use quick_xml::{
     XmlVersion,
     events::{BytesStart, Event, attributes::Attribute},
-    name::{Namespace, NamespaceResolver, PrefixDeclaration, QName, ResolveResult},
+    name::{Namespace, NamespaceError, NamespaceResolver, PrefixDeclaration, QName, ResolveResult},
     reader::Reader,
 };
 use std::{borrow::Cow, collections::BTreeSet, mem::size_of, time::Instant};
@@ -90,6 +90,7 @@ pub struct XmlNode {
     text_boundaries: Vec<(usize, usize)>,
     mc_choice_supported: bool,
     has_alternate_content: bool,
+    declares_namespaces: bool,
     retained_bytes: u64,
 }
 
@@ -115,6 +116,7 @@ impl XmlNode {
             text_boundaries: Vec::new(),
             mc_choice_supported: self.mc_choice_supported,
             has_alternate_content: false,
+            declares_namespaces: false,
             retained_bytes: 0,
         }
     }
@@ -872,6 +874,7 @@ fn finish_node(
             text_boundaries: Vec::new(),
             mc_choice_supported: false,
             has_alternate_content: true,
+            declares_namespaces: false,
             retained_bytes: 0,
         };
         normalize_children(&mut wrapper, alternates)?;
@@ -937,6 +940,94 @@ fn finish_node(
         *root = Some(node);
     }
     Ok(())
+}
+
+const INLINE_ATTRIBUTES: usize = 8;
+
+fn single_letter_attributes<'a>(
+    event: &'a BytesStart<'_>,
+    parsed: &mut [Option<Attribute<'a>>; INLINE_ATTRIBUTES],
+) -> bool {
+    let mut seen = 0u32;
+    for (index, item) in event.attributes().with_checks(false).enumerate() {
+        let (Some(slot), Ok(attribute)) = (parsed.get_mut(index), item) else {
+            return false;
+        };
+        let [letter @ b'a'..=b'z'] = attribute.key.as_ref().as_bytes() else {
+            return false;
+        };
+        let bit = 1 << (letter - b'a');
+        if seen & bit != 0 {
+            return false;
+        }
+        seen |= bit;
+        *slot = Some(attribute);
+    }
+    true
+}
+
+#[cold]
+fn checked_attributes<'a>(
+    event: &'a BytesStart<'_>,
+    limits: &Limits,
+    resolver: &mut NamespaceResolver,
+    parsed_inline: &mut [Option<Attribute<'a>>; INLINE_ATTRIBUTES],
+) -> Result<(Vec<Attribute<'a>>, bool), XmlError> {
+    let mut parsed_overflow = Vec::new();
+    let mut declares_namespaces = false;
+    for (index, item) in event.attributes().enumerate() {
+        let attr = item.map_err(|e| XmlError::Malformed(e.to_string()))?;
+        if let Some(prefix) = attr.key.as_namespace_binding() {
+            Limits::check(
+                "XML attribute name bytes",
+                attr.key.as_ref().len() as u64,
+                limits.max_xml_name_bytes,
+            )?;
+            Limits::check(
+                "XML namespace bytes",
+                attr.value.len() as u64,
+                limits.max_xml_name_bytes,
+            )?;
+            validate_qname(attr.key.as_ref())?;
+            if attr.value.contains('<') {
+                return Err(XmlError::Malformed(
+                    "literal < in XML namespace declaration".into(),
+                ));
+            }
+            let value = attr
+                .normalized_value(XmlVersion::Implicit1_0)
+                .map_err(|e| XmlError::Malformed(e.to_string()))?;
+            validate_text(&value)?;
+            if matches!(prefix, PrefixDeclaration::Default)
+                && matches!(value.as_ref(), XML_NS | XMLNS_NS)
+            {
+                return Err(XmlError::Malformed(
+                    "reserved namespace cannot be the default namespace".into(),
+                ));
+            }
+            if matches!(prefix, PrefixDeclaration::Named(_)) && value.is_empty() {
+                return Err(XmlError::Malformed(
+                    "namespace prefix cannot be undeclared in XML 1.0".into(),
+                ));
+            }
+            // Bind the normalized value. The library's automatic
+            // namespace reader binds the original XML spelling.
+            if !declares_namespaces {
+                resolver
+                    .push(&BytesStart::new(""))
+                    .map_err(|e| XmlError::Malformed(e.to_string()))?;
+                declares_namespaces = true;
+            }
+            resolver
+                .add(prefix, Namespace(&value))
+                .map_err(|e| XmlError::Malformed(e.to_string()))?;
+        }
+        match parsed_inline.get_mut(index) {
+            Some(slot) => *slot = Some(attr),
+            None => parsed_overflow.push(attr),
+        }
+    }
+    Ok((parsed_overflow, declares_namespaces))
 }
 
 fn parse_xml_impl<'a>(
@@ -1053,64 +1144,22 @@ fn parse_xml_impl<'a>(
                     limits.max_xml_name_bytes,
                 )?;
                 validate_qname(event.name().as_ref())?;
-                // The library's automatic namespace reader stores raw xmlns
-                // strings. Bind XML-normalized values ourselves, after bounds
-                // checks and before resolving this element or its attributes.
-                resolver
-                    .push(&BytesStart::new(event.name().as_ref()))
-                    .map_err(|e| XmlError::Malformed(e.to_string()))?;
-                // Attributes are parsed once: each iterator allocates its own
-                // duplicate-name index. Any parse error surfaces in this first
-                // pass, so the second pass below sees the same attributes
-                // without reparsing them. Most elements need no heap buffer.
-                let mut parsed_inline: [Option<Attribute<'_>>; 8] = [const { None }; 8];
-                let mut parsed_overflow = Vec::new();
-                let mut parsed_count = 0;
-                for item in event.attributes() {
-                    let attr = item.map_err(|e| XmlError::Malformed(e.to_string()))?;
-                    if let Some(prefix) = attr.key.as_namespace_binding() {
-                        Limits::check(
-                            "XML attribute name bytes",
-                            attr.key.as_ref().len() as u64,
-                            limits.max_xml_name_bytes,
-                        )?;
-                        Limits::check(
-                            "XML namespace bytes",
-                            attr.value.len() as u64,
-                            limits.max_xml_name_bytes,
-                        )?;
-                        validate_qname(attr.key.as_ref())?;
-                        if attr.value.contains('<') {
-                            return Err(XmlError::Malformed(
-                                "literal < in XML namespace declaration".into(),
-                            ));
-                        }
-                        let value = attr
-                            .normalized_value(XmlVersion::Implicit1_0)
-                            .map_err(|e| XmlError::Malformed(e.to_string()))?;
-                        validate_text(&value)?;
-                        if matches!(prefix, PrefixDeclaration::Default)
-                            && matches!(value.as_ref(), XML_NS | XMLNS_NS)
-                        {
-                            return Err(XmlError::Malformed(
-                                "reserved namespace cannot be the default namespace".into(),
-                            ));
-                        }
-                        if matches!(prefix, PrefixDeclaration::Named(_)) && value.is_empty() {
-                            return Err(XmlError::Malformed(
-                                "namespace prefix cannot be undeclared in XML 1.0".into(),
-                            ));
-                        }
-                        resolver
-                            .add(prefix, Namespace(&value))
-                            .map_err(|e| XmlError::Malformed(e.to_string()))?;
-                    }
-                    match parsed_inline.get_mut(parsed_count) {
-                        Some(slot) => *slot = Some(attr),
-                        None => parsed_overflow.push(attr),
-                    }
-                    parsed_count += 1;
+                // The resolver only needs scopes that declare bindings. Keep
+                // its depth ceiling even when skipping an empty scope.
+                if stack.len() >= usize::from(u16::MAX) {
+                    return Err(XmlError::Malformed(
+                        NamespaceError::TooDeeplyNested(usize::from(u16::MAX)).to_string(),
+                    ));
                 }
+                // Single-letter attributes can check duplicate names with a bitmap.
+                // Retry other tags with the parser's full attribute checks.
+                let mut parsed_inline = [const { None }; INLINE_ATTRIBUTES];
+                let (parsed_overflow, declares_namespaces) =
+                    if single_letter_attributes(&event, &mut parsed_inline) {
+                        (Vec::new(), false)
+                    } else {
+                        checked_attributes(&event, limits, &mut resolver, &mut parsed_inline)?
+                    };
                 let (resolved, local) = resolver.resolve_element(event.name());
                 let name = XmlName {
                     namespace: bounded_namespace(resolved, limits, &mut budget.recycler)?,
@@ -1277,6 +1326,7 @@ fn parse_xml_impl<'a>(
                     text_boundaries: Vec::new(),
                     mc_choice_supported: false,
                     has_alternate_content: false,
+                    declares_namespaces,
                     retained_bytes: budget.retained.saturating_sub(retained_start),
                 };
                 if let Some(required) = node.attr_ns(MC_NS, "MustUnderstand") {
@@ -1326,7 +1376,9 @@ fn parse_xml_impl<'a>(
                         &mut stream,
                         &mut alternates,
                     )?;
-                    resolver.pop();
+                    if declares_namespaces {
+                        resolver.pop();
+                    }
                 } else {
                     stack.push(node);
                 }
@@ -1336,6 +1388,7 @@ fn parse_xml_impl<'a>(
                     .pop()
                     .ok_or_else(|| XmlError::Malformed("unexpected closing tag".into()))?;
                 ooxml_escape_contexts += u64::from(has_ooxml_escape(&node.text));
+                let declares_namespaces = node.declares_namespaces;
                 finish_node(
                     node,
                     &mut stack,
@@ -1344,7 +1397,9 @@ fn parse_xml_impl<'a>(
                     &mut stream,
                     &mut alternates,
                 )?;
-                resolver.pop();
+                if declares_namespaces {
+                    resolver.pop();
+                }
             }
             Event::Text(text) => {
                 if text.as_ref().contains("]]>") {
@@ -1659,6 +1714,46 @@ mod tests {
         assert_eq!(doc.root.child("t").unwrap().descendant_text(), "A&B CDE");
         assert!(doc.root.child("v").unwrap().text.is_empty());
         assert!(doc.root.child("missing").is_none());
+    }
+
+    #[test]
+    fn namespace_declarations_do_not_leak_across_siblings() {
+        let document = parse_xml(
+            br#"<r xmlns="urn:default" xmlns:p="urn:outer"><a>
+                 <p:c xmlns:p="urn:inner"><b><p:v/></b></p:c>
+                 <p:c xmlns:p="urn:empty"/><p:c r="3"/>
+                 <c xmlns=""/><c/>
+               </a><p:c/></r>"#,
+            &Limits::default(),
+        )
+        .unwrap();
+        let root = &document.root;
+        let children = &root.child("a").unwrap().children;
+        assert_eq!(children[0].namespace(), Some("urn:inner"));
+        assert_eq!(
+            children[0]
+                .child("b")
+                .unwrap()
+                .child("v")
+                .unwrap()
+                .namespace(),
+            Some("urn:inner")
+        );
+        assert_eq!(children[1].namespace(), Some("urn:empty"));
+        assert_eq!(children[2].namespace(), Some("urn:outer"));
+        assert_eq!(children[2].attr("r"), Some("3"));
+        assert_eq!(children[3].namespace(), None);
+        assert_eq!(children[4].namespace(), Some("urn:default"));
+        assert_eq!(root.child("c").unwrap().namespace(), Some("urn:outer"));
+    }
+
+    #[test]
+    fn repeated_single_letter_attributes_are_malformed() {
+        let result = parse_xml(b"<r><c r='A1' t='n' r='A2'/></r>", &Limits::default());
+        assert!(matches!(
+            result,
+            Err(XmlError::Malformed(message)) if message.contains("duplicated attribute")
+        ));
     }
 
     #[test]
