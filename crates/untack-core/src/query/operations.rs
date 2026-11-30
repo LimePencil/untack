@@ -9,11 +9,88 @@ use serde::Serialize;
 use serde_json::json;
 use std::borrow::Cow;
 
+const CHART_COVERAGE_OPERATION: &str = "inspect --charts";
+
+#[derive(Serialize)]
+struct ChartsRequest<'a> {
+    options: &'a QueryOptions,
+    sheet: Option<&'a str>,
+}
+
+/// Page through saved charts in workbook sheet order, then saved chart order.
+/// Extract with `ExtractOptions::include_charts` to populate the chart model.
+pub fn charts(
+    workbook: &Workbook,
+    options: &QueryOptions,
+    selector: Option<SheetSelector<'_>>,
+    limits: &Limits,
+) -> Result<QueryResponse, QueryError> {
+    let request = ChartsRequest {
+        options,
+        sheet: selector.map(|selector| match selector {
+            SheetSelector::NameOrId(value) | SheetSelector::Id(value) => value,
+        }),
+    };
+    let mut page = Page::new(
+        workbook, "charts", options, &request, limits, selector, false,
+    )?;
+    page.coverage_details_operation = CHART_COVERAGE_OPERATION;
+    let selected = selector
+        .map(|selector| selector.resolve(workbook))
+        .transpose()?;
+    if selected.is_some_and(|sheet| !sheet_visible(sheet, options)) {
+        return Err(QueryError::new(
+            "hidden_sheet_excluded",
+            "selected sheet is hidden; remove --exclude-hidden to retrieve it",
+        ));
+    }
+    for sheet in ordered_sheets(workbook).into_iter().filter(|sheet| {
+        !sheet.charts.is_empty()
+            && selected.is_none_or(|selected| selected.id == sheet.id)
+            && sheet_visible(sheet, options)
+    }) {
+        let visibility = VisibilityIndex::new(sheet, options.include_hidden, || page.check_time())?;
+        for chart in &sheet.charts {
+            page.check_time()?;
+            if anchor_selected(chart.anchor, None, &visibility) {
+                page.add("chart", sheet_source(workbook, sheet, chart.anchor), chart)?;
+            }
+        }
+    }
+    page.finish()
+}
+
 /// Inventory all relevant metadata and bounded, explicitly sampled cell previews.
 pub fn inspect(
     workbook: &Workbook,
     request: &InspectRequest,
     limits: &Limits,
+) -> Result<QueryResponse, QueryError> {
+    inspect_workbook(workbook, request, limits, false)
+}
+
+/// Inspect a workbook extracted with `ExtractOptions::include_charts`.
+pub fn inspect_with_charts(
+    workbook: &Workbook,
+    request: &InspectRequest,
+    limits: &Limits,
+) -> Result<QueryResponse, QueryError> {
+    inspect_workbook(workbook, request, limits, true)
+}
+
+#[derive(Serialize)]
+struct InspectBinding<'a> {
+    #[serde(flatten)]
+    request: &'a InspectRequest,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    include_charts: Option<bool>,
+}
+
+fn inspect_workbook(
+    workbook: &Workbook,
+    request: &InspectRequest,
+    limits: &Limits,
+    include_charts: bool,
 ) -> Result<QueryResponse, QueryError> {
     if request.preview_cells > limits.max_response_items {
         return Err(QueryError::new(
@@ -42,11 +119,17 @@ pub fn inspect(
         workbook,
         "inspect",
         &request.options,
-        request,
+        &InspectBinding {
+            request,
+            include_charts: include_charts.then_some(true),
+        },
         limits,
         None,
         default_hidden_rows,
     )?;
+    if include_charts {
+        page.coverage_details_operation = CHART_COVERAGE_OPERATION;
+    }
     add_workbook_metadata(&mut page, None)?;
     for part in &workbook.package_parts {
         page.add("package_part", document_source(workbook), part)?;

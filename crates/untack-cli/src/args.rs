@@ -130,6 +130,14 @@ pub(crate) enum Command {
         #[arg(long)]
         limits: Option<PathBuf>,
     },
+    /// Read saved chart titles and series with source citations.
+    Charts {
+        file: PathBuf,
+        #[command(flatten)]
+        sheet: SheetArgs,
+        #[command(flatten)]
+        output: OutputArgs,
+    },
     /// List every sheet's identity, visibility, bounds, and stored record counts.
     Sheets {
         file: PathBuf,
@@ -148,6 +156,9 @@ pub(crate) enum Command {
         file: PathBuf,
         #[command(flatten)]
         output: OutputArgs,
+        /// Include saved chart coverage and diagnostics.
+        #[arg(long)]
+        charts: bool,
         #[arg(long, default_value_t = 5)]
         preview_cells: u64,
     },

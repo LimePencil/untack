@@ -45,7 +45,7 @@ Linux x86-64용 `x86_64-unknown-linux-gnu` 빌드는 Ubuntu 22.04에서 검증�
 | 저장된 값과 표를 문서로 읽기 | `export` | 저장된 값과 표를 담은 Markdown |
 | 추출 결과 전체 확인 | `extract` | 셀, 메타데이터, 해석 범위, 진단 정보를 포함한 통합 문서 모델의 JSON |
 
-저장된 차트 데이터를 추출하려면 `untack extract workbook.xlsx --charts`를 실행하세요.
+저장된 차트 데이터와 출처를 조회하려면 `untack charts workbook.xlsx`를 실행하세요.
 
 OOXML 예제 통합 문서 `settlement.cell`에서 검색용 레코드를 추출하려면 Linux나 macOS에서 `./untack chunks settlement.cell --output settlement.jsonl`을 실행하세요. PowerShell에서는 `.\untack.exe`를 사용하세요. Untack은 `settlement.jsonl`에 레코드를 JSON Lines 형식으로 저장하고, 저장 결과를 담은 JSON을 표준 출력으로 내보냅니다. 인덱스에서 찾은 레코드의 시트 ID와 셀 범위를 `read --cells-only`에 넘기면 원본 셀을 확인할 수 있습니다.
 

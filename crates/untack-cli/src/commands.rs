@@ -81,7 +81,8 @@ fn run_workbook(cli: Cli) -> Result<(Vec<u8>, u8), (String, String)> {
     let (file, limits_path, max_output) = match &cli.command {
         Command::Inspect { file, output, .. }
         | Command::Find { file, output, .. }
-        | Command::Read { file, output, .. } => {
+        | Command::Read { file, output, .. }
+        | Command::Charts { file, output, .. } => {
             (file, output.limits.as_ref(), output.max_output_bytes)
         }
         Command::Sheets {
@@ -146,7 +147,12 @@ fn run_workbook(cli: Cli) -> Result<(Vec<u8>, u8), (String, String)> {
         .map(read_password)
         .transpose()?;
     let options = ExtractOptions {
-        include_charts: matches!(&cli.command, Command::Extract { charts: true, .. }),
+        include_charts: matches!(
+            &cli.command,
+            Command::Extract { charts: true, .. }
+                | Command::Inspect { charts: true, .. }
+                | Command::Charts { .. }
+        ),
     };
     let workbook = if let Some(password) = &password {
         let result = if matches!(&cli.command, Command::Export { .. }) {
@@ -324,18 +330,29 @@ fn run_workbook(cli: Cli) -> Result<(Vec<u8>, u8), (String, String)> {
                 .map_err(|error| (error.code, error.message))?;
             return Ok((bytes, extraction_exit));
         }
+        Command::Charts { output, sheet, .. } => {
+            query::charts(workbook, &output.into_options(), sheet.selector(), &limits)
+        }
         Command::Inspect {
             output,
             preview_cells,
+            charts,
             ..
-        } => query::inspect(
-            &workbook,
-            &InspectRequest {
-                options: output.into_options(),
-                preview_cells,
-            },
-            &limits,
-        ),
+        } => {
+            let inspect = if charts {
+                query::inspect_with_charts
+            } else {
+                query::inspect
+            };
+            inspect(
+                workbook,
+                &InspectRequest {
+                    options: output.into_options(),
+                    preview_cells,
+                },
+                &limits,
+            )
+        }
         Command::Find {
             output,
             query,
@@ -393,9 +410,15 @@ fn run_workbook(cli: Cli) -> Result<(Vec<u8>, u8), (String, String)> {
                 query::read(&workbook, &request, &limits)
             }
         }
-        Command::Extract { .. } => {
-            let bytes = query::bounded_json(&workbook, max_output)
-                .map_err(|error| (error.code, error.message))?;
+        Command::Extract { charts, .. } => {
+            let bytes = query::bounded_json(&workbook, max_output).map_err(|error| {
+                let message = if charts && error.code == "output_limit" {
+                    "canonical JSON exceeds the output budget. Use charts to recover saved chart data. Use inspect, find, or read for other evidence, or raise the configured output limit.".into()
+                } else {
+                    error.message
+                };
+                (error.code, message)
+            })?;
             return Ok((bytes, extraction_exit));
         }
         Command::Tables {

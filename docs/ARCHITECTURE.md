@@ -51,14 +51,14 @@ Paths below are relative to [crates/untack-core/src](../crates/untack-core/src/)
 | `legacy/formula/repeat_links.rs` | Once-per-globals local-3D/NameX admission and borrowed physical link targets; reuses the loader vector while retaining raw rows through sheet parsing. |
 | `legacy/native_table_formulas.rs` | Bounded native section framing and raw evidence; the shared formula reader separately projects token text with bounded absolute references without assigning a worksheet or formula origin. |
 | `encryption.rs`, `password.rs` | Bounded decryption and password-aware library entry points. |
-| `model/mod.rs`, `model/` helpers | Serializable agent-context evidence types and provenance; schema 2 omits decorative and chart models. Public types remain available through `untack_core::model`. |
-| `query/mod.rs` | Public query facade; types and inspect/find/read entry points remain available through `untack_core::query`. |
+| `model/mod.rs`, `model/` helpers | Serializable evidence types and provenance, including chart data when requested. Public types are available through `untack_core::model`. |
+| `query/mod.rs` | Public query types and entry points for inspection, search, range reads, and charts. |
 | `query/types.rs` | Requests, responses, windows, source identities and query errors. |
 | `query/cursor.rs` | Request hashing and continuation validation/encoding. |
 | `query/pagination.rs`, `query/projection.rs` | Exact output budgets, pages, text/array windows and bounded field projections. |
 | `query/selection.rs` | Sparse ordering, sheet resolution, visibility and range selection. |
 | `query/metadata.rs` | Ordered metadata emission with source identities and feature-specific filtering. |
-| `query/operations.rs` | Inspect, literal search, and range reads. |
+| `query/operations.rs` | Inspection, literal search, range reads, and chart queries. |
 | `tables.rs`, `tables/html.rs`, `date_display.rs` | Table API and evidence-preserving rendering in Markdown and HTML, with calendar display. |
 | `tables/inference.rs` | Sparse table discovery, tentative headers, and sourced context. |
 | `content.rs` | Content-only projection and adaptive export reader selection. |
@@ -86,7 +86,8 @@ Paths are relative to [crates/untack-cli/src](../crates/untack-cli/src/).
 | `sheets.rs` | Complete bounded sheet inventory. |
 | `images.rs` | Picture listing and saving for `images`. |
 
-Decorative font, DXF, table-style and chart decoders are intentionally absent.
+Untack omits decorative font, DXF, and table-style decoders.
+Chart readers preserve saved chart data when requested.
 Number-format resolution and text/phonetic run framing remain content concerns.
 
 ## Change and verification boundaries

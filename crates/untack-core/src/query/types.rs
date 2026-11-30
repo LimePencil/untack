@@ -190,18 +190,18 @@ pub struct CoverageOverview {
     pub present_but_unsupported: u64,
     pub not_present: u64,
     pub unverified: u64,
-    /// Detailed feature records are recoverable as paginated inspect items.
+    /// CLI command and flags for paginated coverage details.
     pub details_operation: String,
 }
 
 impl CoverageOverview {
-    pub(super) fn from_workbook(workbook: &Workbook) -> Self {
+    pub(super) fn from_workbook(workbook: &Workbook, details_operation: &str) -> Self {
         let mut result = Self {
             extracted: 0,
             present_but_unsupported: 0,
             not_present: 0,
             unverified: 0,
-            details_operation: "inspect".into(),
+            details_operation: details_operation.into(),
         };
         for coverage in &workbook.coverage {
             match coverage.status {
