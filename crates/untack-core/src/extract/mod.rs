@@ -1237,6 +1237,17 @@ fn extract_package(
                 workbook.sheets.push(sheet);
                 continue;
             }
+            if rel.is_some() && prefixed_targets.contains_key(&index) {
+                diagnostic(
+                    &mut sheet.diagnostics,
+                    budget,
+                    "recovered_worksheet_target",
+                    "Used the workbook-prefixed worksheet target as a package path because the relative part is missing",
+                    target,
+                    None,
+                    Severity::Warning,
+                )?;
+            }
             if rel.is_none_or(|rel| standard_relationship(rel, "worksheet")) {
                 let placeholder = budget
                     .snapshot_options
