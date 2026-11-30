@@ -9,6 +9,7 @@ use args::Cli;
 
 mod args;
 mod cache;
+mod canonical;
 mod commands;
 mod images;
 mod input;
@@ -41,7 +42,7 @@ fn main() -> ExitCode {
         Err(error) => return failure("invalid_arguments", &error.to_string()),
     };
     match commands::run(cli) {
-        Ok(commands::CommandOutput::Session(status)) => ExitCode::from(status),
+        Ok(commands::CommandOutput::Written(status)) => ExitCode::from(status),
         Ok(commands::CommandOutput::Bytes(bytes, status)) => {
             if let Err(error) = io::stdout().lock().write_all(&bytes) {
                 return failure("stdout_io", &error.to_string());
