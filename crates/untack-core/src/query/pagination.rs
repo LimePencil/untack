@@ -541,6 +541,13 @@ pub(crate) fn write_bounded_json<T: Serialize>(
     }
     impl<F: FnMut() -> Result<(), LimitError>> std::io::Write for BoundedWriter<F> {
         fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.write_all(bytes)?;
+            Ok(bytes.len())
+        }
+        fn write_all(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+            if bytes.is_empty() {
+                return Ok(());
+            }
             let Some(end) = (self.data.len() as u64)
                 .checked_add(bytes.len() as u64)
                 .filter(|end| *end <= self.maximum)
@@ -555,7 +562,7 @@ pub(crate) fn write_bounded_json<T: Serialize>(
                 self.next_checkpoint = end.saturating_add(CHECKPOINT_BYTES);
             }
             self.data.extend_from_slice(bytes);
-            Ok(bytes.len())
+            Ok(())
         }
         fn flush(&mut self) -> std::io::Result<()> {
             Ok(())
