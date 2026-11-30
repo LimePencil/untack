@@ -496,7 +496,7 @@ pub fn read_by_sheet_id(
 /// Read ranges repeatedly from an immutable workbook, reusing the cell order of each visited sheet.
 pub struct RangeReader<'a> {
     workbook: &'a Workbook,
-    cell_order: CellOrderCache<'a>,
+    cache: SheetQueryCache<'a>,
 }
 
 impl<'a> RangeReader<'a> {
@@ -504,7 +504,7 @@ impl<'a> RangeReader<'a> {
     pub fn new(workbook: &'a Workbook) -> Self {
         Self {
             workbook,
-            cell_order: CellOrderCache::default(),
+            cache: SheetQueryCache::default(),
         }
     }
 
@@ -537,7 +537,7 @@ impl<'a> RangeReader<'a> {
             request,
             limits,
             selector,
-            Some(&mut self.cell_order),
+            Some(&mut self.cache),
         )
     }
 }
@@ -547,7 +547,7 @@ fn read_selected<'a>(
     request: &ReadRequest,
     limits: &Limits,
     selector: SheetSelector<'_>,
-    cell_order: Option<&mut CellOrderCache<'a>>,
+    cache: Option<&mut SheetQueryCache<'a>>,
 ) -> Result<QueryResponse, QueryError> {
     let selected = selector.resolve(workbook);
     // OOXML cells always have explicit rows, so only metadata can change item offsets.
@@ -575,8 +575,8 @@ fn read_selected<'a>(
     let visibility =
         VisibilityIndex::new(sheet, request.options.include_hidden, || page.check_time())?;
     let uncached;
-    let cells = match cell_order {
-        Some(cache) => cache.get(sheet),
+    let cells = match cache {
+        Some(cache) => cache.ordered(sheet),
         None => {
             uncached = OrderedCells::new(&sheet.cells);
             &uncached
