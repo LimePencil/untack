@@ -22,6 +22,7 @@ mod extensions;
 mod inventory;
 mod legacy_xml;
 mod pivots;
+mod read_cells;
 mod shared_formulas;
 mod sheet_inventory;
 mod sheet_rules;
@@ -30,6 +31,7 @@ mod styles;
 mod vendor_extensions;
 mod worksheet;
 
+pub use read_cells::{CellsReadSnapshot, extract_cells_read_path};
 pub use sheet_inventory::{
     SheetInventory, SheetInventorySnapshot, SheetSummary, extract_sheet_inventory_path,
 };
@@ -44,6 +46,12 @@ const EXTENDED_PROPERTIES_NS: &str =
 const STRICT_EXTENDED_PROPERTIES_NS: &str =
     "http://purl.oclc.org/ooxml/officeDocument/extendedProperties";
 
+enum StyledBlankRetention {
+    All,
+    Inventory(BTreeMap<u32, u64>),
+    Range(CellRange),
+}
+
 /// Counts retained text, including repeated references to one shared string.
 struct Budget<'a> {
     limits: &'a Limits,
@@ -57,7 +65,7 @@ struct Budget<'a> {
     include_charts: bool,
     snapshot_options: OpenOptions,
     unavailable_optional_parts: BTreeSet<String>,
-    sheet_inventory: Option<BTreeMap<u32, u64>>,
+    styled_blanks: StyledBlankRetention,
 }
 
 impl<'a> Budget<'a> {
@@ -74,7 +82,7 @@ impl<'a> Budget<'a> {
             include_charts: false,
             snapshot_options: OpenOptions::default(),
             unavailable_optional_parts: BTreeSet::new(),
-            sheet_inventory: None,
+            styled_blanks: StyledBlankRetention::All,
         }
     }
 
