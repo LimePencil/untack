@@ -656,6 +656,7 @@ fn legacy_content(
             recover_value_columns: budget.snapshot_options.recover_sheets,
             sheet_indices: budget.snapshot_options.sheet_indices.as_deref(),
             sheet_limit: budget.snapshot_options.sheet_limit,
+            ..Default::default()
         },
     )
     .map_err(|error| global_time_error(error, budget))?;
@@ -791,12 +792,25 @@ fn extract_input(
         return legacy_xml::extract(&bytes, file_name, budget);
     }
     if bytes.starts_with(crate::legacy::cfb::MAGIC) || crate::legacy::is_raw_biff(&bytes) {
+        use crate::legacy::CellRetention;
+        let (cell_retention, omitted_cells) = match &mut budget.styled_blanks {
+            StyledBlankRetention::Inventory(omitted) => {
+                (Some(CellRetention::Inventory), Some(omitted))
+            }
+            StyledBlankRetention::Range(range) => (Some(CellRetention::Range(*range)), None),
+            StyledBlankRetention::RangeWithCounts { range, omitted } => {
+                (Some(CellRetention::Range(*range)), Some(omitted))
+            }
+            _ => (None, None),
+        };
         let result = crate::legacy::extract_bytes_with_options(
             &bytes,
             file_name,
             budget.limits,
             crate::legacy::ExtractOptions {
                 include_charts: budget.include_charts,
+                cell_retention,
+                omitted_cells,
                 ..Default::default()
             },
         )
