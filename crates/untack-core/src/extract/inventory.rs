@@ -8,10 +8,110 @@ use super::{
 use crate::limits::Limits;
 use crate::model::{CoverageStatus, OpaqueExtensionContent, PackagePart, Workbook};
 use crate::package::{Package, PackageError, TargetMode};
-use crate::xml::{XmlDocument, XmlError, XmlNode};
+use crate::xml::{XmlDocument, XmlError, XmlNode, parse_xml, parse_xml_with_observer};
 use std::collections::{BTreeMap, BTreeSet};
 
 const MACRO_SPREADSHEET_NS: &str = "http://schemas.microsoft.com/office/excel/2006/main";
+
+#[derive(Default)]
+pub(super) struct ObservedXmlParts {
+    source_bytes: usize,
+    summary_bytes: u64,
+    parts: BTreeMap<String, ObservedXml>,
+}
+
+pub(super) struct CacheCharge {
+    source_bytes: usize,
+    inventory_bytes: u64,
+}
+
+struct ObservedXml {
+    document: XmlDocument,
+    has_normalized_text_escape: bool,
+}
+
+impl ObservedXmlParts {
+    fn parse(
+        &self,
+        bytes: &[u8],
+        limits: &Limits,
+        part: &str,
+    ) -> Result<(XmlDocument, Option<CacheCharge>), XmlError> {
+        const MAX_CACHED_PARTS: usize = 2;
+        const MIN_OBSERVED_SOURCE_BYTES: usize = 2 * 1024;
+        const MAX_OBSERVED_SOURCE_BYTES: usize = 256 * 1024;
+        if self.parts.len() >= MAX_CACHED_PARTS
+            || bytes.len() < MIN_OBSERVED_SOURCE_BYTES
+            || self.source_bytes.saturating_add(bytes.len()) > MAX_OBSERVED_SOURCE_BYTES
+            || self.parts.contains_key(part)
+        {
+            return parse_xml(bytes, limits).map(|document| (document, None));
+        }
+        let mut has_observation = false;
+        let (document, inventory_bytes) =
+            parse_xml_with_observer(bytes, limits, |node, ancestors| {
+                has_observation = has_observation || extensions::has_observation(node, ancestors);
+            })?;
+        let charge = CacheCharge {
+            source_bytes: bytes.len(),
+            inventory_bytes,
+        };
+        Ok((document, (!has_observation).then_some(charge)))
+    }
+
+    pub(super) fn remember(
+        &mut self,
+        part: &str,
+        mut document: XmlDocument,
+        charge: Option<CacheCharge>,
+    ) {
+        let Some(charge) = charge else { return };
+        const MAX_SUMMARY_BYTES: u64 = 32 * 1024;
+        let summary_bytes = self
+            .summary_bytes
+            .saturating_add(charge.inventory_bytes)
+            .saturating_add(part.len() as u64)
+            .saturating_add(3 * size_of::<(String, ObservedXml)>() as u64)
+            .saturating_add(document.root.name.local_name.capacity() as u64)
+            .saturating_add(
+                document
+                    .root
+                    .name
+                    .namespace
+                    .as_ref()
+                    .map_or(0, String::capacity) as u64,
+            );
+        if summary_bytes > MAX_SUMMARY_BYTES {
+            return;
+        }
+        // The raw count already sees all original element text. Only a
+        // selected compatibility branch can introduce new text contexts.
+        let has_normalized_text_escape = (document.ooxml_escape_contexts != 0
+            || document.alternate_choices != 0
+            || document.alternate_fallbacks != 0)
+            && has_text_escape(&document.root);
+        document.root.discard_content();
+        self.source_bytes = self.source_bytes.saturating_add(charge.source_bytes);
+        self.summary_bytes = summary_bytes;
+        self.parts.insert(
+            part.to_owned(),
+            ObservedXml {
+                document,
+                has_normalized_text_escape,
+            },
+        );
+    }
+}
+
+pub(super) fn read_observed_xml(
+    package: &Package,
+    part: &str,
+    budget: &Budget<'_>,
+) -> Result<(XmlDocument, Option<CacheCharge>), PackageError> {
+    super::read_xml_part(package, part, budget, |bytes, limits| {
+        budget.observed_xml_parts.parse(bytes, limits, part)
+    })
+}
 
 fn has_text_escape(node: &XmlNode) -> bool {
     crate::xml::has_ooxml_escape(&node.text) || node.children.iter().any(has_text_escape)
@@ -22,6 +122,18 @@ pub(super) fn inventory_xml(
     part: &str,
     features: &mut Features,
     budget: &Budget<'_>,
+) {
+    inventory_with_text_escape(document, part, features, budget, || {
+        has_text_escape(&document.root)
+    });
+}
+
+fn inventory_with_text_escape(
+    document: &XmlDocument,
+    part: &str,
+    features: &mut Features,
+    budget: &Budget<'_>,
+    has_normalized_text_escape: impl FnOnce() -> bool,
 ) {
     cell_metadata::inventory(document, part, features);
     vendor_extensions::inventory(document, part, features);
@@ -75,7 +187,7 @@ pub(super) fn inventory_xml(
     }
     // Selecting compatibility text can join fragments into an escape that is
     // absent from the original text contexts.
-    if document.ooxml_escape_contexts > decoded_contexts || has_text_escape(&document.root) {
+    if document.ooxml_escape_contexts > decoded_contexts || has_normalized_text_escape() {
         mark(features, "ooxml_text_escapes", part, true);
     }
     if document.rich_text_nodes > budget.rich_text_nodes.get(part).copied().unwrap_or(0) {
@@ -202,6 +314,7 @@ pub(super) fn inventory_package(
     features: &mut Features,
     workbook: &mut Workbook,
 ) -> Result<Vec<PackagePart>, PackageError> {
+    let mut observed_xml_parts = std::mem::take(&mut budget.observed_xml_parts).parts;
     let mut result = Vec::new();
     let mut chart_targets = BTreeSet::new();
     let core_properties_part =
@@ -398,6 +511,20 @@ pub(super) fn inventory_package(
             unsupported = true;
         } else if budget.unavailable_optional_parts.contains(part) && !supported.contains(part) {
             unsupported = true;
+        } else if is_xml
+            && !presentation_part
+            && !extracted_picture
+            && !is_core_properties
+            && let Some(observed) = observed_xml_parts.remove(part)
+        {
+            // This parse found no extension records or metadata references
+            // for the package observer to apply.
+            super::remaining_xml_limits(budget)?;
+            budget.check_time()?;
+            inventory_with_text_escape(&observed.document, part, features, budget, || {
+                observed.has_normalized_text_escape
+            });
+            debug_assert!(supported.contains(part) || !spreadsheet(&observed.document.root));
         } else if is_xml && !presentation_part && !extracted_picture {
             let bytes = package.read_part(part)?;
             let prior_entries = extension_content.len();
@@ -518,4 +645,145 @@ pub(super) fn inventory_package(
         });
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Instant;
+
+    fn eligible_xml(bytes: &[u8]) -> Vec<u8> {
+        let mut xml = bytes.to_vec();
+        xml.resize(2 * 1024, b' ');
+        xml
+    }
+
+    #[test]
+    fn cache_admits_two_eligible_parts_and_skips_cheap_or_oversized_parts() {
+        let styles =
+            br#"<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/>"#;
+        let drawing = br#"<wsDr xmlns="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"/>"#;
+        let limits = Limits::default();
+        let mut cache = ObservedXmlParts::default();
+        for (part, xml) in [
+            ("styles.xml", styles.as_slice()),
+            ("drawing.xml", drawing.as_slice()),
+        ] {
+            let mut padded = eligible_xml(xml);
+            let (_, charge) = cache.parse(&padded[..2047], &limits, part).unwrap();
+            assert!(charge.is_none());
+            padded.resize(256 * 1024 + 1, b' ');
+            let (_, charge) = cache.parse(&padded, &limits, part).unwrap();
+            assert!(charge.is_none());
+            let (document, charge) = cache.parse(&padded[..2048], &limits, part).unwrap();
+            cache.remember(part, document, charge);
+            assert!(cache.parts.contains_key(part));
+        }
+        let (_, charge) = cache
+            .parse(&eligible_xml(drawing), &limits, "another-drawing.xml")
+            .unwrap();
+        assert!(charge.is_none());
+    }
+
+    #[test]
+    fn cache_rejects_inventory_above_the_aggregate_summary_limit() {
+        let mut xml = format!(r#"<styleSheet xmlns="{SPREADSHEET_NS}">"#);
+        for index in 0..700 {
+            xml.push_str(&format!("<tag{index}/>"));
+        }
+        xml.push_str("</styleSheet>");
+
+        let part = "styles.xml";
+        let mut cache = ObservedXmlParts::default();
+        let (document, charge) = cache
+            .parse(xml.as_bytes(), &Limits::default(), part)
+            .unwrap();
+        assert!(charge.is_some());
+        cache.remember(part, document, charge);
+        assert!(cache.parts.is_empty());
+    }
+
+    #[test]
+    fn cached_styles_preserve_raw_coverage_of_decorative_compatibility_content() {
+        let bytes =
+            br#"<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+            xmlns:s="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+            xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
+            <fonts><font>_x<mc:AlternateContent>
+                <mc:Choice Requires="s">0041_</mc:Choice>
+                <mc:Fallback><x:data xmlns:x="urn:alternate">raw</x:data></mc:Fallback>
+            </mc:AlternateContent></font></fonts>
+        </styleSheet>"#;
+        let bytes = eligible_xml(bytes);
+        let part = "xl/styles.xml";
+        let limits = Limits::default();
+        let mut baseline_budget = Budget::new(&limits, Instant::now());
+        let mut baseline_extensions = Vec::new();
+        let mut baseline_features = Features::new();
+        let document = extensions::inventory(
+            &bytes,
+            part,
+            &mut baseline_extensions,
+            &mut baseline_budget,
+            &mut baseline_features,
+        )
+        .unwrap();
+        assert!(baseline_extensions.is_empty());
+        inventory_xml(&document, part, &mut baseline_features, &baseline_budget);
+
+        let mut cached = ObservedXmlParts::default();
+        let (document, charge) = cached.parse(&bytes, &limits, part).unwrap();
+        cached.remember(part, document, charge);
+        let observed = cached.parts.remove(part).unwrap();
+        assert_eq!(observed.document.ooxml_escape_contexts, 0);
+        assert!(observed.has_normalized_text_escape);
+        let mut features = Features::new();
+        inventory_with_text_escape(
+            &observed.document,
+            part,
+            &mut features,
+            &baseline_budget,
+            || observed.has_normalized_text_escape,
+        );
+        assert_eq!(features, baseline_features);
+    }
+
+    #[test]
+    fn extension_evidence_defers_to_package_inventory_and_its_limits() {
+        for evidence in [
+            r#"<extLst><ext xmlns:v="urn:vendor"><v:data>raw</v:data></ext></extLst>"#,
+            r#"<c cm="1"/>"#,
+        ] {
+            let xml = format!(r#"<styleSheet xmlns="{SPREADSHEET_NS}">{evidence}</styleSheet>"#);
+            let part = "xl/styles.xml";
+            let mut cached = ObservedXmlParts::default();
+            let (document, charge) = cached
+                .parse(&eligible_xml(xml.as_bytes()), &Limits::default(), part)
+                .unwrap();
+            cached.remember(part, document, charge);
+            assert!(!cached.parts.contains_key(part));
+        }
+        let limits = Limits {
+            max_metadata_items: 0,
+            ..Limits::default()
+        };
+        let part = "xl/drawings/drawing.xml";
+        let bytes =
+            br#"<wsDr xmlns="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing">
+            <v:extension xmlns:v="urn:vendor">raw</v:extension>
+        </wsDr>"#;
+        let bytes = eligible_xml(bytes);
+        let cached = ObservedXmlParts::default();
+        let (_, charge) = cached.parse(&bytes, &limits, part).unwrap();
+        assert!(charge.is_none());
+        let error = extensions::inventory(
+            &bytes,
+            part,
+            &mut Vec::new(),
+            &mut Budget::new(&limits, Instant::now()),
+            &mut Features::new(),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("metadata items"));
+    }
 }

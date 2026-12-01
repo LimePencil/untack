@@ -218,20 +218,20 @@ pub(super) fn extract(
             Err(cause) => return Err(cause),
         };
         let document = if budget.include_charts {
-            xml_part_with_charts(package, part, budget)
+            xml_part_with_charts(package, part, budget).map(|document| (document, None))
         } else {
-            xml_part(package, part, budget)
+            inventory::read_observed_xml(package, part, budget)
         }
-        .and_then(|document| {
+        .and_then(|(document, pending)| {
             if drawing(&document.root, "wsDr") || document.root.is(BETA_XDR, "wsDr") {
-                Ok(document)
+                Ok((document, pending))
             } else {
                 Err(malformed(format!(
                     "invalid worksheet drawing root in {part}"
                 )))
             }
         });
-        let Some(document) = recover_optional_part(
+        let Some((document, pending)) = recover_optional_part(
             document,
             part,
             "unavailable_sheet_drawing",
@@ -254,6 +254,7 @@ pub(super) fn extract(
                 None,
                 Severity::Warning,
             )?;
+            budget.observed_xml_parts.remember(part, document, pending);
             continue;
         }
         let before = sheet.drawing_text.len();
@@ -297,6 +298,7 @@ pub(super) fn extract(
                 }
             }
         }
+        budget.observed_xml_parts.remember(part, document, pending);
     }
     Ok(())
 }

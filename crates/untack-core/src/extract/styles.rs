@@ -3,7 +3,7 @@
 use super::{
     Budget, Features, TIME_CHECK_INTERVAL, WorkbookResource, children, copied, count_hint,
     diagnostic, malformed, mark, optional_bool, optional_uint, required_attr, scalar_text,
-    singleton, uint, xml_part,
+    singleton, uint,
 };
 use crate::model::{
     CellFormat, CellStyle, Diagnostic, EffectiveNumberFormat, NumberFormatDefinition,
@@ -42,7 +42,7 @@ pub(super) fn parse_styles(
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Result<Option<Styles>, PackageError> {
     let part = resource.part;
-    let document = xml_part(package, part, budget)?;
+    let (document, pending) = super::inventory::read_observed_xml(package, part, budget)?;
     if !resource.matches_root(&document.root, "styleSheet", "styles")? {
         return Ok(None);
     }
@@ -100,6 +100,7 @@ pub(super) fn parse_styles(
         }
         count_hint(formats, records.len(), part, budget, diagnostics)?;
     }
+    budget.observed_xml_parts.remember(part, document, pending);
     Ok(Some(result))
 }
 
