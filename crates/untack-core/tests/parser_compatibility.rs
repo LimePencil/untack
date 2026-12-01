@@ -318,21 +318,31 @@ fn sheet_inventory_counts_styled_numbers_and_matches_extraction_limits() {
 }
 
 #[test]
-fn duplicate_cell_errors_include_preceding_styled_numbers() {
+fn duplicate_cell_errors_include_preceding_off_range_numbers() {
     let mut parts = parts(
         r#"<sheetData><row r="3"><c r="B3" s="0"><v>2</v></c><c r="A3" s="1"><v>1</v></c><c><v>3</v></c></row></sheetData>"#,
     );
     inventory_styles(&mut parts);
-    let error = inventory_from_bytes(&bytes(parts), &Limits::default()).unwrap_err();
+    let bytes = bytes(parts);
+    let limits = Limits::default();
+    let error = inventory_from_bytes(&bytes, &limits).unwrap_err();
     assert!(matches!(error, PackageError::MalformedPackage(_)));
     assert!(error.to_string().contains("duplicate cell B3"));
+    with_workbook_file(&bytes, |path| {
+        for cells_only in [true, false] {
+            let actual = extract_range_read_path(path, "A3", cells_only, &limits)
+                .err()
+                .unwrap();
+            assert_eq!(actual.to_string(), error.to_string());
+        }
+    });
 }
 
 #[test]
 fn cell_range_read_preserves_explicit_blanks_and_outside_formula_dependencies() {
     let mut parts = parts(
         r#"<sheetData>
-          <row r="1"><c r="B1"><f t="shared" ref="B1:B2" si="7">A1+1</f><v>1</v></c></row>
+          <row r="1"><c r="B1"><f t="shared" ref="B1:B2" si="7">A1+1</f><v>1</v></c><c r="D1" s="1"><v>5</v></c></row>
           <row r="2"><c r="D2" s="1"/><c r="A2" s="0"/><c r="B2"><f t="shared" si="7"/><v>2</v></c></row>
           <row r="3"><c r="A3" s="0"/><c r="B3" s="99"/></row>
         </sheetData>"#,
@@ -366,7 +376,7 @@ fn cell_range_read_preserves_explicit_blanks_and_outside_formula_dependencies() 
     request.options.continuation = first.continuation;
     let second = query::read_by_sheet_id(&canonical, &request, &limits).unwrap();
     assert_eq!(
-        canonical.sheets[0].cells[2]
+        canonical.sheets[0].cells[3]
             .formula
             .as_ref()
             .unwrap()
@@ -380,7 +390,7 @@ fn cell_range_read_preserves_explicit_blanks_and_outside_formula_dependencies() 
     );
 
     let limits = Limits {
-        max_cells: 5,
+        max_cells: 6,
         ..limits
     };
     let expected = extract_bytes(bytes.clone(), &limits).unwrap_err();
@@ -399,7 +409,7 @@ fn fixed_range_read_preserves_metadata_and_every_continuation() {
         <sheetData>
           <row r="2" hidden="0"><c r="D2" s="1"/><c r="A2" s="0"/><c r="B2"><v>2</v></c></row>
           <row r="3" hidden="1"><c r="A3" s="1"/></row>
-          <row r="500"><c r="A500" s="0"/><c r="B500" s="99"/></row>
+          <row r="500"><c r="A500" s="0"/><c r="B500" s="99"/><c r="C500" s="1"><v>5</v></c></row>
         </sheetData>
         <mergeCells><mergeCell ref="A2:B2"/></mergeCells>"#,
     );
@@ -420,7 +430,7 @@ fn fixed_range_read_preserves_metadata_and_every_continuation() {
     );
     parts.insert(
         "xl/worksheets/sheet2.xml".into(),
-        format!(r#"<worksheet xmlns="{MAIN}"><sheetData><row r="500"><c r="A500" s="0"/></row></sheetData></worksheet>"#),
+        format!(r#"<worksheet xmlns="{MAIN}"><sheetData><row r="500"><c r="A500" s="0"><v>5</v></c></row></sheetData></worksheet>"#),
     );
     parts.insert(
         "xl/worksheets/_rels/sheet2.xml.rels".into(),
@@ -478,7 +488,7 @@ fn fixed_range_read_preserves_metadata_and_every_continuation() {
                 assert_eq!(
                     summary_count_seen,
                     match name {
-                        "Evidence" => Some(6),
+                        "Evidence" => Some(7),
                         "Comments" if include_hidden => Some(1),
                         _ => None,
                     }
