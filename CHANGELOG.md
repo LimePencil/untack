@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## [0.1.3] (2026-12-01)
+
+- Large spreadsheet reads, sheet inventories, and canonical JSON exports do less
+  work on styled blank cells. A bounded OOXML read also releases directly styled
+  numeric cells outside the requested range once it has validated them.
+- Repeated queries in a session reuse the workbook's cell order.
+- OOXML recovery keeps readable cells when optional parts are damaged or a
+  worksheet target is malformed. It reports unavailable worksheet and comment
+  bindings and preserves the original sheet positions.
+- OOXML extraction keeps saved core properties when the standard title is blank
+  or missing and the workbook supplies a single text-only Dublin Core Terms title.
+
 ## [0.1.2] (2026-11-30)
 
 - Read saved cells and formula results with `loadUntackSpreadsheet()`. Open a
@@ -47,6 +59,7 @@
   x86-64. The WASI archive includes the CLI and a Node.js module for exporting
   workbook bytes to Markdown.
 
+[0.1.3]: https://github.com/LimePencil/untack/releases/tag/v0.1.3
 [0.1.2]: https://github.com/LimePencil/untack/releases/tag/v0.1.2
 [0.1.1]: https://github.com/LimePencil/untack/releases/tag/v0.1.1
 [0.1.0]: https://github.com/LimePencil/untack/releases/tag/v0.1.0
