@@ -220,7 +220,7 @@ pub(super) fn extract(
         let document = if budget.include_charts {
             xml_part_with_charts(package, part, budget).map(|document| (document, None))
         } else {
-            inventory::read_observed_xml(package, part, budget)
+            inventory::read_observed_xml(package, part, budget, inventory::Capture::SummaryOnly)
         }
         .and_then(|(document, pending)| {
             if drawing(&document.root, "wsDr") || document.root.is(BETA_XDR, "wsDr") {
