@@ -1910,11 +1910,11 @@ fn physical_cell_bytes<'a>(
     budget.cell()?;
     let end = record
         .offset
-        .checked_add(record.header_size)
+        .checked_add(record.header_size())
         .and_then(|n| n.checked_add(record.data.len()))
         .ok_or_else(|| malformed("record evidence offset overflow"))?;
     let (raw, raw_offset) = if let Some(range) = local_range {
-        let absolute = record.offset + record.header_size + range.start;
+        let absolute = record.offset + record.header_size() + range.start;
         (
             record
                 .data

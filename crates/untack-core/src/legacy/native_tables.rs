@@ -44,7 +44,7 @@ pub(super) fn decode(
     budget.metadata_item()?;
     let end = record
         .offset
-        .checked_add(record.header_size)
+        .checked_add(record.header_size())
         .and_then(|end| end.checked_add(record.data.len()))
         .ok_or_else(|| malformed("native table record offset overflow"))?;
     let raw = stream
