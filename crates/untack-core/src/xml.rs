@@ -1242,7 +1242,7 @@ const INLINE_ATTRIBUTES: usize = 8;
 pub(crate) fn has_adjacent_styled_blanks(bytes: &[u8]) -> bool {
     const WINDOW: usize = 2048;
     const WINDOWS: usize = 5;
-    const RUN: usize = 8;
+    const RUN: usize = 16;
     if bytes.len() < 32 * 1024 || bytes.starts_with(b"\xff\xfe") || bytes.starts_with(b"\xfe\xff") {
         return false;
     }
@@ -2710,12 +2710,24 @@ mod tests {
         let dense = br#"<x:c r="A1" s="0"><x:v>7</x:v></x:c>"#.repeat(2048);
         assert!(!has_adjacent_styled_blanks(&dense));
         assert!(!has_adjacent_styled_blanks(&blank.repeat(8)));
+        for introductory_blanks in 8..16 {
+            let mut mixed = blank.repeat(introductory_blanks);
+            mixed.extend_from_slice(&dense);
+            assert!(
+                !has_adjacent_styled_blanks(&mixed),
+                "run of {introductory_blanks}"
+            );
+        }
+        let mut sustained_intro = blank.repeat(16);
+        sustained_intro.extend_from_slice(&dense);
+        assert!(has_adjacent_styled_blanks(&sustained_intro));
+
         let mut pretty = blank.to_vec();
         pretty.push(b'\n');
         assert!(!has_adjacent_styled_blanks(&pretty.repeat(4096)));
 
         let mut mixed = dense.clone();
-        let run = blank.repeat(32);
+        let run = blank.repeat(16);
         let middle = mixed.len() / 2;
         mixed.splice(middle..middle, run);
         assert!(has_adjacent_styled_blanks(&mixed));
