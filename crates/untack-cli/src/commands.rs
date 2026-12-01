@@ -8,8 +8,8 @@ use std::mem::ManuallyDrop;
 use untack_core::{
     chunks::{self, ChunkError, ChunkPageError, ChunkPageRequest, ChunkSelection},
     extract::{
-        ExtractOptions, extract_canonical_path, extract_path_with_options, extract_range_read_path,
-        extract_sheet_inventory_path,
+        ExtractOptions, extract_canonical_with_output_limit, extract_path_with_options,
+        extract_range_read_path, extract_sheet_inventory_path,
     },
     limits::Limits,
     model::{ExtractionStatus, Workbook},
@@ -163,14 +163,16 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
         && password.is_none()
     {
         let mut snapshot = ManuallyDrop::new(
-            extract_canonical_path(
+            extract_canonical_with_output_limit(
                 file,
                 &limits,
                 ExtractOptions {
                     include_charts: *charts,
                 },
+                max_output,
             )
-            .map_err(|error| ("extraction_failed".into(), error.to_string()))?,
+            .map_err(|error| ("extraction_failed".into(), error.to_string()))?
+            .ok_or_else(|| extract_output_error(canonical::output_limit(), *charts))?,
         );
         let exit = extraction_exit(snapshot.status());
         canonical::write_snapshot_stdout(&mut snapshot, max_output)
