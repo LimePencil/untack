@@ -120,6 +120,12 @@ impl XmlNode {
             retained_bytes: 0,
         }
     }
+    pub(crate) fn discard_content(&mut self) {
+        self.attributes = Vec::new();
+        self.text = String::new();
+        self.children = Vec::new();
+        self.text_boundaries = Vec::new();
+    }
     pub fn namespace(&self) -> Option<&str> {
         self.name.namespace.as_deref()
     }
@@ -562,6 +568,7 @@ fn append_text(
 /// neither local files nor remote entities are read.
 pub fn parse_xml(bytes: &[u8], limits: &Limits) -> Result<XmlDocument, XmlError> {
     parse_xml_impl(bytes, limits, false, StreamTarget::None, None, None)
+        .map(|(document, _)| document)
 }
 
 pub(crate) fn parse_xml_with_charts(
@@ -569,6 +576,25 @@ pub(crate) fn parse_xml_with_charts(
     limits: &Limits,
 ) -> Result<XmlDocument, XmlError> {
     parse_xml_impl(bytes, limits, true, StreamTarget::None, None, None)
+        .map(|(document, _)| document)
+}
+
+pub(crate) fn parse_xml_with_observer(
+    bytes: &[u8],
+    limits: &Limits,
+    mut on_node: impl FnMut(&XmlNode, &[XmlNode]),
+) -> Result<(XmlDocument, u64), XmlError> {
+    parse_xml_impl(
+        bytes,
+        limits,
+        false,
+        StreamTarget::None,
+        None,
+        Some(&mut |node, ancestors| {
+            on_node(node, ancestors);
+            Ok(())
+        }),
+    )
 }
 
 /// Stream direct worksheet/sheetData/row records, retaining at most one row's
@@ -648,7 +674,7 @@ pub fn parse_xml_inventory_with_observer<E: From<XmlError>>(
     if let Some(error) = callback_error {
         return Err(error);
     }
-    result.map_err(E::from)
+    result.map(|(document, _)| document).map_err(E::from)
 }
 
 /// Stream worksheet rows as [`parse_xml_rows`] does, while also observing each
@@ -691,7 +717,7 @@ pub(crate) fn parse_xml_rows_with_observer<E: From<XmlError>>(
     if let Some(error) = callback_error.into_inner() {
         return Err(error);
     }
-    result.map_err(E::from)
+    result.map(|(document, _)| document).map_err(E::from)
 }
 
 fn parse_xml_stream<E: From<XmlError>>(
@@ -714,7 +740,7 @@ fn parse_xml_stream<E: From<XmlError>>(
     if let Some(error) = callback_error {
         return Err(error);
     }
-    result.map_err(E::from)
+    result.map(|(document, _)| document).map_err(E::from)
 }
 
 pub(crate) fn has_ooxml_escape(text: &str) -> bool {
@@ -1071,7 +1097,7 @@ fn parse_xml_impl<'a>(
     target: StreamTarget<'a>,
     visitor: RowVisitor<'a>,
     observer: NodeObserver<'a>,
-) -> Result<XmlDocument, XmlError> {
+) -> Result<(XmlDocument, u64), XmlError> {
     let started = Instant::now();
     if limits.max_processing_millis == 0 {
         return Err(LimitError::new("processing milliseconds", 0, 1).into());
@@ -1549,7 +1575,7 @@ fn parse_xml_impl<'a>(
         .collect();
     normalize_children(&mut root, &mut alternates)?;
     budget.elapsed()?;
-    Ok(XmlDocument {
+    let document = XmlDocument {
         root,
         namespace_uris,
         extension_elements,
@@ -1561,7 +1587,8 @@ fn parse_xml_impl<'a>(
         ooxml_escape_contexts,
         rich_text_runs,
         rich_text_nodes,
-    })
+    };
+    Ok((document, budget.inventory))
 }
 
 fn append_ordered_text(
@@ -1710,6 +1737,48 @@ fn normalize_children(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn styles_and_drawings_use_the_same_retained_xml_in_both_parse_modes() {
+        for (namespace, name) in [
+            (SPREADSHEET_NS, "styleSheet"),
+            (SPREADSHEET_DRAWING_NS, "wsDr"),
+        ] {
+            let xml = format!(
+                r#"<{name} xmlns="{namespace}" xmlns:s="{SPREADSHEET_NS}" xmlns:mc="{MC_NS}" xmlns:v="urn:vendor"><mc:AlternateContent><mc:Choice Requires="v"><v:untaken/></mc:Choice><mc:Fallback><selected>data</selected></mc:Fallback></mc:AlternateContent></{name}>"#
+            );
+            let parse =
+                |limits: &Limits| parse_xml_with_observer(xml.as_bytes(), limits, |_, _| {});
+            let inventory = |limits: &Limits| {
+                parse_xml_inventory_with_observer(xml.as_bytes(), limits, |_, _| {
+                    Ok::<_, XmlError>(())
+                })
+            };
+            let (normal, inventory_bytes) = parse(&Limits::default()).unwrap();
+            assert!(inventory_bytes > 0);
+            let inventoried = inventory(&Limits::default()).unwrap();
+            assert!(normal.root.child("selected").is_some());
+            assert_eq!(normal.alternate_fallbacks, 1);
+            assert_eq!(normal.root.retained_bytes, inventoried.root.retained_bytes);
+            assert_eq!(normal.namespace_uris, inventoried.namespace_uris);
+            assert_eq!(normal.raw_elements, inventoried.raw_elements);
+            assert_eq!(normal.alternate_choices, inventoried.alternate_choices);
+            assert_eq!(normal.alternate_fallbacks, inventoried.alternate_fallbacks);
+            assert_eq!(
+                normal.alternate_unsupported,
+                inventoried.alternate_unsupported
+            );
+
+            let tight = Limits {
+                max_xml_retained_bytes: normal.root.retained_bytes,
+                ..Limits::default()
+            };
+            let ordinary_error = parse(&tight).unwrap_err();
+            let inventory_error = inventory(&tight).unwrap_err();
+            assert!(ordinary_error.to_string().contains("XML retained bytes"));
+            assert_eq!(ordinary_error.to_string(), inventory_error.to_string());
+        }
+    }
 
     #[test]
     fn reference_and_style_preserve_attributes_children_ordinals_and_limits() {
