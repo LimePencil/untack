@@ -1662,7 +1662,7 @@ mod tests {
             let records =
                 super::super::record::frame(&bytes, true, &limits, Instant::now()).unwrap();
             assert_eq!(records.len(), 1);
-            assert_eq!(records[0].header_size, 6);
+            assert_eq!(records[0].header_size(), 6);
             assert_eq!(
                 simple(records[0].data, true, false, &mut budget(&limits)).unwrap(),
                 text

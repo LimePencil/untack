@@ -236,14 +236,14 @@ fn evidence(
     budget.metadata_item()?;
     budget.text(stream_name)?;
     let low = read_u16(stream, record.offset + 2)?;
-    let physical_size = if record.header_size == 6 {
+    let physical_size = if record.header_size() == 6 {
         usize::from(low & 0x7fff) | (usize::from(read_u16(stream, record.offset + 4)?) << 15)
     } else {
         usize::from(low)
     };
     let end = record
         .offset
-        .checked_add(record.header_size)
+        .checked_add(record.header_size())
         .and_then(|n| n.checked_add(physical_size))
         .ok_or_else(|| malformed("rule source offset overflow"))?;
     let bytes = stream

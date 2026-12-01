@@ -6,13 +6,17 @@ use std::{collections::BTreeSet, ops::Range, time::Instant};
 pub(super) struct Record<'a> {
     pub id: u16,
     pub offset: usize,
-    pub header_size: usize,
+    pub(super) header_size: u8,
     pub data: &'a [u8],
 }
 
 impl Record<'_> {
+    pub(super) fn header_size(&self) -> usize {
+        usize::from(self.header_size)
+    }
+
     pub(super) fn byte_range(&self) -> Range<usize> {
-        self.offset..self.offset + self.header_size + self.data.len()
+        self.offset..self.offset + self.header_size() + self.data.len()
     }
 }
 
@@ -77,7 +81,7 @@ pub(super) fn frame<'a>(
                 .checked_add(2)
                 .ok_or_else(|| malformed("record offset overflow"))?,
         )?;
-        let (size, header_size) = if cell8 && low & 0x8000 != 0 {
+        let (size, header_size): (usize, u8) = if cell8 && low & 0x8000 != 0 {
             let high = read_u16(
                 bytes,
                 offset
@@ -90,7 +94,7 @@ pub(super) fn frame<'a>(
         };
         Limits::check("legacy record bytes", size as u64, limits.max_part_bytes)?;
         let start = offset
-            .checked_add(header_size)
+            .checked_add(usize::from(header_size))
             .ok_or_else(|| malformed("record offset overflow"))?;
         let end = start
             .checked_add(size)
@@ -200,11 +204,33 @@ pub(super) fn exact(bytes: &[u8], size: usize, context: &str) -> Result<(), Pack
 mod tests {
     use super::*;
     #[test]
+    #[cfg(target_pointer_width = "64")]
+    fn framed_record_descriptors_use_exactly_32_bytes() {
+        assert_eq!(std::mem::size_of::<Record<'_>>(), 32);
+    }
+
+    #[test]
+    fn native_extended_header_preserves_offsets_after_a_short_record() {
+        let bytes = [1, 0, 1, 0, 17, 2, 0, 1, 128, 0, 0, 42];
+        let records = frame(&bytes, true, &Limits::default(), Instant::now()).unwrap();
+        assert_eq!(records.len(), 2);
+        assert_eq!(records[0].byte_range(), 0..5);
+        assert_eq!(records[0].header_size(), 4);
+        assert_eq!(records[1].byte_range(), 5..12);
+        assert_eq!(records[1].offset, 5);
+        assert_eq!(records[1].header_size(), 6);
+        assert_eq!(records[1].data, [42]);
+        let error = frame(&bytes[..11], true, &Limits::default(), Instant::now()).unwrap_err();
+        assert!(error.to_string().contains("record 0x0002 at 5"));
+    }
+
+    #[test]
     fn extended_lengths_and_truncated_records_are_bounded() {
         let limits = Limits::default();
         let record = frame(&[1, 0, 1, 128, 0, 0, 42], true, &limits, Instant::now()).unwrap();
         assert_eq!(record[0].data, [42]);
-        assert_eq!(record[0].header_size, 6);
+        assert_eq!(record[0].header_size(), 6);
+        assert_eq!(record[0].byte_range(), 0..7);
         assert!(frame(&[1, 0, 1, 128, 0], true, &limits, Instant::now()).is_err());
         assert!(frame(&[1, 0, 4, 0, 42], true, &limits, Instant::now()).is_err());
         assert!(frame(&[1, 0, 1], true, &limits, Instant::now()).is_err());

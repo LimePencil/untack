@@ -25,7 +25,7 @@ fn evidence(
     budget.metadata_item()?;
     let end = record
         .offset
-        .checked_add(record.header_size)
+        .checked_add(record.header_size())
         .and_then(|x| x.checked_add(record.data.len()))
         .ok_or_else(|| malformed("pivot evidence offset overflow"))?;
     let bytes = stream
