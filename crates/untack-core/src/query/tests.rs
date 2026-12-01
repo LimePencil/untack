@@ -269,25 +269,132 @@ fn numeric_search_uses_raw_evidence_without_rounded_or_normalized_matches() {
                 "stored.raw_value"
             };
             assert_eq!(
-                FindMatcher::new(&find_request(raw)).matching_fields(&cell),
-                vec![field]
+                FindMatcher::new(&find_request(raw))
+                    .matching_fields(&cell)
+                    .as_slice(),
+                [field]
             );
             for absent in ["9007199254740992", "1000", "1.23000"] {
                 assert!(
                     FindMatcher::new(&find_request(absent))
                         .matching_fields(&cell)
+                        .as_slice()
                         .is_empty()
                 );
             }
             let mut request = find_request("E15");
-            assert!(FindMatcher::new(&request).matching_fields(&cell).is_empty());
+            assert!(
+                FindMatcher::new(&request)
+                    .matching_fields(&cell)
+                    .as_slice()
+                    .is_empty()
+            );
             request.case_sensitive = false;
             assert_eq!(
-                FindMatcher::new(&request).matching_fields(&cell).len(),
+                FindMatcher::new(&request)
+                    .matching_fields(&cell)
+                    .as_slice()
+                    .len(),
                 usize::from(raw.contains("e15"))
             );
         }
     }
+}
+
+#[test]
+fn find_pager_preserves_page_bytes_and_validation() {
+    let mut workbook = workbook();
+    workbook.sheets[0].cells = vec![
+        cell("A1", "needle"),
+        cell("B1", "neighbor"),
+        cell("A2", "NEEDLE"),
+        cell("B2", "another neighbor"),
+    ];
+    let mut request = find_request("needle");
+    request.case_sensitive = false;
+    request.context_radius = 1;
+    request.options.page_size = 1;
+    request.options.expected_file_hash = Some(workbook.source.sha256.clone());
+
+    let limits = Limits::default();
+    let mut pager = FindPager::new(&workbook);
+    let first = pager.find(&request, &limits).unwrap();
+    assert_eq!(first.total_items, 2);
+    request.options.continuation = first.continuation;
+    let next = pager.find(&request, &limits).unwrap();
+    let reference = find(&workbook, &request, &limits).unwrap();
+    assert_eq!(
+        serde_json::to_vec(&next).unwrap(),
+        serde_json::to_vec(&reference).unwrap()
+    );
+    let immediate_deadline = Limits {
+        max_processing_millis: 0,
+        ..Limits::default()
+    };
+    let skipped = pager.find(&request, &immediate_deadline).unwrap_err();
+    assert_eq!(skipped.code, "processing_limit");
+    request.query = "neighbor".into();
+    let stale = pager.find(&request, &limits).unwrap_err();
+    assert_eq!(stale.code, "changed_request");
+}
+
+#[test]
+fn find_pager_tracks_sheet_selector_in_the_request() {
+    let mut workbook = workbook();
+    let mut second = Sheet::new("sheet:2", "Other", 1, "sheet2.xml");
+    second.cells = vec![cell("C4", "alpha in Other"), cell("D4", "alpha in Other")];
+    workbook.sheets.push(second);
+
+    let mut request = find_request("alpha");
+    request.case_sensitive = false;
+    request.options.page_size = 1;
+    request.sheet = Some("sheet:1".into());
+    let limits = Limits::default();
+    let mut pager = FindPager::new(&workbook);
+    let first = pager.find_by_sheet_id(&request, &limits).unwrap();
+    assert!(first.continuation.is_some());
+
+    request.sheet = Some("Other".into());
+    let other = pager.find(&request, &limits).unwrap();
+    assert_eq!(other.items[0].source.sheet_id.as_deref(), Some("sheet:2"));
+    assert_eq!(other.items[0].source.range.unwrap().to_string(), "C4");
+}
+
+#[test]
+fn case_insensitive_find_preserves_the_three_formula_match_fields_in_order() {
+    let mut workbook = workbook();
+    let mut evidence = cell("A1", "unused");
+    evidence.formula = Some(Box::new(Formula {
+        text: "NEEDLE()".into(),
+        cache: CachedResult {
+            value: Some(CellValue::String("NEEDLE cached".into())),
+            ..CachedResult::default()
+        },
+        derived_expression: Some(DerivedContent {
+            kind: "generated_formula".into(),
+            value: json!("Needle()"),
+            provenance: DerivationProvenance {
+                method: "test".into(),
+                version: None,
+                sources: Vec::new(),
+                assumptions: Vec::new(),
+            },
+        }),
+        ..Formula::default()
+    }));
+    workbook.sheets[0].cells = vec![evidence];
+    let mut request = find_request("needle");
+    request.case_sensitive = false;
+    request.include_formulas = true;
+    let response = find(&workbook, &request, &Limits::default()).unwrap();
+    assert_eq!(
+        response.items[0].data["matched_fields"],
+        json!([
+            "formula.cache.value",
+            "formula.text",
+            "formula.derived_expression.value"
+        ])
+    );
 }
 
 #[test]
@@ -322,7 +429,7 @@ fn raw_numeric_matches_preserve_hidden_filter_and_pagination() {
 #[test]
 fn missing_numeric_evidence_and_non_numeric_values_keep_their_types() {
     let request = find_request("0");
-    let matcher = FindMatcher::new(&request);
+    let mut matcher = FindMatcher::new(&request);
     for raw in [RawValue::Missing, RawValue::Empty] {
         let mut cell = cell("A1", "0");
         cell.formula = Some(Box::new(Formula {
@@ -333,13 +440,13 @@ fn missing_numeric_evidence_and_non_numeric_values_keep_their_types() {
             },
             ..Formula::default()
         }));
-        assert!(matcher.matching_fields(&cell).is_empty());
+        assert!(matcher.matching_fields(&cell).as_slice().is_empty());
         cell.formula.as_mut().unwrap().cache.value = None;
-        assert!(matcher.matching_fields(&cell).is_empty());
+        assert!(matcher.matching_fields(&cell).as_slice().is_empty());
         cell.stored.raw_value = cell.formula.as_ref().unwrap().cache.raw.clone();
         cell.stored.value = Some(CellValue::Number(0.0));
         cell.formula = None;
-        assert!(matcher.matching_fields(&cell).is_empty());
+        assert!(matcher.matching_fields(&cell).as_slice().is_empty());
     }
     for value in [
         CellValue::String("0".into()),
@@ -347,7 +454,7 @@ fn missing_numeric_evidence_and_non_numeric_values_keep_their_types() {
     ] {
         let mut cell = cell("A1", "unrelated");
         cell.stored.value = Some(value.clone());
-        assert_eq!(matcher.matching_fields(&cell), vec!["stored.value"]);
+        assert_eq!(matcher.matching_fields(&cell).as_slice(), ["stored.value"]);
         cell.formula = Some(Box::new(Formula {
             cache: CachedResult {
                 value: Some(value),
@@ -355,7 +462,10 @@ fn missing_numeric_evidence_and_non_numeric_values_keep_their_types() {
             },
             ..Formula::default()
         }));
-        assert_eq!(matcher.matching_fields(&cell), vec!["formula.cache.value"]);
+        assert_eq!(
+            matcher.matching_fields(&cell).as_slice(),
+            ["formula.cache.value"]
+        );
     }
 }
 
