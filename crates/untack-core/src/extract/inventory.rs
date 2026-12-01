@@ -11,18 +11,22 @@ use crate::package::{Package, PackageError, TargetMode};
 use crate::xml::{XmlDocument, XmlError, XmlNode, parse_xml, parse_xml_with_observer};
 use std::collections::{BTreeMap, BTreeSet};
 
+const MAX_SUMMARY_BYTES: u64 = 32 * 1024;
+const MAX_STYLE_OBSERVATION_BYTES: usize = 32 * 1024;
 const MACRO_SPREADSHEET_NS: &str = "http://schemas.microsoft.com/office/excel/2006/main";
 
 #[derive(Default)]
 pub(super) struct ObservedXmlParts {
     source_bytes: usize,
     summary_bytes: u64,
+    style_observations: Option<(String, extensions::ObservedPart)>,
     parts: BTreeMap<String, ObservedXml>,
 }
 
 pub(super) struct CacheCharge {
     source_bytes: usize,
     inventory_bytes: u64,
+    observations: Option<extensions::ObservedPart>,
 }
 
 struct ObservedXml {
@@ -36,6 +40,7 @@ impl ObservedXmlParts {
         bytes: &[u8],
         limits: &Limits,
         part: &str,
+        capture: Capture,
     ) -> Result<(XmlDocument, Option<CacheCharge>), XmlError> {
         const MAX_CACHED_PARTS: usize = 2;
         const MIN_OBSERVED_SOURCE_BYTES: usize = 2 * 1024;
@@ -47,16 +52,37 @@ impl ObservedXmlParts {
         {
             return parse_xml(bytes, limits).map(|document| (document, None));
         }
-        let mut has_observation = false;
+        let mut remaining = MAX_STYLE_OBSERVATION_BYTES
+            .min(2 * bytes.len())
+            .saturating_sub(part.len());
+        let mut observations = match capture {
+            Capture::Styles
+                if self.style_observations.is_none()
+                    && bytes.len() <= MAX_STYLE_OBSERVATION_BYTES =>
+            {
+                Some(extensions::ObservedPart::default())
+            }
+            _ => None,
+        };
+        let mut cacheable = true;
         let (document, inventory_bytes) =
             parse_xml_with_observer(bytes, limits, |node, ancestors| {
-                has_observation = has_observation || extensions::has_observation(node, ancestors);
+                if cacheable {
+                    cacheable = match &mut observations {
+                        Some(observed) => observed.observe_bounded(node, ancestors, &mut remaining),
+                        None => !extensions::has_observation(node, ancestors),
+                    };
+                    if !cacheable {
+                        observations = None;
+                    }
+                }
             })?;
         let charge = CacheCharge {
             source_bytes: bytes.len(),
             inventory_bytes,
+            observations: observations.filter(|observed| !observed.is_empty()),
         };
-        Ok((document, (!has_observation).then_some(charge)))
+        Ok((document, cacheable.then_some(charge)))
     }
 
     pub(super) fn remember(
@@ -66,7 +92,6 @@ impl ObservedXmlParts {
         charge: Option<CacheCharge>,
     ) {
         let Some(charge) = charge else { return };
-        const MAX_SUMMARY_BYTES: u64 = 32 * 1024;
         let summary_bytes = self
             .summary_bytes
             .saturating_add(charge.inventory_bytes)
@@ -93,6 +118,9 @@ impl ObservedXmlParts {
         document.root.discard_content();
         self.source_bytes = self.source_bytes.saturating_add(charge.source_bytes);
         self.summary_bytes = summary_bytes;
+        if let Some(observations) = charge.observations {
+            self.style_observations = Some((part.to_owned(), observations));
+        }
         self.parts.insert(
             part.to_owned(),
             ObservedXml {
@@ -103,14 +131,33 @@ impl ObservedXmlParts {
     }
 }
 
+pub(super) enum Capture {
+    SummaryOnly,
+    Styles,
+}
+
 pub(super) fn read_observed_xml(
     package: &Package,
     part: &str,
     budget: &Budget<'_>,
+    capture: Capture,
 ) -> Result<(XmlDocument, Option<CacheCharge>), PackageError> {
-    super::read_xml_part(package, part, budget, |bytes, limits| {
-        budget.observed_xml_parts.parse(bytes, limits, part)
-    })
+    let (document, charge) = super::read_xml_part(package, part, budget, |bytes, limits| {
+        budget
+            .observed_xml_parts
+            .parse(bytes, limits, part, capture)
+    })?;
+    // A raw style record must not displace a drawing in the shared cache.
+    let charge = charge.filter(|charge| {
+        charge.observations.is_none()
+            || !package.all_relationships().any(|(_, relationships)| {
+                relationships.iter().any(|rel| {
+                    rel.target_mode == TargetMode::Internal
+                        && rel.relationship_type.ends_with("/drawing")
+                })
+            })
+    });
+    Ok((document, charge))
 }
 
 fn has_text_escape(node: &XmlNode) -> bool {
@@ -314,7 +361,7 @@ pub(super) fn inventory_package(
     features: &mut Features,
     workbook: &mut Workbook,
 ) -> Result<Vec<PackagePart>, PackageError> {
-    let mut observed_xml_parts = std::mem::take(&mut budget.observed_xml_parts).parts;
+    let mut observed_xml_parts = std::mem::take(&mut budget.observed_xml_parts);
     let mut result = Vec::new();
     let mut chart_targets = BTreeSet::new();
     let core_properties_part =
@@ -515,11 +562,16 @@ pub(super) fn inventory_package(
             && !presentation_part
             && !extracted_picture
             && !is_core_properties
-            && let Some(observed) = observed_xml_parts.remove(part)
+            && let Some(observed) = observed_xml_parts.parts.remove(part)
         {
-            // This parse found no extension records or metadata references
-            // for the package observer to apply.
-            super::remaining_xml_limits(budget)?;
+            if let Some((_, observations)) = observed_xml_parts
+                .style_observations
+                .take_if(|(style_part, _)| style_part == part)
+            {
+                extensions::replay(observations, part, extension_content, budget, features)?;
+            } else {
+                super::remaining_xml_limits(budget)?;
+            }
             budget.check_time()?;
             inventory_with_text_escape(&observed.document, part, features, budget, || {
                 observed.has_normalized_text_escape
@@ -670,17 +722,28 @@ mod tests {
             ("drawing.xml", drawing.as_slice()),
         ] {
             let mut padded = eligible_xml(xml);
-            let (_, charge) = cache.parse(&padded[..2047], &limits, part).unwrap();
+            let (_, charge) = cache
+                .parse(&padded[..2047], &limits, part, Capture::SummaryOnly)
+                .unwrap();
             assert!(charge.is_none());
             padded.resize(256 * 1024 + 1, b' ');
-            let (_, charge) = cache.parse(&padded, &limits, part).unwrap();
+            let (_, charge) = cache
+                .parse(&padded, &limits, part, Capture::SummaryOnly)
+                .unwrap();
             assert!(charge.is_none());
-            let (document, charge) = cache.parse(&padded[..2048], &limits, part).unwrap();
+            let (document, charge) = cache
+                .parse(&padded[..2048], &limits, part, Capture::SummaryOnly)
+                .unwrap();
             cache.remember(part, document, charge);
             assert!(cache.parts.contains_key(part));
         }
         let (_, charge) = cache
-            .parse(&eligible_xml(drawing), &limits, "another-drawing.xml")
+            .parse(
+                &eligible_xml(drawing),
+                &limits,
+                "another-drawing.xml",
+                Capture::SummaryOnly,
+            )
             .unwrap();
         assert!(charge.is_none());
     }
@@ -696,7 +759,7 @@ mod tests {
         let part = "styles.xml";
         let mut cache = ObservedXmlParts::default();
         let (document, charge) = cache
-            .parse(xml.as_bytes(), &Limits::default(), part)
+            .parse(xml.as_bytes(), &Limits::default(), part, Capture::Styles)
             .unwrap();
         assert!(charge.is_some());
         cache.remember(part, document, charge);
@@ -732,7 +795,9 @@ mod tests {
         inventory_xml(&document, part, &mut baseline_features, &baseline_budget);
 
         let mut cached = ObservedXmlParts::default();
-        let (document, charge) = cached.parse(&bytes, &limits, part).unwrap();
+        let (document, charge) = cached
+            .parse(&bytes, &limits, part, Capture::SummaryOnly)
+            .unwrap();
         cached.remember(part, document, charge);
         let observed = cached.parts.remove(part).unwrap();
         assert_eq!(observed.document.ooxml_escape_contexts, 0);
@@ -749,6 +814,165 @@ mod tests {
     }
 
     #[test]
+    fn styles_skip_capture_when_a_single_observation_exceeds_the_allowance() {
+        let styles = format!(
+            r#"<styleSheet xmlns="{SPREADSHEET_NS}" xmlns:v="urn:vendor"><v:large value="{}"/></styleSheet>"#,
+            "x".repeat(MAX_STYLE_OBSERVATION_BYTES),
+        );
+        let part = "xl/styles.xml";
+        let limits = Limits::default();
+        let mut cache = ObservedXmlParts::default();
+        let (document, charge) = cache
+            .parse(styles.as_bytes(), &limits, part, Capture::Styles)
+            .unwrap();
+        cache.remember(part, document, charge);
+        assert!(cache.parts.is_empty());
+        assert!(cache.style_observations.is_none());
+
+        let mut records = Vec::new();
+        extensions::inventory(
+            styles.as_bytes(),
+            part,
+            &mut records,
+            &mut Budget::new(&limits, Instant::now()),
+            &mut Features::new(),
+        )
+        .unwrap();
+        assert_eq!(
+            records[0].element.attributes[0].value.len(),
+            MAX_STYLE_OBSERVATION_BYTES
+        );
+    }
+
+    #[test]
+    fn observed_styles_leave_the_shared_cache_available_to_drawings() {
+        use std::io::{Cursor, Write};
+        use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
+
+        let fixtures: &[(&[u8], bool)] = &[
+            (
+                include_bytes!("../../../../fixtures/synthetic/settlement.cell"),
+                true,
+            ),
+            (
+                include_bytes!("../../../../fixtures/hancell/pictures-modern.cell"),
+                false,
+            ),
+        ];
+        let part = "xl/styles.xml";
+        let styles = eligible_xml(
+            format!(
+                r#"<styleSheet xmlns="{SPREADSHEET_NS}" xmlns:v="urn:vendor" v:label="saved"/>"#
+            )
+            .as_bytes(),
+        );
+        let limits = Limits::default();
+        for &(bytes, admit_observations) in fixtures {
+            let mut original = ZipArchive::new(Cursor::new(bytes)).unwrap();
+            let mut modified = ZipWriter::new(Cursor::new(Vec::new()));
+            for i in 0..original.len() {
+                let mut file = original.by_index(i).unwrap();
+                let name = file.name().unwrap();
+                modified
+                    .start_file(name.as_ref(), SimpleFileOptions::default())
+                    .unwrap();
+                if name == part {
+                    modified.write_all(&styles).unwrap();
+                } else {
+                    std::io::copy(&mut file, &mut modified).unwrap();
+                }
+            }
+            let package =
+                Package::from_bytes(modified.finish().unwrap().into_inner(), &limits).unwrap();
+            let budget = Budget::new(&limits, Instant::now());
+            let (_, charge) = read_observed_xml(&package, part, &budget, Capture::Styles).unwrap();
+            assert_eq!(charge.is_some(), admit_observations);
+        }
+    }
+
+    #[test]
+    fn small_styles_with_many_raw_records_fall_back_to_package_inventory() {
+        let part = "xl/styles.xml";
+        let styles = format!(
+            r#"<styleSheet xmlns="{SPREADSHEET_NS}" xmlns:v="urn:vendor">{}</styleSheet>"#,
+            "<v:x/>".repeat(32),
+        );
+        let bytes = eligible_xml(styles.as_bytes());
+        let limits = Limits::default();
+        let cache = ObservedXmlParts::default();
+        let (_, charge) = cache.parse(&bytes, &limits, part, Capture::Styles).unwrap();
+        assert!(charge.is_none());
+        let mut records = Vec::new();
+        extensions::inventory(
+            &bytes,
+            part,
+            &mut records,
+            &mut Budget::new(&limits, Instant::now()),
+            &mut Features::new(),
+        )
+        .unwrap();
+        assert_eq!(records.len(), 32);
+    }
+
+    #[test]
+    fn replay_preserves_styles_observation_error_and_model_charges() {
+        let styles = format!(
+            r#"<styleSheet xmlns="{SPREADSHEET_NS}" xmlns:v="urn:vendor"><v:element>saved</v:element><c cm="1" v:ref="saved"/></styleSheet>"#,
+        );
+        let bytes = eligible_xml(styles.as_bytes());
+        let part = "xl/styles.xml";
+        let limits = Limits {
+            max_metadata_items: 8,
+            ..Limits::default()
+        };
+        let mut cache = ObservedXmlParts::default();
+        let (document, charge) = cache.parse(&bytes, &limits, part, Capture::Styles).unwrap();
+        cache.remember(part, document, charge);
+        let (style_part, observations) = cache.style_observations.unwrap();
+        assert_eq!(style_part, part);
+        let mut replay_records = Vec::new();
+        let mut replay_features = Features::new();
+        let mut replay_budget = Budget::new(&limits, Instant::now());
+        let replay_error = extensions::replay(
+            observations,
+            part,
+            &mut replay_records,
+            &mut replay_budget,
+            &mut replay_features,
+        )
+        .unwrap_err();
+
+        let mut original_records = Vec::new();
+        let mut original_features = Features::new();
+        let mut original_budget = Budget::new(&limits, Instant::now());
+        let original_error = extensions::inventory(
+            &bytes,
+            part,
+            &mut original_records,
+            &mut original_budget,
+            &mut original_features,
+        )
+        .unwrap_err();
+        assert!(matches!(replay_error, PackageError::Limit(ref error)
+            if error.resource == "metadata items"));
+        assert_eq!(replay_error.to_string(), original_error.to_string());
+        assert_eq!(replay_records, original_records);
+        assert_eq!(replay_features, original_features);
+        assert_eq!(replay_budget.metadata_items, original_budget.metadata_items);
+        assert_eq!(replay_budget.decoded_text, original_budget.decoded_text);
+
+        let xml_limited = Limits {
+            max_xml_nodes: 2,
+            ..limits
+        };
+        let error = ObservedXmlParts::default()
+            .parse(&bytes, &xml_limited, part, Capture::Styles)
+            .err()
+            .unwrap();
+        assert!(matches!(error, XmlError::Limit(error) if error.resource == "XML nodes"));
+    }
+
+    #[test]
     fn extension_evidence_defers_to_package_inventory_and_its_limits() {
         for evidence in [
             r#"<extLst><ext xmlns:v="urn:vendor"><v:data>raw</v:data></ext></extLst>"#,
@@ -758,7 +982,12 @@ mod tests {
             let part = "xl/styles.xml";
             let mut cached = ObservedXmlParts::default();
             let (document, charge) = cached
-                .parse(&eligible_xml(xml.as_bytes()), &Limits::default(), part)
+                .parse(
+                    &eligible_xml(xml.as_bytes()),
+                    &Limits::default(),
+                    part,
+                    Capture::SummaryOnly,
+                )
                 .unwrap();
             cached.remember(part, document, charge);
             assert!(!cached.parts.contains_key(part));
@@ -774,7 +1003,9 @@ mod tests {
         </wsDr>"#;
         let bytes = eligible_xml(bytes);
         let cached = ObservedXmlParts::default();
-        let (_, charge) = cached.parse(&bytes, &limits, part).unwrap();
+        let (_, charge) = cached
+            .parse(&bytes, &limits, part, Capture::SummaryOnly)
+            .unwrap();
         assert!(charge.is_none());
         let error = extensions::inventory(
             &bytes,

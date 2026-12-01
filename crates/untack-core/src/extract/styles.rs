@@ -42,7 +42,12 @@ pub(super) fn parse_styles(
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Result<Option<Styles>, PackageError> {
     let part = resource.part;
-    let (document, pending) = super::inventory::read_observed_xml(package, part, budget)?;
+    let (document, pending) = super::inventory::read_observed_xml(
+        package,
+        part,
+        budget,
+        super::inventory::Capture::Styles,
+    )?;
     if !resource.matches_root(&document.root, "styleSheet", "styles")? {
         return Ok(None);
     }

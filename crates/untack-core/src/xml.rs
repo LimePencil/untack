@@ -120,6 +120,30 @@ impl XmlNode {
             retained_bytes: 0,
         }
     }
+    pub(crate) fn cloned_content_bytes(&self, include_children: bool) -> usize {
+        let name_bytes =
+            |name: &XmlName| name.local_name.len() + name.namespace.as_ref().map_or(0, String::len);
+        let shallow = self.attributes.len() * size_of::<XmlAttribute>()
+            + self
+                .attributes
+                .iter()
+                .map(|attr| name_bytes(&attr.name) + attr.value.len())
+                .sum::<usize>()
+            + name_bytes(&self.name);
+        if include_children {
+            shallow
+                + self.text.len()
+                + self.text_boundaries.len() * size_of::<(usize, usize)>()
+                + self.children.len() * size_of::<XmlNode>()
+                + self
+                    .children
+                    .iter()
+                    .map(|child| child.cloned_content_bytes(true))
+                    .sum::<usize>()
+        } else {
+            shallow
+        }
+    }
     pub(crate) fn discard_content(&mut self) {
         self.attributes = Vec::new();
         self.text = String::new();
