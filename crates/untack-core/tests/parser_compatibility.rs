@@ -104,6 +104,8 @@ fn inventory_from_bytes(bytes: &[u8], limits: &Limits) -> Result<SheetInventory,
 
 #[test]
 fn compact_canonical_output_keeps_lexical_numbers_and_exact_admission() {
+    let spaces = " ".repeat(8192);
+    let long_raw = format!("{spaces}-1.25e+2{spaces}");
     for mixed in [false, true] {
         let additional = if mixed {
             r#"<c r="D2" s="0"/><c r="F2" s="0" t="n"><v>  +4.00 </v></c><c r="E2" t="inlineStr"><is><t>rich &amp; data</t></is></c>"#
@@ -112,7 +114,7 @@ fn compact_canonical_output_keeps_lexical_numbers_and_exact_admission() {
         };
         let mut styled = parts(&format!(
             r#"<sheetData>
-              <row r="3"><c r="C3" s="1"><v>1.25E2</v></c></row>
+              <row r="3"><c r="D3" s="1"><v>{long_raw}</v></c><c r="C3" s="1"><v>1.25E2</v></c></row>
               <row r="2"><c r="C2" s="0"><v>-0.0</v></c>{additional}<c r="A2" s="1"><v>003.25</v></c></row>
             </sheetData>"#
         ));
@@ -121,6 +123,14 @@ fn compact_canonical_output_keeps_lexical_numbers_and_exact_admission() {
             let limits = Limits::default();
             let options = ExtractOptions::default();
             let workbook = extract_path_with_options(path, &limits, options).unwrap();
+            assert_eq!(
+                workbook.sheets[0]
+                    .cell("D3".parse().unwrap())
+                    .unwrap()
+                    .stored
+                    .raw_value,
+                RawValue::Text(long_raw.clone()),
+            );
             let expected = query::bounded_json(&workbook, limits.max_output_bytes).unwrap();
             let exact = expected.len() as u64;
             let uncompressed = extract_canonical_path(path, &limits, options).unwrap();

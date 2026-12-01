@@ -23,6 +23,7 @@ pub(super) struct DeferredCells {
     pub(super) prototypes: BTreeMap<u32, Cell>,
     pub(super) runs: Vec<BlankRun>,
     numbers: Vec<CompactNumber>,
+    numeric_text: String,
     number_styles: BTreeMap<u32, CellStyle>,
 }
 
@@ -34,7 +35,7 @@ pub(super) struct BlankRun {
 
 struct CompactNumber {
     address: CellAddress,
-    raw: String,
+    raw: Range<usize>,
     number: f64,
     style: u32,
 }
@@ -73,9 +74,11 @@ impl DeferredCells {
         self.number_styles
             .entry(index)
             .or_insert_with(|| cell.style.take().unwrap());
+        let start = self.numeric_text.len();
+        self.numeric_text.push_str(&raw);
         self.numbers.push(CompactNumber {
             address: cell.address,
-            raw,
+            raw: start..self.numeric_text.len(),
             number,
             style: index,
         });
@@ -432,7 +435,7 @@ impl SheetOutput {
             .iter()
             .map(|(&style, cell)| Template::new(cell).map(|template| (style, template)))
             .collect::<Result<BTreeMap<_, _>, _>>()?;
-        let mut number_cell = None;
+        let number_widths = number_static_widths(&blanks.number_styles)?;
         for (segment, starts_array) in segments(cells, blanks) {
             match segment {
                 Segment::Rich(cells) => {
@@ -447,20 +450,7 @@ impl SheetOutput {
                     )?;
                 }
                 Segment::Numbers(numbers) => {
-                    write_numbers(
-                        &mut Preflight(bytes_left),
-                        numbers,
-                        &blanks.number_styles,
-                        &mut number_cell,
-                        starts_array,
-                    )
-                    .map_err(|error| {
-                        if error.is_io() {
-                            output_limit()
-                        } else {
-                            serialization_error(error)
-                        }
-                    })?;
+                    plan_numbers(numbers, blanks, &number_widths, bytes_left, starts_array)?;
                 }
                 Segment::Blanks(run) => {
                     let row_width = run.first.row().ilog10() as usize + 1;
@@ -492,13 +482,7 @@ impl SheetOutput {
                     write_cells(writer, cells, starts_array)?;
                 }
                 Segment::Numbers(numbers) => {
-                    write_numbers(
-                        writer,
-                        numbers,
-                        &deferred.number_styles,
-                        &mut number_cell,
-                        starts_array,
-                    )?;
+                    write_numbers(writer, numbers, deferred, &mut number_cell, starts_array)?;
                 }
                 Segment::Blanks(run) => {
                     let row = run.first.row().to_string();
@@ -523,10 +507,82 @@ impl SheetOutput {
     }
 }
 
+fn number_static_widths(
+    styles: &BTreeMap<u32, CellStyle>,
+) -> Result<BTreeMap<u32, u64>, QueryError> {
+    let Some(first_style) = styles.values().next() else {
+        return Ok(BTreeMap::new());
+    };
+    let sample = Cell {
+        style: Some(first_style.clone()),
+        ..Cell::new(
+            CellAddress::new(1, 1).unwrap(),
+            StoredCell {
+                raw_value: RawValue::Text(String::new()),
+                value: Some(CellValue::Number(0.0)),
+                ..StoredCell::default()
+            },
+        )
+    };
+    let variable = serde_width(&sample.address)?
+        + serde_width("")?
+        + serde_width(&0.0_f64)?
+        + serde_width(&sample.style)?;
+    let invariant = serde_width(&sample)?
+        .checked_sub(variable)
+        .ok_or_else(|| layout_error("canonical numeric exemplar is shorter than its fields"))?;
+    styles
+        .iter()
+        .map(|(&id, style)| Ok((id, invariant + serde_width(&Some(style))?)))
+        .collect()
+}
+
+fn serde_width(value: &(impl serde::Serialize + ?Sized)) -> Result<u64, QueryError> {
+    let mut remaining = u64::MAX;
+    serde_json::to_writer(Preflight(&mut remaining), value).map_err(serialization_error)?;
+    Ok(u64::MAX - remaining)
+}
+
+fn plan_numbers(
+    numbers: &[CompactNumber],
+    deferred: &DeferredCells,
+    widths: &BTreeMap<u32, u64>,
+    bytes_left: &mut u64,
+    mut starts_array: bool,
+) -> Result<(), QueryError> {
+    let mut style_width = None;
+    for number in numbers {
+        let width = match style_width {
+            Some((style, width)) if style == number.style => width,
+            _ => {
+                let width = widths[&number.style];
+                style_width = Some((number.style, width));
+                width
+            }
+        };
+        charge(bytes_left, width + u64::from(!starts_array)).map_err(|_| output_limit())?;
+        let mut count = Preflight(bytes_left);
+        serde_json::to_writer(&mut count, &number.address).map_err(number_preflight_error)?;
+        serde_json::to_writer(&mut count, &deferred.numeric_text[number.raw.clone()])
+            .map_err(number_preflight_error)?;
+        serde_json::to_writer(&mut count, &number.number).map_err(number_preflight_error)?;
+        starts_array = false;
+    }
+    Ok(())
+}
+
+fn number_preflight_error(error: serde_json::Error) -> QueryError {
+    if error.is_io() {
+        output_limit()
+    } else {
+        serialization_error(error)
+    }
+}
+
 fn write_numbers(
     writer: &mut impl Write,
     numbers: &[CompactNumber],
-    styles: &BTreeMap<u32, CellStyle>,
+    deferred: &DeferredCells,
     scratch: &mut Option<Cell>,
     mut starts_array: bool,
 ) -> serde_json::Result<()> {
@@ -542,12 +598,13 @@ fn write_numbers(
         });
         cell.address = number.address;
         if cell.style.as_ref().and_then(|style| style.style_index) != Some(number.style) {
-            cell.style = Some(styles[&number.style].clone());
+            cell.style = Some(deferred.number_styles[&number.style].clone());
         }
         let RawValue::Text(raw) = &mut cell.stored.raw_value else {
             unreachable!("numeric scratch stores raw text");
         };
-        raw.clone_from(&number.raw);
+        raw.clear();
+        raw.push_str(&deferred.numeric_text[number.raw.clone()]);
         cell.stored.value = Some(CellValue::Number(number.number));
         write_cells(writer, std::slice::from_ref(cell), starts_array)?;
         starts_array = false;
@@ -616,6 +673,55 @@ fn layout_error(message: &str) -> QueryError {
 mod tests {
     use super::*;
     use crate::model::{CellStorageType, StoredCell};
+
+    #[test]
+    fn compact_numeric_admission_counts_actual_serde_bytes() {
+        let mut deferred = DeferredCells::default();
+        let long = format!("{}-1.25E+2", " \r\n\t".repeat(4096));
+        let examples = [
+            ("XFD1048576", "-0.0", -0.0, 1),
+            ("A1", "0.0", 0.0, 0),
+            ("Z10", "1.25E+2", 125.0, 1),
+            ("AA2", "5e-324", f64::from_bits(1), 0),
+            ("BA100", " \t\n\r\"\\ 원본 ", f64::MAX, 17),
+            ("B2", long.as_str(), -125.0, 0),
+        ];
+        for (address, raw, number, style) in examples {
+            let mut cell = Cell::new(
+                address.parse().unwrap(),
+                StoredCell {
+                    raw_value: RawValue::Text(raw.into()),
+                    value: Some(CellValue::Number(number)),
+                    ..StoredCell::default()
+                },
+            );
+            cell.style = Some(CellStyle {
+                style_index: Some(style),
+                number_format_id: Some(if style == 0 { 0 } else { 101 }),
+                xf_id: (style == 17).then_some(431),
+                apply_number_format: (style != 0).then_some(true),
+                ..CellStyle::default()
+            });
+            assert!(deferred.push_number(cell).is_none());
+        }
+        assert!(deferred.finish());
+        let widths = number_static_widths(&deferred.number_styles).unwrap();
+        for starts_array in [false, true] {
+            for numbers in [deferred.numbers.as_slice(), &deferred.numbers[1..4]] {
+                let mut exact = Vec::new();
+                write_numbers(&mut exact, numbers, &deferred, &mut None, starts_array).unwrap();
+                let mut allowed = exact.len() as u64;
+                plan_numbers(numbers, &deferred, &widths, &mut allowed, starts_array).unwrap();
+                assert_eq!(allowed, 0);
+                let mut short = exact.len() as u64 - 1;
+                assert_eq!(
+                    plan_numbers(numbers, &deferred, &widths, &mut short, starts_array)
+                        .unwrap_err(),
+                    output_limit(),
+                );
+            }
+        }
+    }
 
     #[test]
     fn bare_cells_exceed_the_canonical_size_lower_bound() {
