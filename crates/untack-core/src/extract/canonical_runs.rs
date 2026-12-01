@@ -2,7 +2,10 @@ use super::{Budget, ExtractOptions, StyledBlankRetention, extract_path_with_budg
 use crate::{
     address::CellAddress,
     limits::Limits,
-    model::{Cell, ExtractionStatus, Workbook},
+    model::{
+        Cell, CellStorageType, CellStyle, CellValue, ExtractionStatus, RawValue, StoredCell,
+        Workbook,
+    },
     package::PackageError,
     query::{QueryError, bounded_json},
 };
@@ -16,9 +19,11 @@ use std::{
 };
 
 #[derive(Default)]
-pub(super) struct SheetBlanks {
+pub(super) struct DeferredCells {
     pub(super) prototypes: BTreeMap<u32, Cell>,
     pub(super) runs: Vec<BlankRun>,
+    numbers: Vec<CompactNumber>,
+    number_styles: BTreeMap<u32, CellStyle>,
 }
 
 pub(super) struct BlankRun {
@@ -27,7 +32,56 @@ pub(super) struct BlankRun {
     style: u32,
 }
 
-impl SheetBlanks {
+struct CompactNumber {
+    address: CellAddress,
+    raw: String,
+    number: f64,
+    style: u32,
+}
+
+impl DeferredCells {
+    pub(super) fn finish(&mut self) -> bool {
+        self.runs.sort_unstable_by_key(|run| run.first);
+        self.numbers.sort_unstable_by_key(|number| number.address);
+        !self.runs.is_empty() || !self.numbers.is_empty()
+    }
+
+    pub(super) fn push_number(&mut self, mut cell: Cell) -> Option<Cell> {
+        // The row parser has already validated direct styles, formulas, and
+        // cell metadata. This further restricts the serialized shapes.
+        if cell.stored.storage_type != CellStorageType::Number
+            || cell.stored.type_attribute.is_some()
+            || !matches!(cell.stored.raw_value, RawValue::Text(_))
+        {
+            return Some(cell);
+        }
+        let Some(style) = cell.style.as_ref() else {
+            return Some(cell);
+        };
+        let Some(index) = style.style_index else {
+            return Some(cell);
+        };
+        if style.number_format_code.is_some() || style.style_index_attribute.is_some() {
+            return Some(cell);
+        }
+        let Some(CellValue::Number(number)) = cell.stored.value else {
+            unreachable!("only validated numeric cells reach canonical compaction");
+        };
+        let RawValue::Text(raw) = cell.stored.raw_value else {
+            unreachable!("raw text checked above");
+        };
+        self.number_styles
+            .entry(index)
+            .or_insert_with(|| cell.style.take().unwrap());
+        self.numbers.push(CompactNumber {
+            address: cell.address,
+            raw,
+            number,
+            style: index,
+        });
+        None
+    }
+
     pub(super) fn push(&mut self, address: CellAddress, style: u32) {
         self.push_range(address, address.column(), style);
     }
@@ -52,7 +106,7 @@ impl SheetBlanks {
 /// Parsed state for the CLI's canonical JSON output.
 pub struct CanonicalSnapshot {
     workbook: Workbook,
-    blanks: BTreeMap<u32, SheetBlanks>,
+    blanks: BTreeMap<u32, DeferredCells>,
 }
 
 pub fn extract_canonical_path(
@@ -60,7 +114,7 @@ pub fn extract_canonical_path(
     limits: &Limits,
     options: ExtractOptions,
 ) -> Result<CanonicalSnapshot, PackageError> {
-    extract_snapshot(path, limits, options, None).map(|(snapshot, _)| snapshot)
+    extract_snapshot(path, limits, options, None, false).map(|(snapshot, _)| snapshot)
 }
 
 /// Return no snapshot when the validated canonical output certainly exceeds the byte budget.
@@ -71,7 +125,19 @@ pub fn extract_canonical_with_output_limit(
     options: ExtractOptions,
     max_bytes: u64,
 ) -> Result<Option<CanonicalSnapshot>, PackageError> {
-    extract_snapshot(path, limits, options, Some(max_bytes))
+    extract_snapshot(path, limits, options, Some(max_bytes), false)
+        .map(|(snapshot, over_limit)| (!over_limit).then_some(snapshot))
+}
+
+/// Prepare a CLI-only compact numeric snapshot for wide canonical output.
+/// Callers obtain exact JSON through prepare; omitted cells are not exposed through workbook().
+pub fn extract_compact_canonical_path(
+    path: &Path,
+    limits: &Limits,
+    options: ExtractOptions,
+    max_bytes: u64,
+) -> Result<Option<CanonicalSnapshot>, PackageError> {
+    extract_snapshot(path, limits, options, Some(max_bytes), true)
         .map(|(snapshot, over_limit)| (!over_limit).then_some(snapshot))
 }
 
@@ -84,12 +150,14 @@ fn extract_snapshot(
     limits: &Limits,
     options: ExtractOptions,
     max_bytes: Option<u64>,
+    compact_numbers: bool,
 ) -> Result<(CanonicalSnapshot, bool), PackageError> {
     let started = Instant::now();
     limits.validate()?;
     let mut budget = Budget::new(limits, started);
     budget.include_charts = options.include_charts;
     budget.styled_blanks = StyledBlankRetention::Canonical(BTreeMap::new());
+    budget.canonical_compact_numbers = compact_numbers;
     budget.canonical_numbers_remaining = max_bytes.map(|max| max / MIN_CELL_JSON_BYTES + 1);
     let workbook = extract_path_with_budget(path, &mut budget)?;
     let over_limit = budget.canonical_numbers_remaining == Some(0);
@@ -113,6 +181,7 @@ impl CanonicalSnapshot {
         if self.blanks.is_empty() {
             return Ok(CanonicalOutput {
                 workbook: &self.workbook,
+                blanks: &self.blanks,
                 plan: OutputPlan {
                     metadata: bounded_json(&self.workbook, max_bytes)?,
                     sheets: Vec::new(),
@@ -135,6 +204,7 @@ impl CanonicalSnapshot {
         }
         Ok(CanonicalOutput {
             workbook: &self.workbook,
+            blanks: &self.blanks,
             plan: plan?,
         })
     }
@@ -162,7 +232,7 @@ impl CanonicalSnapshot {
             .flat_map(|sheet| &sheet.runs)
             .map(|run| run.last_column)
             .max()
-            .unwrap();
+            .unwrap_or(0);
         let mut column_widths = vec![0u32];
         for column in 1..=last_column {
             let mut letters = CellAddress::new(1, column).unwrap().to_string();
@@ -170,7 +240,7 @@ impl CanonicalSnapshot {
             column_widths.push(column_widths.last().unwrap() + letters.len() as u32);
             output.columns.push(letters);
         }
-        let no_blanks = SheetBlanks::default();
+        let no_blanks = DeferredCells::default();
         for (index, cells) in removed.iter().enumerate() {
             if index != 0 {
                 slots.expect(b',')?;
@@ -274,6 +344,7 @@ impl Template {
 /// are expanded only while writing.
 pub struct CanonicalOutput<'a> {
     workbook: &'a Workbook,
+    blanks: &'a BTreeMap<u32, DeferredCells>,
     plan: OutputPlan,
 }
 
@@ -289,7 +360,9 @@ impl CanonicalOutput<'_> {
         let mut previous = 0;
         for ((offset, sheet), workbook_sheet) in plan.sheets.iter().zip(&self.workbook.sheets) {
             writer.write_all(&plan.metadata[previous..*offset])?;
-            sheet.write(writer, &plan.columns, &workbook_sheet.cells)?;
+            let empty = DeferredCells::default();
+            let deferred = self.blanks.get(&workbook_sheet.order).unwrap_or(&empty);
+            sheet.write(writer, &plan.columns, &workbook_sheet.cells, deferred)?;
             previous = *offset;
         }
         writer.write_all(&plan.metadata[previous..])
@@ -297,27 +370,60 @@ impl CanonicalOutput<'_> {
 }
 
 struct SheetOutput {
-    spans: Vec<Span>,
     templates: BTreeMap<u32, Template>,
 }
 
-enum Span {
-    Rich {
-        cells: Range<usize>,
-        starts_array: bool,
-    },
-    Blanks {
-        style: u32,
-        columns: Range<usize>,
-        row: String,
-        starts_array: bool,
-    },
+enum Segment<'a> {
+    Rich(&'a [Cell]),
+    Blanks(&'a BlankRun),
+    Numbers(&'a [CompactNumber]),
+}
+
+// Merge the same sorted ranges during byte admission and output. No intermediate
+// vector of spans or row strings is kept with the original workbook.
+fn segments<'a>(
+    mut cells: &'a [Cell],
+    deferred: &'a DeferredCells,
+) -> impl Iterator<Item = (Segment<'a>, bool)> {
+    let mut runs = deferred.runs.as_slice();
+    let mut numbers = deferred.numbers.as_slice();
+    let mut starts_array = true;
+    std::iter::from_fn(move || {
+        let cell = cells.first().map(|cell| cell.address);
+        let run = runs.first().map(|run| run.first);
+        let number = numbers.first().map(|number| number.address);
+        let first = [cell, run, number].into_iter().flatten().min()?;
+        let segment = if run == Some(first) {
+            let (run, rest) = runs.split_first().unwrap();
+            runs = rest;
+            Segment::Blanks(run)
+        } else if number == Some(first) {
+            let next = [cell, run].into_iter().flatten().min();
+            let end = numbers
+                .iter()
+                .take_while(|number| next.is_none_or(|next| number.address < next))
+                .count();
+            let (selected, rest) = numbers.split_at(end);
+            numbers = rest;
+            Segment::Numbers(selected)
+        } else {
+            let next = [run, number].into_iter().flatten().min();
+            let end = cells
+                .iter()
+                .take_while(|cell| next.is_none_or(|next| cell.address < next))
+                .count();
+            let (selected, rest) = cells.split_at(end);
+            cells = rest;
+            Segment::Rich(selected)
+        };
+        Some((segment, std::mem::replace(&mut starts_array, false)))
+    })
 }
 
 impl SheetOutput {
     fn plan(
         cells: &[Cell],
-        blanks: &SheetBlanks,
+        blanks: &DeferredCells,
         column_widths: &[u32],
         bytes_left: &mut u64,
     ) -> Result<Self, QueryError> {
@@ -326,74 +432,83 @@ impl SheetOutput {
             .iter()
             .map(|(&style, cell)| Template::new(cell).map(|template| (style, template)))
             .collect::<Result<BTreeMap<_, _>, _>>()?;
-        let mut spans = Vec::new();
-        let mut starts_array = true;
-        let mut first_rich = 0;
-        for run in &blanks.runs {
-            let end_rich = first_rich
-                + cells[first_rich..]
-                    .iter()
-                    .take_while(|cell| cell.address < run.first)
-                    .count();
-            plan_rich(
-                &mut spans,
-                cells,
-                first_rich..end_rich,
-                &mut starts_array,
-                bytes_left,
-            )?;
-            first_rich = end_rich;
-            let columns = (run.first.column() as usize - 1)..run.last_column as usize;
-            let row = run.first.row().to_string();
-            let template = &templates[&run.style];
-            let fixed_bytes = template.json.len() - template.address.len() + row.len() + 1;
-            let letters = column_widths[columns.end] - column_widths[columns.start];
-            let size =
-                (fixed_bytes * columns.len() + letters as usize - usize::from(starts_array)) as u64;
-            charge(bytes_left, size).map_err(|_| output_limit())?;
-            spans.push(Span::Blanks {
-                style: run.style,
-                columns,
-                row,
-                starts_array,
-            });
-            starts_array = false;
+        let mut number_cell = None;
+        for (segment, starts_array) in segments(cells, blanks) {
+            match segment {
+                Segment::Rich(cells) => {
+                    write_cells(&mut Preflight(bytes_left), cells, starts_array).map_err(
+                        |error| {
+                            if error.is_io() {
+                                output_limit()
+                            } else {
+                                serialization_error(error)
+                            }
+                        },
+                    )?;
+                }
+                Segment::Numbers(numbers) => {
+                    write_numbers(
+                        &mut Preflight(bytes_left),
+                        numbers,
+                        &blanks.number_styles,
+                        &mut number_cell,
+                        starts_array,
+                    )
+                    .map_err(|error| {
+                        if error.is_io() {
+                            output_limit()
+                        } else {
+                            serialization_error(error)
+                        }
+                    })?;
+                }
+                Segment::Blanks(run) => {
+                    let row_width = run.first.row().ilog10() as usize + 1;
+                    let template = &templates[&run.style];
+                    let fixed_bytes = template.json.len() - template.address.len() + row_width + 1;
+                    let start = run.first.column() as usize - 1;
+                    let end = run.last_column as usize;
+                    let letters = column_widths[end] - column_widths[start];
+                    let size = (fixed_bytes * (end - start) + letters as usize
+                        - usize::from(starts_array)) as u64;
+                    charge(bytes_left, size).map_err(|_| output_limit())?;
+                }
+            }
         }
-        plan_rich(
-            &mut spans,
-            cells,
-            first_rich..cells.len(),
-            &mut starts_array,
-            bytes_left,
-        )?;
-        Ok(Self { spans, templates })
+        Ok(Self { templates })
     }
 
     fn write(
         &self,
         writer: &mut impl Write,
         column_letters: &[String],
-        rich: &[Cell],
+        cells: &[Cell],
+        deferred: &DeferredCells,
     ) -> io::Result<()> {
-        for span in &self.spans {
-            match span {
-                Span::Rich {
-                    cells,
-                    starts_array,
-                } => {
-                    write_cells(writer, &rich[cells.clone()], *starts_array)?;
+        let mut number_cell = None;
+        for (segment, starts_array) in segments(cells, deferred) {
+            match segment {
+                Segment::Rich(cells) => {
+                    write_cells(writer, cells, starts_array)?;
                 }
-                Span::Blanks {
-                    style,
-                    columns,
-                    row,
-                    starts_array,
-                } => {
-                    let template = &self.templates[style];
+                Segment::Numbers(numbers) => {
+                    write_numbers(
+                        writer,
+                        numbers,
+                        &deferred.number_styles,
+                        &mut number_cell,
+                        starts_array,
+                    )?;
+                }
+                Segment::Blanks(run) => {
+                    let row = run.first.row().to_string();
+                    let template = &self.templates[&run.style];
                     let before = &template.json[..template.address.start];
                     let after = &template.json[template.address.end..];
-                    let mut separator = if *starts_array { &b""[..] } else { &b","[..] };
-                    for column in &column_letters[columns.clone()] {
+                    let mut separator = if starts_array { &b""[..] } else { &b","[..] };
+                    let start = run.first.column() as usize - 1;
+                    let end = run.last_column as usize;
+                    for column in &column_letters[start..end] {
                         writer.write_all(separator)?;
                         writer.write_all(before)?;
                         writer.write_all(column.as_bytes())?;
@@ -408,33 +523,35 @@ impl SheetOutput {
     }
 }
 
-fn plan_rich(
-    spans: &mut Vec<Span>,
-    cells: &[Cell],
-    range: Range<usize>,
-    starts_array: &mut bool,
-    bytes_left: &mut u64,
-) -> Result<(), QueryError> {
-    if range.is_empty() {
-        return Ok(());
-    }
-    write_cells(
-        &mut Preflight(bytes_left),
-        &cells[range.clone()],
-        *starts_array,
-    )
-    .map_err(|error| {
-        if error.is_io() {
-            output_limit()
-        } else {
-            serialization_error(error)
+fn write_numbers(
+    writer: &mut impl Write,
+    numbers: &[CompactNumber],
+    styles: &BTreeMap<u32, CellStyle>,
+    scratch: &mut Option<Cell>,
+    mut starts_array: bool,
+) -> serde_json::Result<()> {
+    for number in numbers {
+        let cell = scratch.get_or_insert_with(|| {
+            Cell::new(
+                number.address,
+                StoredCell {
+                    raw_value: RawValue::Text(String::new()),
+                    ..StoredCell::default()
+                },
+            )
+        });
+        cell.address = number.address;
+        if cell.style.as_ref().and_then(|style| style.style_index) != Some(number.style) {
+            cell.style = Some(styles[&number.style].clone());
         }
-    })?;
-    spans.push(Span::Rich {
-        cells: range,
-        starts_array: *starts_array,
-    });
-    *starts_array = false;
+        let RawValue::Text(raw) = &mut cell.stored.raw_value else {
+            unreachable!("numeric scratch stores raw text");
+        };
+        raw.clone_from(&number.raw);
+        cell.stored.value = Some(CellValue::Number(number.number));
+        write_cells(writer, std::slice::from_ref(cell), starts_array)?;
+        starts_array = false;
+    }
     Ok(())
 }
 

@@ -14,8 +14,9 @@ use untack_core::{
     export::markdown,
     extract::{
         ExtractOptions, SheetInventory, extract_bytes, extract_canonical_path,
-        extract_canonical_with_output_limit, extract_cells_read_path, extract_path_with_options,
-        extract_range_read_path, extract_sheet_inventory_path,
+        extract_canonical_with_output_limit, extract_cells_read_path,
+        extract_compact_canonical_path, extract_path_with_options, extract_range_read_path,
+        extract_sheet_inventory_path,
     },
     limits::Limits,
     model::{
@@ -99,6 +100,45 @@ fn inventory_from_bytes(bytes: &[u8], limits: &Limits) -> Result<SheetInventory,
     with_workbook_file(bytes, |path| {
         extract_sheet_inventory_path(path, limits).map(|snapshot| snapshot.summary())
     })
+}
+
+#[test]
+fn compact_canonical_output_keeps_lexical_numbers_and_exact_admission() {
+    for mixed in [false, true] {
+        let additional = if mixed {
+            r#"<c r="D2" s="0"/><c r="F2" s="0" t="n"><v>  +4.00 </v></c><c r="E2" t="inlineStr"><is><t>rich &amp; data</t></is></c>"#
+        } else {
+            ""
+        };
+        let mut styled = parts(&format!(
+            r#"<sheetData>
+              <row r="3"><c r="C3" s="1"><v>1.25E2</v></c></row>
+              <row r="2"><c r="C2" s="0"><v>-0.0</v></c>{additional}<c r="A2" s="1"><v>003.25</v></c></row>
+            </sheetData>"#
+        ));
+        inventory_styles(&mut styled);
+        with_workbook_file(&bytes(styled), |path| {
+            let limits = Limits::default();
+            let options = ExtractOptions::default();
+            let workbook = extract_path_with_options(path, &limits, options).unwrap();
+            let expected = query::bounded_json(&workbook, limits.max_output_bytes).unwrap();
+            let exact = expected.len() as u64;
+            let uncompressed = extract_canonical_path(path, &limits, options).unwrap();
+            assert_eq!(uncompressed.workbook().is_some(), !mixed);
+            let mut compact = extract_compact_canonical_path(path, &limits, options, exact)
+                .unwrap()
+                .unwrap();
+            assert!(compact.workbook().is_none());
+            assert_eq!(
+                compact.prepare(exact - 1).err().unwrap(),
+                query::bounded_json(&workbook, exact - 1).unwrap_err(),
+            );
+            let prepared = compact.prepare(exact).unwrap();
+            let mut actual = Vec::new();
+            prepared.write(&mut actual).unwrap();
+            assert_eq!(actual, expected);
+        });
+    }
 }
 
 #[test]
@@ -186,38 +226,39 @@ fn proven_output_overflow_preserves_later_worksheet_errors_and_cell_limits() {
     let cells = r#"<c r="A1" s="0"><v>1</v></c><c r="B1" s="0"><v>-2.0</v></c><c r="C1" s="0"><v>3</v></c>"#;
     let limits = Limits::default();
     let options = ExtractOptions::default();
-    with_workbook_file(&styled(cells), |path| {
-        assert!(
-            extract_canonical_with_output_limit(path, &limits, options, 128)
-                .unwrap()
-                .is_none()
-        );
-        let workbook = extract_path_with_options(path, &limits, options).unwrap();
-        let expected = query::bounded_json(&workbook, limits.max_output_bytes).unwrap();
-        let exact = expected.len() as u64;
-        let mut snapshot = extract_canonical_with_output_limit(path, &limits, options, exact)
-            .unwrap()
-            .unwrap();
-        let mut actual = Vec::new();
-        snapshot.prepare(exact).unwrap().write(&mut actual).unwrap();
-        assert_eq!(actual, expected);
-
-        let limited = Limits {
-            max_cells: 2,
-            ..Limits::default()
+    for use_compact in [false, true] {
+        let extract = if use_compact {
+            extract_compact_canonical_path
+        } else {
+            extract_canonical_with_output_limit
         };
-        assert!(matches!(
-            extract_canonical_with_output_limit(path, &limited, options, 128),
-            Err(PackageError::Limit(_))
-        ));
-    });
-    let duplicate = format!(r#"{cells}<c r="C1" s="0"><v>4</v></c>"#);
-    with_workbook_file(&styled(&duplicate), |path| {
-        assert!(matches!(
-            extract_canonical_with_output_limit(path, &limits, options, 128),
-            Err(PackageError::MalformedPackage(message)) if message.contains("duplicate cell C1")
-        ));
-    });
+        with_workbook_file(&styled(cells), |path| {
+            assert!(extract(path, &limits, options, 128).unwrap().is_none());
+            let workbook = extract_path_with_options(path, &limits, options).unwrap();
+            let expected = query::bounded_json(&workbook, limits.max_output_bytes).unwrap();
+            let exact = expected.len() as u64;
+            let mut snapshot = extract(path, &limits, options, exact).unwrap().unwrap();
+            let mut actual = Vec::new();
+            snapshot.prepare(exact).unwrap().write(&mut actual).unwrap();
+            assert_eq!(actual, expected);
+
+            let limited = Limits {
+                max_cells: 2,
+                ..Limits::default()
+            };
+            assert!(matches!(
+                extract(path, &limited, options, 128),
+                Err(PackageError::Limit(_))
+            ));
+        });
+        let duplicate = format!(r#"{cells}<c r="C1" s="0"><v>4</v></c>"#);
+        with_workbook_file(&styled(&duplicate), |path| {
+            assert!(matches!(
+                extract(path, &limits, options, 128),
+                Err(PackageError::MalformedPackage(message)) if message.contains("duplicate cell C1")
+            ));
+        });
+    }
 }
 
 #[test]

@@ -8,8 +8,8 @@ use std::mem::ManuallyDrop;
 use untack_core::{
     chunks::{self, ChunkError, ChunkPageError, ChunkPageRequest, ChunkSelection},
     extract::{
-        ExtractOptions, extract_canonical_with_output_limit, extract_path_with_options,
-        extract_range_read_path, extract_sheet_inventory_path,
+        ExtractOptions, extract_canonical_with_output_limit, extract_compact_canonical_path,
+        extract_path_with_options, extract_range_read_path, extract_sheet_inventory_path,
     },
     limits::Limits,
     model::{ExtractionStatus, Workbook},
@@ -162,8 +162,13 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
     if let Command::Extract { charts, .. } = &cli.command
         && password.is_none()
     {
+        let extract = if max_output > canonical::MAX_BUFFERED_JSON_BYTES as u64 {
+            extract_compact_canonical_path
+        } else {
+            extract_canonical_with_output_limit
+        };
         let mut snapshot = ManuallyDrop::new(
-            extract_canonical_with_output_limit(
+            extract(
                 file,
                 &limits,
                 ExtractOptions {

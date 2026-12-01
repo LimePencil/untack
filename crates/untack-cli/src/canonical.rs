@@ -3,7 +3,7 @@ use untack_core::{extract::CanonicalSnapshot, model::Workbook, query};
 
 type CliError = (String, String);
 
-const MAX_BUFFERED_JSON_BYTES: usize = 8 * 1024 * 1024;
+pub(crate) const MAX_BUFFERED_JSON_BYTES: usize = 8 * 1024 * 1024;
 const STDOUT_BUFFER_BYTES: usize = 256 * 1024;
 
 pub(crate) fn write_snapshot_stdout(
