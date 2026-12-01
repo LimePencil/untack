@@ -718,10 +718,38 @@ fn parse_row(
             None => CellRange::single(cell_address),
         });
         if let Some(cell) = cell {
-            sheet.cells.push(cell);
+            if let SheetBlankRetention::Inventory(count) = blank_retention
+                && can_omit_parsed_inventory_number(&cell, inputs.styles)
+            {
+                *count += 1;
+            } else {
+                sheet.cells.push(cell);
+            }
         }
     }
     Ok(())
+}
+
+fn can_omit_parsed_inventory_number(cell: &Cell, styles: &Styles) -> bool {
+    if !matches!(cell.stored.value, Some(CellValue::Number(_)))
+        || cell.formula.is_some()
+        || cell.metadata.is_some()
+    {
+        return false;
+    }
+    cell.style.as_ref().is_some_and(|style| {
+        (style.number_format_id.is_none()
+            || style.number_format_origin != NumberFormatOrigin::Unresolved)
+            && style
+                .style_index
+                .and_then(|index| styles.cell_formats.get(index as usize))
+                .is_some_and(|format| {
+                    matches!(
+                        base_number_format(format, &styles.cell_style_formats),
+                        BaseNumberFormat::Direct
+                    )
+                })
+    })
 }
 
 fn compact_blank_style(node: &XmlNode, inputs: &CellInputs<'_>) -> Option<u32> {

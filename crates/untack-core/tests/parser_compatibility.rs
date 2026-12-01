@@ -250,6 +250,84 @@ fn sheet_inventory_counts_styled_blanks_and_preserves_late_validation() {
 }
 
 #[test]
+fn sheet_inventory_counts_styled_numbers_and_matches_extraction_limits() {
+    let mut parts = parts(
+        r#"<dimension ref="A3"/>
+        <cols><col min="3" max="3" style="2"/></cols>
+        <sheetData>
+          <row r="8"><c r="XFD8" s="1" t="n"><v>60</v></c></row>
+          <row r="3"><c r="J3" s="3"><v>4</v></c><c r="A3" s="0"><v>10.125</v></c><c s="1"><v>0</v></c>
+            <c r="C3"><v>1</v></c><c r="D3" s="2"><v>2</v></c><c r="E3" s="99"><v>3</v></c>
+            <c r="F3" s="1" cm="3"><v>5</v></c><c r="G3" s="1"><f t="shared" ref="G3:H3" si="7">A3+1</f><v>11</v></c>
+            <c r="H3" s="1"><f t="shared" si="7"/><v>1</v></c><c r="I3" s="1"><v>bad</v></c>
+          </row>
+        </sheetData>
+        <mergeCells><mergeCell ref="A3:B3"/></mergeCells>"#,
+    );
+    inventory_styles(&mut parts);
+    append(
+        &mut parts,
+        "xl/styles.xml",
+        "</cellXfs>",
+        r#"<xf xfId="0" applyNumberFormat="0"/>"#,
+    );
+
+    let bytes = bytes(parts);
+    let limits = Limits::default();
+    let canonical = extract_bytes(bytes.clone(), &limits).unwrap();
+    let expected = SheetInventory::from(&canonical);
+    assert_eq!(inventory_from_bytes(&bytes, &limits).unwrap(), expected);
+    assert_eq!(expected.sheets[0].stored_cell_count, 11);
+    assert_eq!(expected.sheets[0].merged_range_count, 1);
+    assert_eq!(
+        expected.sheets[0].observed_bounds.unwrap().to_string(),
+        "A3:XFD8"
+    );
+
+    let set_limits: [fn(&mut Limits, u64); 4] = [
+        |limits, value| limits.max_cells = value,
+        |limits, value| limits.max_decoded_text_bytes = value,
+        |limits, value| limits.max_xml_nodes = value,
+        |limits, value| limits.max_metadata_items = value,
+    ];
+    for set_limit in set_limits {
+        let mut limits = Limits::default();
+        let (mut rejected, mut accepted) = (0, 4096);
+        while accepted - rejected > 1 {
+            let candidate = (rejected + accepted) / 2;
+            set_limit(&mut limits, candidate);
+            if extract_bytes(bytes.clone(), &limits).is_ok() {
+                accepted = candidate;
+            } else {
+                rejected = candidate;
+            }
+        }
+        set_limit(&mut limits, accepted);
+        assert_eq!(inventory_from_bytes(&bytes, &limits).unwrap(), expected);
+        set_limit(&mut limits, rejected);
+        assert_eq!(
+            inventory_from_bytes(&bytes, &limits)
+                .unwrap_err()
+                .to_string(),
+            extract_bytes(bytes.clone(), &limits)
+                .unwrap_err()
+                .to_string(),
+        );
+    }
+}
+
+#[test]
+fn duplicate_cell_errors_include_preceding_styled_numbers() {
+    let mut parts = parts(
+        r#"<sheetData><row r="3"><c r="B3" s="0"><v>2</v></c><c r="A3" s="1"><v>1</v></c><c><v>3</v></c></row></sheetData>"#,
+    );
+    inventory_styles(&mut parts);
+    let error = inventory_from_bytes(&bytes(parts), &Limits::default()).unwrap_err();
+    assert!(matches!(error, PackageError::MalformedPackage(_)));
+    assert!(error.to_string().contains("duplicate cell B3"));
+}
+
+#[test]
 fn cell_range_read_preserves_explicit_blanks_and_outside_formula_dependencies() {
     let mut parts = parts(
         r#"<sheetData>
@@ -349,7 +427,7 @@ fn duplicate_cell_errors_include_preceding_styled_blanks() {
 #[test]
 fn comments_and_raw_cell_metadata_keep_canonical_sheet_inventory() {
     let mut parts = parts(
-        r#"<sheetData><row r="1"><c r="A1" s="0"/><c r="G1" s="0" cm="3"/></row></sheetData>"#,
+        r#"<sheetData><row r="1"><c r="A1" s="0"/><c r="G1" s="0" cm="3"><v>3</v></c><c r="H1" s="0"><v>4</v></c></row></sheetData>"#,
     );
     inventory_styles(&mut parts);
     parts.insert(
@@ -362,13 +440,14 @@ fn comments_and_raw_cell_metadata_keep_canonical_sheet_inventory() {
         "xl/comments1.xml".into(),
         format!(
             r#"<comments xmlns="{MAIN}"><commentList><comment ref="A1"><text><t>Saved</t></text></comment>
-            <comment ref="D1"><text><t>Standalone</t></text></comment></commentList></comments>"#
+            <comment ref="D1"><text><t>Standalone</t></text></comment><comment ref="H1"><text><t>Number</t></text></comment></commentList></comments>"#
         ),
     );
     let bytes = bytes(parts);
     let limits = Limits::default();
     let canonical = extract_bytes(bytes.clone(), &limits).unwrap();
     assert_eq!(canonical.sheets[0].cells[0].comments[0].text, "Saved");
+    assert_eq!(canonical.sheets[0].cells[2].comments[0].text, "Number");
     assert_eq!(
         canonical.sheets[0].unattached_comments[0].comment.text,
         "Standalone"
