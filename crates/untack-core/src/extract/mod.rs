@@ -6,7 +6,7 @@ use crate::model::*;
 use crate::package::{Package, PackageError, Relationship, TargetMode, read_input_bytes};
 use crate::spreadsheet::{OpenOptions, includes_sheet};
 use crate::xml::{XmlDocument, XmlError, XmlNode, parse_xml, parse_xml_with_charts};
-use canonical_runs::SheetBlanks;
+use canonical_runs::DeferredCells;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Instant;
@@ -35,7 +35,8 @@ mod worksheet;
 
 #[doc(hidden)]
 pub use canonical_runs::{
-    CanonicalOutput, CanonicalSnapshot, extract_canonical_path, extract_canonical_with_output_limit,
+    CanonicalOutput, CanonicalSnapshot, extract_canonical_path,
+    extract_canonical_with_output_limit, extract_compact_canonical_path,
 };
 pub use read_cells::{
     CellsReadSnapshot, RangeReadSnapshot, extract_cells_read_path, extract_range_read_path,
@@ -62,7 +63,7 @@ enum StyledBlankRetention {
         range: CellRange,
         omitted: BTreeMap<u32, u64>,
     },
-    Canonical(BTreeMap<u32, SheetBlanks>),
+    Canonical(BTreeMap<u32, DeferredCells>),
 }
 
 /// Counts retained text, including repeated references to one shared string.
@@ -81,6 +82,7 @@ struct Budget<'a> {
     observed_xml_parts: inventory::ObservedXmlParts,
     styled_blanks: StyledBlankRetention,
     canonical_numbers_remaining: Option<u64>,
+    canonical_compact_numbers: bool,
 }
 
 impl<'a> Budget<'a> {
@@ -100,6 +102,7 @@ impl<'a> Budget<'a> {
             observed_xml_parts: inventory::ObservedXmlParts::default(),
             styled_blanks: StyledBlankRetention::All,
             canonical_numbers_remaining: None,
+            canonical_compact_numbers: false,
         }
     }
 

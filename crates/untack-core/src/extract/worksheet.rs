@@ -17,7 +17,7 @@ use super::{
     sheet_rules, simple_text, singleton, source, spreadsheet, standard_relationship, uint,
     vendor_extensions, xml_part,
 };
-use super::{canonical_runs::SheetBlanks, inventory::inventory_xml};
+use super::{canonical_runs::DeferredCells, inventory::inventory_xml};
 use crate::address::{AddressError, CellAddress, CellRange, MAX_COLUMNS};
 use crate::limits::Limits;
 use crate::model::{
@@ -552,7 +552,7 @@ enum SheetBlankRetention {
     Inventory(u64),
     Range(CellRange),
     RangeWithCounts { range: CellRange, omitted: u64 },
-    Canonical(SheetBlanks),
+    Canonical(DeferredCells),
 }
 
 impl SheetBlankRetention {
@@ -954,8 +954,8 @@ fn parse_row_cells<'a, T: Into<RowCell<'a>>>(
             Some(bounds) => bounds.include(cell_address),
             None => CellRange::single(cell_address),
         });
-        if let Some(cell) = cell {
-            if canonical
+        if let Some(mut cell) = cell {
+            if let SheetBlankRetention::Canonical(deferred) = &mut *blank_retention
                 && let Some(remaining) = &mut budget.canonical_numbers_remaining
                 && can_omit_parsed_number(&cell, inputs.styles)
             {
@@ -964,6 +964,12 @@ fn parse_row_cells<'a, T: Into<RowCell<'a>>>(
                 // Parsing still accounts for each cell and its exact evidence.
                 if *remaining == 0 {
                     continue;
+                }
+                if budget.canonical_compact_numbers {
+                    let Some(unpacked) = deferred.push_number(cell) else {
+                        continue;
+                    };
+                    cell = unpacked;
                 }
             }
             if blank_retention.may_omit(cell_address)
@@ -1207,7 +1213,7 @@ pub(super) fn parse_sheet(
                 }
             }
             StyledBlankRetention::Canonical(_) => {
-                SheetBlankRetention::Canonical(SheetBlanks::default())
+                SheetBlankRetention::Canonical(DeferredCells::default())
             }
         }
     } else {
@@ -1426,11 +1432,10 @@ pub(super) fn parse_sheet(
         ) if count != 0 => {
             counts.insert(sheet.order, count);
         }
-        (StyledBlankRetention::Canonical(sheets), SheetBlankRetention::Canonical(mut blanks))
-            if !blanks.runs.is_empty() =>
-        {
-            blanks.runs.sort_unstable_by_key(|run| run.first);
-            sheets.insert(sheet.order, blanks);
+        (StyledBlankRetention::Canonical(sheets), SheetBlankRetention::Canonical(mut deferred)) => {
+            if deferred.finish() {
+                sheets.insert(sheet.order, deferred);
+            }
         }
         _ => {}
     }
