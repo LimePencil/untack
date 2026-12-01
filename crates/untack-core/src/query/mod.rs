@@ -21,6 +21,7 @@ pub use selection::{SheetSelector, resolve_sheet, select_images};
 mod metadata;
 use metadata::*;
 mod operations;
+pub(crate) use operations::read_range_snapshot;
 pub use operations::{
     RangeReader, charts, find, find_by_sheet_id, find_with_annotations, inspect,
     inspect_with_charts, read, read_by_sheet_id,

@@ -37,13 +37,13 @@ fn workbook_summary(workbook: &Workbook) -> Value {
     summary
 }
 
-fn sheet_summary(sheet: &Sheet) -> Value {
+fn sheet_summary(sheet: &Sheet, stored_cell_count: u64) -> Value {
     let mut summary = json!({
         "id": sheet.id, "name": sheet.name, "order": sheet.order,
         "visibility": sheet.visibility, "part": sheet.part,
         "source_sheet_id": sheet.source_sheet_id, "relationship_id": sheet.relationship_id,
         "declared_bounds": sheet.declared_bounds, "declared_bounds_raw": sheet.declared_bounds_raw,
-        "observed_bounds": sheet.observed_bounds, "stored_cell_count": sheet.cells.len(),
+        "observed_bounds": sheet.observed_bounds, "stored_cell_count": stored_cell_count,
         "merged_range_count": sheet.merges.len(),
         "row_metadata_count": sheet.rows.len(), "column_metadata_count": sheet.columns.len(),
         "hyperlink_count": sheet.hyperlinks.len(),
@@ -1215,13 +1215,14 @@ pub(super) fn add_sheet_metadata(
     sheet: &Sheet,
     range: Option<CellRange>,
     visibility: &VisibilityIndex,
+    omitted_cells: u64,
 ) -> Result<(), QueryError> {
     let workbook = page.workbook;
     page.add_lazy(
         "sheet",
         sheet_source(workbook, sheet, range.or(sheet.observed_bounds)),
         || {
-            let mut summary = sheet_summary(sheet);
+            let mut summary = sheet_summary(sheet, sheet.cells.len() as u64 + omitted_cells);
             if let Some(range) = range {
                 summary["requested_range"] = json!(range);
                 summary["absent_records"] =
