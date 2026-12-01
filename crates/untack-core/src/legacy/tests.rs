@@ -630,7 +630,7 @@ fn biff_value_outside_column_iv_does_not_hide_valid_cells() {
     let stream = biff8_stream(Vec::new(), vec![invalid_column, numeric(0, 0, 3.)], 0);
     assert!(parse_error(&stream).contains("BIFF8 cell coordinate is out of range"));
     let workbook = extract_bytes_with_options(
-        &stream,
+        stream.as_slice().into(),
         None,
         &Limits::default(),
         ExtractOptions {
@@ -1030,4 +1030,46 @@ fn biff8_deleted_local_xti_preserves_coordinates_without_external_resolution() {
             .derived_expression
             .is_none()
     );
+}
+
+#[test]
+fn owned_compound_input_preserves_source_hash_and_errors() {
+    let bytes = include_bytes!("../../../../fixtures/legacy/biff8.nxl");
+    let extract = |bytes, limits: &Limits| {
+        extract_bytes_with_options(
+            bytes,
+            None,
+            limits,
+            ExtractOptions {
+                cell_retention: Some(CellRetention::Inventory),
+                ..Default::default()
+            },
+        )
+    };
+    let limits = Limits::default();
+    let workbook = extract(Cow::Owned(bytes.to_vec()), &limits).unwrap();
+    assert_eq!(
+        workbook.source.sha256.as_str(),
+        "5584c1604440dc0e2d9815bfa0daf72d37be99f56d25662d6205c86dc8efcd1f"
+    );
+    assert_eq!(workbook, extract(Cow::Borrowed(bytes), &limits).unwrap());
+    for (bytes, limits) in [
+        (&bytes[..16], limits),
+        (
+            bytes.as_slice(),
+            Limits {
+                max_input_bytes: bytes.len() as u64 - 1,
+                ..Limits::default()
+            },
+        ),
+    ] {
+        assert_eq!(
+            extract(Cow::Owned(bytes.to_vec()), &limits)
+                .unwrap_err()
+                .to_string(),
+            extract(Cow::Borrowed(bytes), &limits)
+                .unwrap_err()
+                .to_string()
+        );
+    }
 }
