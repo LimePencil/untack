@@ -44,7 +44,7 @@ fn stdout_error(error: io::Error) -> CliError {
     ("stdout_io".into(), error.to_string())
 }
 
-fn output_limit() -> CliError {
+pub(crate) fn output_limit() -> CliError {
     (
         "output_limit".into(),
         "canonical JSON exceeds the output budget; use inspect, find, and read to recover bounded evidence, or raise the configured output limit".into(),

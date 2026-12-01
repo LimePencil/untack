@@ -727,8 +727,20 @@ fn parse_row(
             None => CellRange::single(cell_address),
         });
         if let Some(cell) = cell {
+            let canonical = matches!(blank_retention, SheetBlankRetention::Canonical(_));
+            if canonical
+                && let Some(remaining) = &mut budget.canonical_numbers_remaining
+                && can_omit_parsed_number(&cell, inputs.styles)
+            {
+                *remaining = remaining.saturating_sub(1);
+                // The output cannot fit even without metadata or blank runs.
+                // Parsing still accounts for each cell and its exact evidence.
+                if *remaining == 0 {
+                    continue;
+                }
+            }
             if blank_retention.may_omit(cell_address)
-                && !matches!(blank_retention, SheetBlankRetention::Canonical(_))
+                && !canonical
                 && can_omit_parsed_number(&cell, inputs.styles)
             {
                 if let SheetBlankRetention::Inventory(count)

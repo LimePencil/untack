@@ -56,16 +56,43 @@ pub fn extract_canonical_path(
     limits: &Limits,
     options: ExtractOptions,
 ) -> Result<CanonicalSnapshot, PackageError> {
+    extract_snapshot(path, limits, options, None).map(|(snapshot, _)| snapshot)
+}
+
+/// Return no snapshot when the validated canonical output certainly exceeds the byte budget.
+/// A returned snapshot still requires exact output admission.
+pub fn extract_canonical_with_output_limit(
+    path: &Path,
+    limits: &Limits,
+    options: ExtractOptions,
+    max_bytes: u64,
+) -> Result<Option<CanonicalSnapshot>, PackageError> {
+    extract_snapshot(path, limits, options, Some(max_bytes))
+        .map(|(snapshot, over_limit)| (!over_limit).then_some(snapshot))
+}
+
+// Even a bare JSON cell includes the fixed fields of both Cell and StoredCell,
+// their delimiters, and values. Styles and lexical values only increase its size.
+const MIN_CELL_JSON_BYTES: u64 = 128;
+
+fn extract_snapshot(
+    path: &Path,
+    limits: &Limits,
+    options: ExtractOptions,
+    max_bytes: Option<u64>,
+) -> Result<(CanonicalSnapshot, bool), PackageError> {
     let started = Instant::now();
     limits.validate()?;
     let mut budget = Budget::new(limits, started);
     budget.include_charts = options.include_charts;
     budget.styled_blanks = StyledBlankRetention::Canonical(BTreeMap::new());
+    budget.canonical_numbers_remaining = max_bytes.map(|max| max / MIN_CELL_JSON_BYTES + 1);
     let workbook = extract_path_with_budget(path, &mut budget)?;
+    let over_limit = budget.canonical_numbers_remaining == Some(0);
     let StyledBlankRetention::Canonical(blanks) = budget.styled_blanks else {
         unreachable!("canonical extraction retains blank runs")
     };
-    Ok(CanonicalSnapshot { workbook, blanks })
+    Ok((CanonicalSnapshot { workbook, blanks }, over_limit))
 }
 
 impl CanonicalSnapshot {
@@ -461,5 +488,24 @@ fn layout_error(message: &str) -> QueryError {
     QueryError {
         code: "serialization_error".into(),
         message: message.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{CellStorageType, StoredCell};
+
+    #[test]
+    fn bare_cells_exceed_the_canonical_size_lower_bound() {
+        let address = CellAddress::new(1, 1).unwrap();
+        let cell = Cell::new(
+            address,
+            StoredCell {
+                storage_type: CellStorageType::Date,
+                ..StoredCell::default()
+            },
+        );
+        assert!(serde_json::to_vec(&cell).unwrap().len() as u64 >= MIN_CELL_JSON_BYTES);
     }
 }

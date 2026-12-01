@@ -12,8 +12,8 @@ use untack_core::{
     export::markdown,
     extract::{
         ExtractOptions, SheetInventory, extract_bytes, extract_canonical_path,
-        extract_cells_read_path, extract_path_with_options, extract_range_read_path,
-        extract_sheet_inventory_path,
+        extract_canonical_with_output_limit, extract_cells_read_path, extract_path_with_options,
+        extract_range_read_path, extract_sheet_inventory_path,
     },
     limits::Limits,
     model::{
@@ -166,6 +166,52 @@ fn canonical_output_restores_blank_runs_at_the_exact_byte_limit() {
         let mut actual = Vec::new();
         prepared.write(&mut actual).unwrap();
         assert_eq!(actual, canonical);
+    });
+}
+
+#[test]
+fn proven_output_overflow_preserves_later_worksheet_errors_and_cell_limits() {
+    let styled = |cells: &str| {
+        let mut workbook = parts(&format!(
+            r#"<sheetData><row r="1">{cells}</row></sheetData>"#
+        ));
+        inventory_styles(&mut workbook);
+        bytes(workbook)
+    };
+    let cells = r#"<c r="A1" s="0"><v>1</v></c><c r="B1" s="0"><v>-2.0</v></c><c r="C1" s="0"><v>3</v></c>"#;
+    let limits = Limits::default();
+    let options = ExtractOptions::default();
+    with_workbook_file(&styled(cells), |path| {
+        assert!(
+            extract_canonical_with_output_limit(path, &limits, options, 128)
+                .unwrap()
+                .is_none()
+        );
+        let workbook = extract_path_with_options(path, &limits, options).unwrap();
+        let expected = query::bounded_json(&workbook, limits.max_output_bytes).unwrap();
+        let exact = expected.len() as u64;
+        let mut snapshot = extract_canonical_with_output_limit(path, &limits, options, exact)
+            .unwrap()
+            .unwrap();
+        let mut actual = Vec::new();
+        snapshot.prepare(exact).unwrap().write(&mut actual).unwrap();
+        assert_eq!(actual, expected);
+
+        let limited = Limits {
+            max_cells: 2,
+            ..Limits::default()
+        };
+        assert!(matches!(
+            extract_canonical_with_output_limit(path, &limited, options, 128),
+            Err(PackageError::Limit(_))
+        ));
+    });
+    let duplicate = format!(r#"{cells}<c r="C1" s="0"><v>4</v></c>"#);
+    with_workbook_file(&styled(&duplicate), |path| {
+        assert!(matches!(
+            extract_canonical_with_output_limit(path, &limits, options, 128),
+            Err(PackageError::MalformedPackage(message)) if message.contains("duplicate cell C1")
+        ));
     });
 }
 

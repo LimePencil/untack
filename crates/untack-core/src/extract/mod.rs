@@ -34,7 +34,9 @@ mod vendor_extensions;
 mod worksheet;
 
 #[doc(hidden)]
-pub use canonical_runs::{CanonicalOutput, CanonicalSnapshot, extract_canonical_path};
+pub use canonical_runs::{
+    CanonicalOutput, CanonicalSnapshot, extract_canonical_path, extract_canonical_with_output_limit,
+};
 pub use read_cells::{
     CellsReadSnapshot, RangeReadSnapshot, extract_cells_read_path, extract_range_read_path,
 };
@@ -78,6 +80,7 @@ struct Budget<'a> {
     unavailable_optional_parts: BTreeSet<String>,
     observed_xml_parts: inventory::ObservedXmlParts,
     styled_blanks: StyledBlankRetention,
+    canonical_numbers_remaining: Option<u64>,
 }
 
 impl<'a> Budget<'a> {
@@ -96,6 +99,7 @@ impl<'a> Budget<'a> {
             unavailable_optional_parts: BTreeSet::new(),
             observed_xml_parts: inventory::ObservedXmlParts::default(),
             styled_blanks: StyledBlankRetention::All,
+            canonical_numbers_remaining: None,
         }
     }
 
