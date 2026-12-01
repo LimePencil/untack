@@ -7,7 +7,7 @@ use crate::{
 };
 use serde::Serialize;
 use serde_json::json;
-use std::borrow::Cow;
+use std::{borrow::Cow, collections::BTreeMap};
 
 const CHART_COVERAGE_OPERATION: &str = "inspect --charts";
 
@@ -152,7 +152,7 @@ fn inspect_workbook(
     {
         let visibility =
             VisibilityIndex::new(sheet, request.options.include_hidden, || page.check_time())?;
-        add_sheet_metadata(&mut page, sheet, None, &visibility)?;
+        add_sheet_metadata(&mut page, sheet, None, &visibility, 0)?;
         page.check_time()?;
         let eligible = if !visibility.has_hidden_coordinates() {
             sheet.cells.len() as u64
@@ -475,6 +475,7 @@ pub fn read(
         limits,
         SheetSelector::NameOrId(&request.sheet),
         None,
+        None,
     )
 }
 
@@ -489,6 +490,7 @@ pub fn read_by_sheet_id(
         request,
         limits,
         SheetSelector::Id(&request.sheet),
+        None,
         None,
     )
 }
@@ -538,8 +540,19 @@ impl<'a> RangeReader<'a> {
             limits,
             selector,
             Some(&mut self.cache),
+            None,
         )
     }
+}
+
+pub(crate) fn read_range_snapshot(
+    workbook: &Workbook,
+    request: &ReadRequest,
+    limits: &Limits,
+    selector: SheetSelector<'_>,
+    omitted: &BTreeMap<u32, u64>,
+) -> Result<QueryResponse, QueryError> {
+    read_selected(workbook, request, limits, selector, None, Some(omitted))
 }
 
 fn read_selected<'a>(
@@ -548,6 +561,7 @@ fn read_selected<'a>(
     limits: &Limits,
     selector: SheetSelector<'_>,
     cache: Option<&mut SheetQueryCache<'a>>,
+    omitted: Option<&BTreeMap<u32, u64>>,
 ) -> Result<QueryResponse, QueryError> {
     let selected = selector.resolve(workbook);
     // OOXML cells always have explicit rows, so only metadata can change item offsets.
@@ -610,7 +624,17 @@ fn read_selected<'a>(
         });
     } else {
         add_workbook_metadata(&mut page, Some(sheet))?;
-        add_sheet_metadata(&mut page, sheet, Some(request.range), visibility)?;
+        let omitted_cells = omitted
+            .and_then(|counts| counts.get(&sheet.order))
+            .copied()
+            .unwrap_or_default();
+        add_sheet_metadata(
+            &mut page,
+            sheet,
+            Some(request.range),
+            visibility,
+            omitted_cells,
+        )?;
     }
     page.finish()
 }
