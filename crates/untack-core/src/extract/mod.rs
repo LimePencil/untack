@@ -70,6 +70,7 @@ struct Budget<'a> {
     include_charts: bool,
     snapshot_options: OpenOptions,
     unavailable_optional_parts: BTreeSet<String>,
+    observed_xml_parts: inventory::ObservedXmlParts,
     styled_blanks: StyledBlankRetention,
 }
 
@@ -87,6 +88,7 @@ impl<'a> Budget<'a> {
             include_charts: false,
             snapshot_options: OpenOptions::default(),
             unavailable_optional_parts: BTreeSet::new(),
+            observed_xml_parts: inventory::ObservedXmlParts::default(),
             styled_blanks: StyledBlankRetention::All,
         }
     }
@@ -434,12 +436,12 @@ fn xml_part_with_charts(
     read_xml_part(package, part, budget, parse_xml_with_charts)
 }
 
-fn read_xml_part(
+fn read_xml_part<T>(
     package: &Package,
     part: &str,
     budget: &Budget<'_>,
-    parse: fn(&[u8], &Limits) -> Result<XmlDocument, XmlError>,
-) -> Result<XmlDocument, PackageError> {
+    parse: impl FnOnce(&[u8], &Limits) -> Result<T, XmlError>,
+) -> Result<T, PackageError> {
     budget.check_time()?;
     let bytes = package.read_part(part)?;
     budget.check_time()?;
