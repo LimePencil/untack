@@ -441,6 +441,23 @@ fn content_kind(node: &XmlNode, ancestors: &[XmlNode]) -> Option<ExtensionConten
     (!ancestors.iter().any(extension_root)).then_some(kind)
 }
 
+fn observation(
+    node: &XmlNode,
+    ancestors: &[XmlNode],
+) -> (Option<bool>, Option<ExtensionContentKind>) {
+    let alternatives = cell_metadata::reference_alternatives(node, ancestors);
+    let kind = content_kind(node, ancestors);
+    if (alternatives.is_some() || kind.is_some()) && inside_decoration(node, ancestors) {
+        return (None, None);
+    }
+    (alternatives, kind)
+}
+
+pub(super) fn has_observation(node: &XmlNode, ancestors: &[XmlNode]) -> bool {
+    let (alternatives, kind) = observation(node, ancestors);
+    alternatives.is_some() || kind.is_some()
+}
+
 /// Called once per original XML part. The observer sees raw MC branches before
 /// selection and sees extension nodes inside rows before streaming releases them.
 pub(super) fn inventory(
@@ -453,14 +470,7 @@ pub(super) fn inventory(
     let limits = remaining_xml_limits(budget)?;
     let before = output.len();
     let result = parse_xml_inventory_with_observer(bytes, &limits, |node, ancestors| {
-        let alternatives = cell_metadata::reference_alternatives(node, ancestors);
-        let kind = content_kind(node, ancestors);
-        if alternatives.is_none() && kind.is_none() {
-            return Ok(());
-        }
-        if inside_decoration(node, ancestors) {
-            return Ok(());
-        }
+        let (alternatives, kind) = observation(node, ancestors);
         if let Some(alternatives) = alternatives {
             cell_metadata::mark_reference(part, alternatives, features);
         }
@@ -511,14 +521,7 @@ struct ObservedExtension {
 
 impl ObservedPart {
     pub(super) fn observe(&mut self, node: &XmlNode, ancestors: &[XmlNode]) {
-        let alternatives = cell_metadata::reference_alternatives(node, ancestors);
-        let kind = content_kind(node, ancestors);
-        if alternatives.is_none() && kind.is_none() {
-            return;
-        }
-        if inside_decoration(node, ancestors) {
-            return;
-        }
+        let (alternatives, kind) = observation(node, ancestors);
         if let Some(alternatives) = alternatives {
             self.metadata_alternatives =
                 Some(self.metadata_alternatives.unwrap_or(false) || alternatives);
