@@ -164,11 +164,78 @@ impl<'a> Budget<'a> {
         }
         Ok(())
     }
+
+    fn span_cells(&mut self, mut count: u64) -> Result<(), PackageError> {
+        if count <= 1 {
+            return if count == 0 { Ok(()) } else { self.cell() };
+        }
+        if self
+            .cells
+            .checked_add(count)
+            .is_none_or(|end| end > self.limits.max_cells)
+        {
+            // The scalar path determines the first failing resource and its value.
+            for _ in 0..count {
+                self.cell()?;
+            }
+            return Ok(());
+        }
+        while count != 0 {
+            let until_checkpoint =
+                1 + (TIME_CHECK_INTERVAL - self.cells % TIME_CHECK_INTERVAL) % TIME_CHECK_INTERVAL;
+            if count < until_checkpoint {
+                self.cells += count;
+                return Ok(());
+            }
+            self.cells += until_checkpoint;
+            count -= until_checkpoint;
+            self.check_time()?;
+        }
+        Ok(())
+    }
 }
 
 /// Per-record loops read the clock once per this many iterations, starting
 /// with the first, so a zero or exhausted time limit still fails immediately.
 const TIME_CHECK_INTERVAL: u64 = 64;
+
+#[cfg(test)]
+mod span_budget_tests {
+    use super::*;
+
+    #[test]
+    fn span_cells_preserve_scalar_counts_limits_and_checkpoints() {
+        let started = Instant::now();
+        for (max_cells, max_processing_millis) in [
+            (256, u64::MAX),
+            (256, 0),
+            (64, 0),
+            (64, u64::MAX),
+            (u64::MAX, u64::MAX),
+        ] {
+            let limits = Limits {
+                max_cells,
+                max_processing_millis,
+                ..Limits::default()
+            };
+            for initial in [0, 1, 62, 63, 64, 65, u64::MAX - 1] {
+                for count in [0, 1, 2, 63, 64, 65, 129] {
+                    let mut stock = Budget::new(&limits, started);
+                    stock.cells = initial;
+                    let mut span = Budget::new(&limits, started);
+                    span.cells = initial;
+                    let expected = (0..count).try_for_each(|_| stock.cell());
+                    let actual = span.span_cells(count);
+                    assert_eq!(
+                        actual.map_err(|e| e.to_string()),
+                        expected.map_err(|e| e.to_string())
+                    );
+                    assert_eq!(span.cells, stock.cells, "initial {initial}, count {count}");
+                }
+            }
+        }
+    }
+}
 
 fn malformed(message: impl Into<String>) -> PackageError {
     PackageError::MalformedPackage(message.into())
