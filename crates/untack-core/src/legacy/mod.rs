@@ -126,7 +126,7 @@ impl<'a> Budget<'a> {
         Limits::check("cells", self.cells, self.limits.max_cells)?;
         self.time()
     }
-    fn hex(&mut self, bytes: &[u8]) -> Result<String, PackageError> {
+    fn charge_hex(&mut self, bytes: &[u8]) -> Result<(), PackageError> {
         let size = (bytes.len() as u64)
             .checked_mul(2)
             .ok_or_else(|| malformed("hex evidence size overflow"))?;
@@ -145,7 +145,11 @@ impl<'a> Budget<'a> {
             self.limits.max_decoded_text_bytes,
         )?;
         self.text_bytes = next;
-        self.time()?;
+        self.time()
+    }
+
+    fn hex(&mut self, bytes: &[u8]) -> Result<String, PackageError> {
+        self.charge_hex(bytes)?;
         Ok(hex::encode(bytes))
     }
 }
@@ -1863,15 +1867,25 @@ fn error_value(byte: u8) -> CellValue {
     CellValue::Error(error.into())
 }
 
-fn style(index: u16, styles: &Styles, budget: &mut Budget<'_>) -> Result<CellStyle, PackageError> {
+fn charged_number_format<'a>(
+    index: u16,
+    styles: &'a Styles,
+    budget: &mut Budget<'_>,
+) -> Result<(Option<u32>, Option<&'a str>), PackageError> {
     let format = styles.cell_formats.get(index as usize);
     let id = format.and_then(|f| f.number_format_id);
     let custom = id.and_then(|id| styles.number_formats.iter().find(|f| f.id == id));
-    if let Some(format) = custom {
-        budget.text(&format.format_code)?;
+    let code = custom.map(|format| format.format_code.as_str());
+    if let Some(code) = code {
+        budget.text(code)?;
     }
-    let (code, origin) = if let Some(f) = custom {
-        (Some(f.format_code.clone()), NumberFormatOrigin::Custom)
+    Ok((id, code))
+}
+
+fn style(index: u16, styles: &Styles, budget: &mut Budget<'_>) -> Result<CellStyle, PackageError> {
+    let (id, custom) = charged_number_format(index, styles, budget)?;
+    let (code, origin) = if let Some(code) = custom {
+        (Some(code.to_owned()), NumberFormatOrigin::Custom)
     } else if id.is_some_and(|n| n <= 163) {
         (None, NumberFormatOrigin::BuiltIn)
     } else {
@@ -1887,17 +1901,12 @@ fn style(index: u16, styles: &Styles, budget: &mut Budget<'_>) -> Result<CellSty
     })
 }
 
-fn physical_cell(
-    record: Record<'_>,
-    stream: &[u8],
-    stream_name: &str,
-    address: CellAddress,
-    xf: u16,
-    stored: StoredCell,
-    styles: &Styles,
+fn physical_cell_bytes<'a>(
+    record: Record<'a>,
+    stream: &'a [u8],
     budget: &mut Budget<'_>,
-    local_range: Option<std::ops::Range<usize>>,
-) -> Result<Cell, PackageError> {
+    local_range: Option<Range<usize>>,
+) -> Result<(&'a [u8], Option<u64>), PackageError> {
     budget.cell()?;
     let end = record
         .offset
@@ -1921,6 +1930,36 @@ fn physical_cell(
             None,
         )
     };
+    Ok((raw, raw_offset))
+}
+
+fn charge_discarded_cell(
+    record: Record<'_>,
+    stream: &[u8],
+    stream_name: &str,
+    xf: u16,
+    styles: &Styles,
+    budget: &mut Budget<'_>,
+    local_range: Option<Range<usize>>,
+) -> Result<(), PackageError> {
+    let (raw, _) = physical_cell_bytes(record, stream, budget, local_range)?;
+    budget.charge_hex(raw)?;
+    charged_number_format(xf, styles, budget)?;
+    budget.text(stream_name)
+}
+
+fn physical_cell(
+    record: Record<'_>,
+    stream: &[u8],
+    stream_name: &str,
+    address: CellAddress,
+    xf: u16,
+    stored: StoredCell,
+    styles: &Styles,
+    budget: &mut Budget<'_>,
+    local_range: Option<std::ops::Range<usize>>,
+) -> Result<Cell, PackageError> {
+    let (raw, raw_offset) = physical_cell_bytes(record, stream, budget, local_range)?;
     let raw_hex = budget.hex(raw)?;
     let mut cell = Cell::new(address, stored);
     cell.style = Some(style(xf, styles, budget)?);

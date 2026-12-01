@@ -58,17 +58,34 @@ impl SharedStrings {
         Ok(())
     }
 
-    pub(super) fn stored_cell(
-        &self,
-        index: usize,
-        budget: &mut Budget<'_>,
-    ) -> Result<StoredCell, PackageError> {
+    fn charged_text(&self, index: usize, budget: &mut Budget<'_>) -> Result<&str, PackageError> {
         let shared_text = self
             .text
             .get(index)
             .ok_or_else(|| malformed("LABELSST index lies outside SST"))?;
         budget.text(shared_text)?;
         budget.text(shared_text)?;
+        Ok(shared_text)
+    }
+
+    pub(super) fn charge_plain_cell(
+        &self,
+        index: usize,
+        budget: &mut Budget<'_>,
+    ) -> Result<bool, PackageError> {
+        if self.rich_text.contains_key(&index) {
+            return Ok(false);
+        }
+        self.charged_text(index, budget)?;
+        Ok(true)
+    }
+
+    pub(super) fn stored_cell(
+        &self,
+        index: usize,
+        budget: &mut Budget<'_>,
+    ) -> Result<StoredCell, PackageError> {
+        let shared_text = self.charged_text(index, budget)?;
         let rich_text = if let Some(rich_text) = self.rich_text.get(&index) {
             count_rich_text(rich_text, budget)?;
             Some(Box::new(rich_text.clone()))
@@ -78,8 +95,8 @@ impl SharedStrings {
         Ok(StoredCell {
             storage_type: CellStorageType::SharedString,
             raw_value: RawValue::Text(index.to_string()),
-            source_text: Some(shared_text.clone()),
-            value: Some(CellValue::String(shared_text.clone())),
+            source_text: Some(shared_text.to_owned()),
+            value: Some(CellValue::String(shared_text.to_owned())),
             rich_text,
             ..Default::default()
         })

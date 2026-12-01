@@ -1073,3 +1073,130 @@ fn owned_compound_input_preserves_source_hash_and_errors() {
         );
     }
 }
+
+#[test]
+fn discarded_physical_cells_use_the_same_caps_as_retained_evidence() {
+    let stream = numeric(0, 0, 2.0);
+    let record = record::Record {
+        id: 0x0203,
+        offset: 0,
+        header_size: 4,
+        data: &stream[4..],
+    };
+    let styles = Styles {
+        number_formats: vec![NumberFormatDefinition {
+            id: 164,
+            format_code: "0.0000".into(),
+            decoded_code: None,
+            source_part: "Workbook".into(),
+        }],
+        cell_formats: vec![CellFormat {
+            number_format_id: Some(164),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let run = |limits: &Limits, discard, range: Option<Range<usize>>| {
+        let mut budget = Budget {
+            limits,
+            started: Instant::now(),
+            text_bytes: 0,
+            cells: 0,
+            metadata_items: 0,
+        };
+        let result = if discard {
+            charge_discarded_cell(record, &stream, "Workbook", 0, &styles, &mut budget, range)
+        } else {
+            physical_cell(
+                record,
+                &stream,
+                "Workbook",
+                "A1".parse().unwrap(),
+                0,
+                StoredCell::default(),
+                &styles,
+                &mut budget,
+                range,
+            )
+            .map(|_| ())
+        };
+        (
+            result.map_err(|error| error.to_string()),
+            budget.cells,
+            budget.text_bytes,
+        )
+    };
+    assert_eq!(run(&Limits::default(), true, None), (Ok(()), 1, 50));
+    for limits in [
+        Limits::default(),
+        Limits {
+            max_cells: 0,
+            ..Limits::default()
+        },
+        Limits {
+            max_string_bytes: 35,
+            ..Limits::default()
+        },
+        Limits {
+            max_decoded_text_bytes: 41,
+            ..Limits::default()
+        },
+        Limits {
+            max_decoded_text_bytes: 49,
+            ..Limits::default()
+        },
+        Limits {
+            max_processing_millis: 0,
+            ..Limits::default()
+        },
+    ] {
+        for range in [None, Some(3..8), Some(2..99)] {
+            assert_eq!(
+                run(&limits, true, range.clone()),
+                run(&limits, false, range)
+            );
+        }
+    }
+}
+
+#[test]
+fn discarded_shared_text_charges_both_copies_and_leaves_rich_cells_available() {
+    let mut shared = strings::SharedStrings::default();
+    let limits = Limits::default();
+    for rich_text in [None, Some(RichText::default())] {
+        shared
+            .append(
+                strings::DecodedString {
+                    text: "text".into(),
+                    rich_text,
+                    unresolved_runs: false,
+                },
+                &limits,
+            )
+            .unwrap();
+    }
+    let run = |limits: &Limits, index, discard| {
+        let mut budget = Budget {
+            limits,
+            started: Instant::now(),
+            text_bytes: 0,
+            cells: 0,
+            metadata_items: 0,
+        };
+        let result = if discard {
+            shared.charge_plain_cell(index, &mut budget)
+        } else {
+            shared.stored_cell(index, &mut budget).map(|_| true)
+        };
+        (result.map_err(|error| error.to_string()), budget.text_bytes)
+    };
+    assert_eq!(run(&limits, 0, true), (Ok(true), 8));
+    assert_eq!(run(&limits, 1, true), (Ok(false), 0));
+    assert_eq!(run(&limits, 2, true), run(&limits, 2, false));
+    let limits = Limits {
+        max_decoded_text_bytes: 7,
+        ..limits
+    };
+    assert_eq!(run(&limits, 0, true), run(&limits, 0, false));
+    assert!(run(&limits, 0, true).0.is_err());
+}

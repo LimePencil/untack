@@ -1,8 +1,8 @@
 use super::{
-    Budget, CellRetention, SheetCells, SheetFeatureCounts, auto_filters, comments, coordinate,
-    data_tables, drawing_text, encrypted_filepass, error_value, formula, formula_groups,
-    group_coverage, hyperlinks, insert_cell, modern_substream_end, native_tables, physical_cell,
-    pivots,
+    Budget, CellRetention, SheetCells, SheetFeatureCounts, auto_filters, charge_discarded_cell,
+    comments, coordinate, data_tables, drawing_text, encrypted_filepass, error_value, formula,
+    formula_groups, group_coverage, hyperlinks, insert_cell, modern_substream_end, native_tables,
+    physical_cell, pivots,
     record::{Record, exact, malformed, read_f64, read_u16, read_u32},
     rk_number, row_repeats, scalar_number, sheet_rules, strings, unsupported,
 };
@@ -172,20 +172,19 @@ struct RetainedCells {
 }
 
 impl RetainedCells {
-    fn omit(&mut self, address: CellAddress, sheet: &mut Sheet) -> bool {
-        if matches!(self.scope, CellRetention::Range(range) if range.contains(address))
-            || self.comment_addresses.contains(&address)
-            || self.duplicates.binary_search(&address).is_ok()
-        {
-            return false;
-        }
+    fn can_omit(&self, address: CellAddress) -> bool {
+        !matches!(self.scope, CellRetention::Range(range) if range.contains(address))
+            && !self.comment_addresses.contains(&address)
+            && self.duplicates.binary_search(&address).is_err()
+    }
+
+    fn omit(&mut self, address: CellAddress, sheet: &mut Sheet) {
         sheet.observed_bounds = Some(
             sheet
                 .observed_bounds
                 .map_or(CellRange::single(address), |bounds| bounds.include(address)),
         );
         self.omitted += 1;
-        true
     }
 }
 
@@ -401,6 +400,15 @@ pub(super) fn parse_sheet(
                 if has_repeats {
                     repeat_sources.active_row = Some(address.row());
                 }
+                let disposable = if matches!(record.id, 0x0203 | 0x027e)
+                    || (!cell8 && matches!(record.id, 0x00fd | 0x0204 | 0x0201 | 0x00d6))
+                {
+                    retention
+                        .as_mut()
+                        .filter(|retention| retention.can_omit(address))
+                } else {
+                    None
+                };
                 let mut stored = StoredCell::default();
                 let mut formula_data = None;
                 match record.id {
@@ -462,7 +470,9 @@ pub(super) fn parse_sheet(
                     0x00fd => {
                         exact(b, h + 4, "LABELSST")?;
                         let index = read_u32(b, h)? as usize;
-                        stored = shared.stored_cell(index, budget)?;
+                        if disposable.is_none() || !shared.charge_plain_cell(index, budget)? {
+                            stored = shared.stored_cell(index, budget)?;
+                        }
                     }
                     0x0203 | 0x027e => {
                         exact(
@@ -475,9 +485,11 @@ pub(super) fn parse_sheet(
                         } else {
                             rk_number(b, h)?
                         };
-                        let (raw, value) = scalar_number(n);
-                        stored.raw_value = raw;
-                        stored.value = Some(value);
+                        if disposable.is_none() {
+                            let (raw, value) = scalar_number(n);
+                            stored.raw_value = raw;
+                            stored.value = Some(value);
+                        }
                     }
                     0x0205 => {
                         let value = match b.len().checked_sub(h) {
@@ -811,6 +823,13 @@ pub(super) fn parse_sheet(
                     }
                     _ => unreachable!(),
                 }
+                if let Some(retention) = disposable
+                    && stored.rich_text.is_none()
+                {
+                    charge_discarded_cell(record, stream, stream_name, xf, styles, budget, None)?;
+                    retention.omit(address, sheet);
+                    continue;
+                }
                 let mut cell = physical_cell(
                     record,
                     stream,
@@ -823,16 +842,6 @@ pub(super) fn parse_sheet(
                     None,
                 )?;
                 cell.formula = formula_data.map(Box::new);
-                if (matches!(record.id, 0x0203 | 0x027e)
-                    || (!cell8
-                        && matches!(record.id, 0x00fd | 0x0204 | 0x0201 | 0x00d6)
-                        && cell.stored.rich_text.is_none()))
-                    && retention
-                        .as_mut()
-                        .is_some_and(|retention| retention.omit(cell.address, sheet))
-                {
-                    continue;
-                }
                 insert_cell(&mut cells, cell, cell8, stream, sheet, budget)?;
             }
             0x00bd | 0x00be => {
@@ -863,8 +872,28 @@ pub(super) fn parse_sheet(
                         .map_err(|_| malformed("multi-cell coordinate out of range"))?;
                     let at = width + 2 + n * stride;
                     let xf = read_u16(b, at)?;
-                    let stored = if record.id == 0x00bd {
-                        let (raw, value) = scalar_number(rk_number(b, at + 2)?);
+                    let number = (record.id == 0x00bd)
+                        .then(|| rk_number(b, at + 2))
+                        .transpose()?;
+                    if (number.is_some() || !cell8)
+                        && let Some(retention) = retention
+                            .as_mut()
+                            .filter(|retention| retention.can_omit(address))
+                    {
+                        charge_discarded_cell(
+                            record,
+                            stream,
+                            stream_name,
+                            xf,
+                            styles,
+                            budget,
+                            Some(at..at + stride),
+                        )?;
+                        retention.omit(address, sheet);
+                        continue;
+                    }
+                    let stored = if let Some(number) = number {
+                        let (raw, value) = scalar_number(number);
                         StoredCell {
                             raw_value: raw,
                             value: Some(value),
@@ -888,13 +917,6 @@ pub(super) fn parse_sheet(
                         budget,
                         Some(at..at + stride),
                     )?;
-                    if (record.id == 0x00bd || !cell8)
-                        && retention
-                            .as_mut()
-                            .is_some_and(|retention| retention.omit(cell.address, sheet))
-                    {
-                        continue;
-                    }
                     insert_cell(&mut cells, cell, cell8, stream, sheet, budget)?;
                 }
                 if has_repeats {
