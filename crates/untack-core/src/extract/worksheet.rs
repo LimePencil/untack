@@ -27,7 +27,10 @@ use crate::model::{
     Styles, UnattachedComment,
 };
 use crate::package::{Package, PackageError};
-use crate::xml::{XmlError, XmlNode, parse_xml_rows, parse_xml_rows_with_observer};
+use crate::xml::{
+    PlainStyledBlank, PlainStyledBlankSpan, ProjectedBlank, XmlError, XmlNode,
+    parse_worksheet_rows, parse_xml_rows, parse_xml_rows_with_observer,
+};
 use std::{borrow::Cow, collections::BTreeSet};
 
 /// A cell's source identity, materialized only when a diagnostic needs it.
@@ -562,8 +565,93 @@ impl SheetBlankRetention {
     }
 }
 
+#[derive(Clone, Copy)]
+enum RowCell<'a> {
+    Node(&'a XmlNode),
+    Plain(&'a PlainStyledBlank<'a>),
+    SpanCell(&'a PlainStyledBlankSpan<'a>, CellAddress),
+    CompactSpan(&'a PlainStyledBlankSpan<'a>, u32),
+}
+
+impl<'a> From<&'a XmlNode> for RowCell<'a> {
+    #[inline(always)]
+    fn from(node: &'a XmlNode) -> Self {
+        Self::Node(node)
+    }
+}
+
+fn projected_row_cells<'a>(
+    blanks: &'a [ProjectedBlank<'a>],
+    index: u32,
+    retention: &SheetBlankRetention,
+    inputs: &'a CellInputs<'a>,
+) -> impl Iterator<Item = RowCell<'a>> + use<'a> {
+    let (allow_spans, retained_range) = match retention {
+        SheetBlankRetention::All => (false, None),
+        SheetBlankRetention::Range(range) | SheetBlankRetention::RangeWithCounts { range, .. } => {
+            (true, Some(*range))
+        }
+        _ => (true, None),
+    };
+    blanks.iter().flat_map(move |blank| {
+        let (columns, style) = match blank {
+            ProjectedBlank::Single(_) => (0..=0, None),
+            ProjectedBlank::Span(span) => {
+                let first = span.first.column();
+                let last = span.last_column;
+                let outside = retained_range.is_none_or(|range| {
+                    index < range.start().row()
+                        || index > range.end().row()
+                        || last < range.start().column()
+                        || first > range.end().column()
+                });
+                let style =
+                    (allow_spans && outside && span.first.row() == index && span.style.len() <= 10)
+                        .then(|| compact_style(span.style, inputs))
+                        .flatten();
+                (first..=if style.is_some() { first } else { last }, style)
+            }
+        };
+        columns.map(move |column| match blank {
+            ProjectedBlank::Single(blank) => RowCell::Plain(blank),
+            ProjectedBlank::Span(span) => style.map_or_else(
+                || {
+                    let address =
+                        CellAddress::new(span.first.row(), column).expect("projected cell address");
+                    RowCell::SpanCell(span, address)
+                },
+                |style| RowCell::CompactSpan(span, style),
+            ),
+        })
+    })
+}
+
+fn insert_column_span(columns: &mut [u64], first: u32, last: u32) -> Option<u32> {
+    let first = (first - 1) as usize;
+    let last = (last - 1) as usize;
+    let first_word = first / 64;
+    let last_word = last / 64;
+    for (offset, word) in columns[first_word..=last_word].iter_mut().enumerate() {
+        let index = first_word + offset;
+        let mut mask = u64::MAX;
+        if index == first_word {
+            mask &= u64::MAX << (first % 64);
+        }
+        if index == last_word {
+            mask &= u64::MAX >> (63 - last % 64);
+        }
+        let duplicate = *word & mask;
+        if duplicate != 0 {
+            return Some(index as u32 * 64 + duplicate.trailing_zeros() + 1);
+        }
+        *word |= mask;
+    }
+    None
+}
+
 fn parse_row(
     row: &XmlNode,
+    trailing_blanks: &[ProjectedBlank<'_>],
     sheet: &mut Sheet,
     inputs: &CellInputs<'_>,
     hash: &FileHash,
@@ -595,6 +683,49 @@ fn parse_row(
     let inherited_row_style = optional_bool(row, "customFormat")? == Some(true);
     budget.metadata_item()?;
     sheet.rows.push(metadata);
+    let ordinary = children(row, "c");
+    if trailing_blanks.is_empty() {
+        return parse_row_cells(
+            row,
+            index,
+            inherited_row_style,
+            ordinary,
+            sheet,
+            inputs,
+            hash,
+            budget,
+            features,
+            blank_retention,
+        );
+    }
+    let ordinary = ordinary.map(RowCell::Node);
+    let projected = projected_row_cells(trailing_blanks, index, blank_retention, inputs);
+    parse_row_cells(
+        row,
+        index,
+        inherited_row_style,
+        ordinary.chain(projected),
+        sheet,
+        inputs,
+        hash,
+        budget,
+        features,
+        blank_retention,
+    )
+}
+
+fn parse_row_cells<'a, T: Into<RowCell<'a>>>(
+    row: &XmlNode,
+    index: u32,
+    inherited_row_style: bool,
+    cells: impl Iterator<Item = T>,
+    sheet: &mut Sheet,
+    inputs: &CellInputs<'_>,
+    hash: &FileHash,
+    budget: &mut Budget<'_>,
+    features: &mut Features,
+    blank_retention: &mut SheetBlankRetention,
+) -> Result<(), PackageError> {
     let mut cell_ids = SeenIds::default();
     // Duplicate detection includes addresses whose records are omitted.
     let mut seen_columns = (!matches!(blank_retention, SheetBlankRetention::All))
@@ -602,7 +733,73 @@ fn parse_row(
     let first_cell = sheet.cells.len();
     let mut previous_column = Some(0);
     let mut marked = false;
-    for node in children(row, "c") {
+    for input in cells {
+        let input = input.into();
+        if let RowCell::CompactSpan(span, style) = input {
+            let first = span.first;
+            let last = span.last_column;
+            let duplicate = insert_column_span(
+                seen_columns.as_mut().expect("projected column tracking"),
+                first.column(),
+                last,
+            );
+            budget.cell()?;
+            if !marked {
+                mark(features, "typed_values", &sheet.part, false);
+                marked = true;
+            }
+            for _ in first.column() + 1..=duplicate.unwrap_or(last) {
+                budget.cell()?;
+            }
+            if let Some(column) = duplicate {
+                let address = CellAddress::new(index, column).expect("projected duplicate address");
+                return Err(malformed(format!(
+                    "duplicate cell {address} in {}",
+                    sheet.part
+                )));
+            }
+            match blank_retention {
+                SheetBlankRetention::Canonical(blanks) => {
+                    if let std::collections::btree_map::Entry::Vacant(entry) =
+                        blanks.prototypes.entry(style)
+                    {
+                        let node = span.to_xml_node(
+                            row.namespace().expect("projected spreadsheet row"),
+                            first,
+                        );
+                        entry.insert(parse_cell(
+                            &node,
+                            Citation {
+                                hash,
+                                sheet_id: &sheet.id,
+                                part: &sheet.part,
+                                address: first,
+                            },
+                            inputs,
+                            budget,
+                            &mut sheet.diagnostics,
+                            features,
+                            inherited_row_style,
+                        )?);
+                    }
+                    blanks.push_range(first, last, style);
+                }
+                SheetBlankRetention::Inventory(count)
+                | SheetBlankRetention::RangeWithCounts { omitted: count, .. } => {
+                    *count += u64::from(last - first.column() + 1);
+                }
+                _ => (),
+            }
+            let last_address = CellAddress::new(index, last).expect("projected last address");
+            let bounds = CellRange::new(first, last_address).expect("ordered projected columns");
+            sheet.observed_bounds = Some(
+                sheet
+                    .observed_bounds
+                    .map_or(bounds, |previous| previous.envelope(bounds)),
+            );
+            previous_column = Some(last);
+            continue;
+        }
         budget.cell()?;
         if !marked {
             // Marking is idempotent; each cell of this part would repeat it.
@@ -612,9 +809,15 @@ fn parse_row(
         // MS-OI29500 18.3.1.4: an omitted c/@r uses column A, or the
         // column immediately after the preceding cell in this row collection.
         // This is document order, not the greatest column observed so far.
-        let reference = node.attr("r");
-        let cell_address = match reference {
-            Some(reference) => match reference.parse() {
+        let (reference, projected_address) = match input {
+            RowCell::Node(node) => (node.attr("r"), None),
+            RowCell::Plain(blank) => (Some(blank.reference), blank.address),
+            RowCell::SpanCell(_, address) => (None, Some(address)),
+            RowCell::CompactSpan(..) => unreachable!(),
+        };
+        let cell_address = match (reference, projected_address) {
+            (_, Some(address)) => Some(address),
+            (Some(reference), None) => match reference.parse() {
                 Ok(address) => Some(address),
                 Err(AddressError::OutOfBounds) => {
                     let clipped = CellAddress::parse_clipped(reference)
@@ -627,7 +830,7 @@ fn parse_row(
                 }
                 Err(_) => return Err(malformed(format!("invalid cell address: {reference}"))),
             },
-            None => previous_column
+            (None, None) => previous_column
                 .map(|column| CellAddress::new(index, column + 1))
                 .transpose()
                 .map_err(|_| malformed("implicit cell address exceeds worksheet bounds"))?,
@@ -650,30 +853,55 @@ fn parse_row(
             continue;
         };
         previous_column = Some(cell_address.column());
-        let blank_style = if reference.is_some() && blank_retention.may_omit(cell_address) {
-            compact_blank_style(node, inputs)
+        let explicit = reference.is_some() || projected_address.is_some();
+        let blank_style = if explicit && blank_retention.may_omit(cell_address) {
+            match input {
+                RowCell::Node(node) => compact_blank_style(node, inputs),
+                RowCell::Plain(blank) => compact_style(blank.style, inputs),
+                RowCell::SpanCell(span, _) => compact_style(span.style, inputs),
+                RowCell::CompactSpan(..) => unreachable!(),
+            }
         } else {
             None
         };
-        let omit_number = blank_style.is_none()
-            && !matches!(blank_retention, SheetBlankRetention::Canonical(_))
-            && blank_retention.may_omit(cell_address)
-            && charge_omitted_number(node, inputs, budget)?;
+        let canonical = matches!(blank_retention, SheetBlankRetention::Canonical(_));
+        let omit_number = match input {
+            RowCell::Node(node)
+                if blank_style.is_none()
+                    && !canonical
+                    && blank_retention.may_omit(cell_address) =>
+            {
+                charge_omitted_number(node, inputs, budget)?
+            }
+            _ => false,
+        };
         let mut parse = || {
-            parse_cell(
-                node,
-                Citation {
-                    hash,
-                    sheet_id: &sheet.id,
-                    part: &sheet.part,
-                    address: cell_address,
-                },
-                inputs,
-                budget,
-                &mut sheet.diagnostics,
-                features,
-                inherited_row_style,
-            )
+            let mut parse_node = |node: &XmlNode| {
+                parse_cell(
+                    node,
+                    Citation {
+                        hash,
+                        sheet_id: &sheet.id,
+                        part: &sheet.part,
+                        address: cell_address,
+                    },
+                    inputs,
+                    budget,
+                    &mut sheet.diagnostics,
+                    features,
+                    inherited_row_style,
+                )
+            };
+            match input {
+                RowCell::Node(node) => parse_node(node),
+                RowCell::Plain(blank) => parse_node(
+                    &blank.to_xml_node(row.namespace().expect("projected spreadsheet row")),
+                ),
+                RowCell::SpanCell(span, address) => parse_node(
+                    &span.to_xml_node(row.namespace().expect("projected spreadsheet row"), address),
+                ),
+                RowCell::CompactSpan(..) => unreachable!(),
+            }
         };
         let cell = match (blank_style, &mut *blank_retention) {
             (Some(style), SheetBlankRetention::Canonical(blanks)) => {
@@ -727,7 +955,6 @@ fn parse_row(
             None => CellRange::single(cell_address),
         });
         if let Some(cell) = cell {
-            let canonical = matches!(blank_retention, SheetBlankRetention::Canonical(_));
             if canonical
                 && let Some(remaining) = &mut budget.canonical_numbers_remaining
                 && can_omit_parsed_number(&cell, inputs.styles)
@@ -784,10 +1011,11 @@ fn compact_blank_style(node: &XmlNode, inputs: &CellInputs<'_>) -> Option<u32> {
     if !node.children.is_empty() || !node.text.is_empty() || node.attributes.len() != 2 {
         return None;
     }
-    let index = node
-        .attr("s")
-        .map(scalar_text)
-        .and_then(|s| s.parse::<u32>().ok())?;
+    compact_style(node.attr("s")?, inputs)
+}
+
+fn compact_style(lexical: &str, inputs: &CellInputs<'_>) -> Option<u32> {
+    let index = scalar_text(lexical).parse::<u32>().ok()?;
     let format = inputs.styles.cell_formats.get(index as usize)?;
     (matches!(
         base_number_format(format, &inputs.styles.cell_style_formats),
@@ -954,7 +1182,7 @@ pub(super) fn parse_sheet(
     let bytes = prepared
         .as_ref()
         .map_or(bytes.as_slice(), |prepared| prepared.bytes.as_slice());
-    let remaining = remaining_xml_limits(budget)?;
+    let mut remaining = remaining_xml_limits(budget)?;
     let mut row_ids = SeenIds::default();
     let cell_inputs = CellInputs {
         strings,
@@ -985,9 +1213,21 @@ pub(super) fn parse_sheet(
     } else {
         SheetBlankRetention::All
     };
-    let mut on_row = |row: &XmlNode| {
+    let project_blanks = if prepared.is_none()
+        && !matches!(blank_retention, SheetBlankRetention::All)
+        && bytes.len() as u64 <= remaining.max_xml_part_bytes
+    {
+        budget.check_time()?;
+        let present = crate::xml::has_adjacent_styled_blanks(bytes);
+        remaining = remaining_xml_limits(budget)?;
+        present
+    } else {
+        false
+    };
+    let mut on_row = |row: &XmlNode, trailing_blanks: &[ProjectedBlank<'_>]| {
         parse_row(
             row,
+            trailing_blanks,
             sheet,
             &cell_inputs,
             hash,
@@ -1001,16 +1241,23 @@ pub(super) fn parse_sheet(
     // same pass; a content projection's rewritten bytes are inventoried later.
     let mut observed = prepared.is_none().then(extensions::ObservedPart::default);
     let parsed = match observed.as_mut() {
-        Some(observed) => parse_xml_rows_with_observer::<PackageError>(
-            bytes,
-            &remaining,
-            &mut on_row,
-            |node, ancestors| {
+        Some(observed) => {
+            let on_node = |node: &XmlNode, ancestors: &[XmlNode]| {
                 observed.observe(node, ancestors);
                 Ok(())
-            },
-        ),
-        None => parse_xml_rows::<PackageError>(bytes, &remaining, &mut on_row),
+            };
+            if project_blanks {
+                parse_worksheet_rows::<PackageError>(bytes, &remaining, &mut on_row, on_node)
+            } else {
+                parse_xml_rows_with_observer::<PackageError>(
+                    bytes,
+                    &remaining,
+                    |row| on_row(row, &[]),
+                    on_node,
+                )
+            }
+        }
+        None => parse_xml_rows::<PackageError>(bytes, &remaining, |row| on_row(row, &[])),
     }
     .map_err(|error| global_time_error(error, budget));
     // Finish interpreting the worksheet itself before reading any related part.
@@ -1234,6 +1481,7 @@ fn parse_worksheet_metadata(
         for row in children(data, "row") {
             parse_row(
                 row,
+                &[],
                 sheet,
                 inputs,
                 hash,
