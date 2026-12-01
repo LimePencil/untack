@@ -35,6 +35,7 @@ pub(crate) use images::PictureStore;
 use record::{Record, exact, malformed, read_f64, read_u16, read_u32};
 use sha2::{Digest, Sha256};
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     num::NonZeroU32,
     ops::{Bound::Excluded, Bound::Unbounded, Range},
@@ -236,7 +237,7 @@ pub fn extract_bytes(
     file_name: Option<String>,
     limits: &Limits,
 ) -> Result<Workbook, PackageError> {
-    extract_bytes_with_options(bytes, file_name, limits, ExtractOptions::default())
+    extract_bytes_with_options(bytes.into(), file_name, limits, ExtractOptions::default())
 }
 
 #[derive(Clone, Copy)]
@@ -256,7 +257,7 @@ pub(crate) struct ExtractOptions<'a> {
 }
 
 pub(crate) fn extract_bytes_with_options(
-    bytes: &[u8],
+    bytes: Cow<'_, [u8]>,
     file_name: Option<String>,
     limits: &Limits,
     options: ExtractOptions<'_>,
@@ -264,15 +265,15 @@ pub(crate) fn extract_bytes_with_options(
     let started = Instant::now();
     limits.validate()?;
     Limits::check("input bytes", bytes.len() as u64, limits.max_input_bytes)?;
-    if is_raw_biff(bytes) {
+    if is_raw_biff(&bytes) {
         let source = SourceFile {
-            sha256: FileHash::parse(&hex::encode(Sha256::digest(bytes)))
+            sha256: FileHash::parse(&hex::encode(Sha256::digest(&bytes)))
                 .map_err(|_| malformed("invalid source hash"))?,
             size_bytes: bytes.len() as u64,
             file_name,
         };
         let mut workbook =
-            parse_stream_with_pivots(bytes, "raw-biff", source, limits, started, None, options)?;
+            parse_stream_with_pivots(&bytes, "raw-biff", source, limits, started, None, options)?;
         workbook.package_parts = vec![PackagePart {
             path: "raw-biff".into(),
             content_type: None,
@@ -281,14 +282,15 @@ pub(crate) fn extract_bytes_with_options(
         }];
         return Ok(workbook);
     }
-    let container = cfb::extract_workbook_stream(bytes, limits)?;
+    let container = cfb::extract_workbook_stream(&bytes, limits)?;
     container.reject_native_encryption()?;
     let source = SourceFile {
-        sha256: FileHash::parse(&hex::encode(Sha256::digest(bytes)))
+        sha256: FileHash::parse(&hex::encode(Sha256::digest(&bytes)))
             .map_err(|_| malformed("invalid source hash"))?,
         size_bytes: bytes.len() as u64,
         file_name,
     };
+    drop(bytes);
     // Reserve the same text budget used by parsing before appending CFB
     // compatibility diagnostics. Recoveries must not bypass decoded-text limits.
     let mut cfb_budget = Budget {

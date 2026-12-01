@@ -648,7 +648,7 @@ fn legacy_content(
     budget: &Budget<'_>,
 ) -> Result<crate::content::ContentWorkbook, PackageError> {
     let mut workbook = crate::legacy::extract_bytes_with_options(
-        bytes,
+        bytes.into(),
         file_name,
         budget.limits,
         crate::legacy::ExtractOptions {
@@ -791,7 +791,8 @@ fn extract_input(
     if legacy_xml::matches(&bytes) {
         return legacy_xml::extract(&bytes, file_name, budget);
     }
-    if bytes.starts_with(crate::legacy::cfb::MAGIC) || crate::legacy::is_raw_biff(&bytes) {
+    let compound = bytes.starts_with(crate::legacy::cfb::MAGIC);
+    if compound || crate::legacy::is_raw_biff(&bytes) {
         use crate::legacy::CellRetention;
         let (cell_retention, omitted_cells) = match &mut budget.styled_blanks {
             StyledBlankRetention::Inventory(omitted) => {
@@ -803,8 +804,13 @@ fn extract_input(
             }
             _ => (None, None),
         };
+        let bytes = if compound && cell_retention.is_some() {
+            std::borrow::Cow::Owned(bytes)
+        } else {
+            std::borrow::Cow::Borrowed(bytes.as_slice())
+        };
         let result = crate::legacy::extract_bytes_with_options(
-            &bytes,
+            bytes,
             file_name,
             budget.limits,
             crate::legacy::ExtractOptions {
