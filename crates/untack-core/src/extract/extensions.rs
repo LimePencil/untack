@@ -499,10 +499,6 @@ fn finish(
     Ok(())
 }
 
-/// Raw inventory observations of a worksheet, captured while its rows are
-/// extracted. Replaying them where the package inventory reaches the part has
-/// the same model, coverage and budget effects as [`inventory`] parsing the
-/// unchanged bytes again, because both passes stream the same row records.
 #[derive(Default)]
 pub(super) struct ObservedPart {
     /// Present when a cell references metadata; true if any such cell lies
@@ -520,8 +516,62 @@ struct ObservedExtension {
 }
 
 impl ObservedPart {
+    pub(super) fn is_empty(&self) -> bool {
+        self.metadata_alternatives.is_none() && self.extensions.is_empty()
+    }
+
     pub(super) fn observe(&mut self, node: &XmlNode, ancestors: &[XmlNode]) {
         let (alternatives, kind) = observation(node, ancestors);
+        self.save(node, ancestors, alternatives, kind);
+    }
+
+    pub(super) fn observe_bounded(
+        &mut self,
+        node: &XmlNode,
+        ancestors: &[XmlNode],
+        remaining: &mut usize,
+    ) -> bool {
+        let (alternatives, kind) = observation(node, ancestors);
+        if let Some(kind) = kind {
+            let shared_ancestors = ancestors
+                .iter()
+                .zip(&self.ancestors)
+                .take_while(|(ancestor, cached)| {
+                    ancestor.source_element_index() == cached.source_element_index()
+                })
+                .count();
+            let record_slots = if self.extensions.is_empty() { 4 } else { 2 };
+            let record_bytes = record_slots * size_of::<ObservedExtension>()
+                + node.cloned_content_bytes(kind == ExtensionContentKind::Element);
+            let pointers = ancestors.len() * size_of::<Rc<XmlNode>>();
+            let new_ancestors = ancestors[shared_ancestors..]
+                .iter()
+                .map(|ancestor| {
+                    let rc_header = 2 * size_of::<usize>();
+                    let reserved_pointers = 4 * size_of::<Rc<XmlNode>>();
+                    size_of::<XmlNode>()
+                        + rc_header
+                        + reserved_pointers
+                        + ancestor.cloned_content_bytes(false)
+                })
+                .sum::<usize>();
+            let bytes = record_bytes + pointers + new_ancestors;
+            let Some(left) = remaining.checked_sub(bytes) else {
+                return false;
+            };
+            *remaining = left;
+        }
+        self.save(node, ancestors, alternatives, kind);
+        true
+    }
+
+    fn save(
+        &mut self,
+        node: &XmlNode,
+        ancestors: &[XmlNode],
+        alternatives: Option<bool>,
+        kind: Option<ExtensionContentKind>,
+    ) {
         if let Some(alternatives) = alternatives {
             self.metadata_alternatives =
                 Some(self.metadata_alternatives.unwrap_or(false) || alternatives);

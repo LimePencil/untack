@@ -454,6 +454,55 @@ fn implicit_style_zero_uses_effective_mc_record_without_inventing_s_attribute() 
 }
 
 #[test]
+fn padded_styles_preserve_raw_alternatives_and_qualified_attributes() {
+    let part = "xl/saved-styles.xml";
+    let styles = format!(
+        r#"<styleSheet xmlns="{MAIN}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:v="urn:outer"><cellXfs><mc:AlternateContent xmlns:v="urn:inner"><mc:Choice Requires="v"><xf numFmtId="99"/><v:saved>_x0041_</v:saved></mc:Choice><mc:Fallback><xf numFmtId="14"/></mc:Fallback></mc:AlternateContent><xf numFmtId="0" v:saved="v:Style"/></cellXfs></styleSheet>"#
+    );
+    let rel =
+        format!(r#"<Relationship Id="styles" Type="{REL}/styles" Target="saved-styles.xml"/>"#);
+    let sheet = worksheet("<sheetData/>");
+    let extract = |xml: &str| {
+        extract_bytes(
+            workbook_bytes(&sheet, &[(part, xml.as_bytes())], &rel),
+            &Limits::default(),
+        )
+        .unwrap()
+    };
+    let ordinary = extract(&styles);
+    let padded = extract(&format!("{styles:4096}"));
+    assert_eq!(padded.styles, ordinary.styles);
+    assert_eq!(padded.coverage, ordinary.coverage);
+    assert_eq!(padded.extension_content, ordinary.extension_content);
+    assert_eq!(padded.styles.cell_formats[0].number_format_id, Some(14));
+    let records: Vec<_> = padded
+        .extension_content
+        .iter()
+        .filter(|record| record.source_part == part)
+        .collect();
+    assert_eq!(records.len(), 2);
+    let alternatives = records[0];
+    assert_eq!(alternatives.source_element_index, 3);
+    assert_eq!(alternatives.namespace_bindings["v"], "urn:inner");
+    assert_eq!(
+        alternatives
+            .ancestors
+            .iter()
+            .map(|name| name.local_name.as_str())
+            .collect::<Vec<_>>(),
+        ["styleSheet", "cellXfs"]
+    );
+    assert_eq!(
+        alternatives.element.children[0].children[1].text_segments[0].text,
+        "_x0041_"
+    );
+    let attributes = records[1];
+    assert_eq!(attributes.source_element_index, 9);
+    assert_eq!(attributes.namespace_bindings["v"], "urn:outer");
+    assert_eq!(attributes.element.attributes[0].value, "v:Style");
+}
+
+#[test]
 fn repeated_shared_strings_are_counted_in_the_decoded_model_budget() {
     let sheet = worksheet(
         r#"<sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>0</v></c><c r="C1" t="s"><v>0</v></c></row></sheetData>"#,
