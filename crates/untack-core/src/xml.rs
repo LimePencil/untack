@@ -4,6 +4,7 @@
 //! Markup Compatibility Choice, or its Fallback. Raw inventory observers see
 //! original extension trees before compatibility selection or record discard.
 
+use crate::address::CellAddress;
 use crate::limits::{LimitError, Limits};
 use quick_xml::{
     XmlVersion,
@@ -400,6 +401,21 @@ impl Recycler {
 }
 
 impl Budget<'_> {
+    #[inline]
+    fn start_element(&mut self, depth: usize, name_len: usize) -> Result<u64, XmlError> {
+        self.nodes = self.nodes.saturating_add(1);
+        Limits::check("XML nodes", self.nodes, self.limits.max_xml_nodes)?;
+        Limits::check("XML depth", depth as u64, self.limits.max_xml_depth)?;
+        let retained_start = self.retained;
+        self.add(size_of::<XmlNode>() * 3)?;
+        Limits::check(
+            "XML name bytes",
+            name_len as u64,
+            self.limits.max_xml_name_bytes,
+        )?;
+        Ok(retained_start)
+    }
+
     fn add(&mut self, bytes: usize) -> Result<(), XmlError> {
         self.retained = self.retained.saturating_add(bytes as u64);
         Limits::check(
@@ -591,7 +607,7 @@ fn append_text(
 /// Parse one bounded XML part. DTDs and user-defined entities are rejected;
 /// neither local files nor remote entities are read.
 pub fn parse_xml(bytes: &[u8], limits: &Limits) -> Result<XmlDocument, XmlError> {
-    parse_xml_impl(bytes, limits, false, StreamTarget::None, None, None)
+    parse_xml_impl::<false>(bytes, limits, false, StreamTarget::None, None, None)
         .map(|(document, _)| document)
 }
 
@@ -599,7 +615,7 @@ pub(crate) fn parse_xml_with_charts(
     bytes: &[u8],
     limits: &Limits,
 ) -> Result<XmlDocument, XmlError> {
-    parse_xml_impl(bytes, limits, true, StreamTarget::None, None, None)
+    parse_xml_impl::<false>(bytes, limits, true, StreamTarget::None, None, None)
         .map(|(document, _)| document)
 }
 
@@ -608,7 +624,7 @@ pub(crate) fn parse_xml_with_observer(
     limits: &Limits,
     mut on_node: impl FnMut(&XmlNode, &[XmlNode]),
 ) -> Result<(XmlDocument, u64), XmlError> {
-    parse_xml_impl(
+    parse_xml_impl::<false>(
         bytes,
         limits,
         false,
@@ -678,7 +694,7 @@ pub fn parse_xml_inventory_with_observer<E: From<XmlError>>(
 ) -> Result<XmlDocument, E> {
     let mut callback_error = None;
     let result = {
-        let mut visitor = |_: &XmlNode| Ok(());
+        let mut visitor = |_: &XmlNode, _: &[ProjectedBlank<'_>]| Ok(());
         let mut observer = |node: &XmlNode, ancestors: &[XmlNode]| match on_node(node, ancestors) {
             Ok(()) => Ok(()),
             Err(error) => {
@@ -686,7 +702,7 @@ pub fn parse_xml_inventory_with_observer<E: From<XmlError>>(
                 Err(XmlError::Malformed("XML observer stopped parsing".into()))
             }
         };
-        parse_xml_impl(
+        parse_xml_impl::<false>(
             bytes,
             limits,
             false,
@@ -711,11 +727,31 @@ pub(crate) fn parse_xml_rows_with_observer<E: From<XmlError>>(
     bytes: &[u8],
     limits: &Limits,
     mut on_row: impl FnMut(&XmlNode) -> Result<(), E>,
+    on_node: impl FnMut(&XmlNode, &[XmlNode]) -> Result<(), E>,
+) -> Result<XmlDocument, E> {
+    parse_observed_rows::<false, E>(bytes, limits, |row, _| on_row(row), on_node)
+}
+
+/// The worksheet observer must have no observation for an empty standard
+/// worksheet cell with only unqualified reference and style attributes.
+pub(crate) fn parse_worksheet_rows<E: From<XmlError>>(
+    bytes: &[u8],
+    limits: &Limits,
+    on_row: impl FnMut(&XmlNode, &[ProjectedBlank<'_>]) -> Result<(), E>,
+    on_node: impl FnMut(&XmlNode, &[XmlNode]) -> Result<(), E>,
+) -> Result<XmlDocument, E> {
+    parse_observed_rows::<true, E>(bytes, limits, on_row, on_node)
+}
+
+fn parse_observed_rows<const PROJECT: bool, E: From<XmlError>>(
+    bytes: &[u8],
+    limits: &Limits,
+    mut on_row: impl FnMut(&XmlNode, &[ProjectedBlank<'_>]) -> Result<(), E>,
     mut on_node: impl FnMut(&XmlNode, &[XmlNode]) -> Result<(), E>,
 ) -> Result<XmlDocument, E> {
     let callback_error = std::cell::RefCell::new(None);
     let result = {
-        let mut visitor = |row: &XmlNode| match on_row(row) {
+        let mut visitor = |row: &XmlNode, blanks: &[ProjectedBlank<'_>]| match on_row(row, blanks) {
             Ok(()) => Ok(()),
             Err(error) => {
                 *callback_error.borrow_mut() = Some(error);
@@ -729,7 +765,7 @@ pub(crate) fn parse_xml_rows_with_observer<E: From<XmlError>>(
                 Err(XmlError::Malformed("XML observer stopped parsing".into()))
             }
         };
-        parse_xml_impl(
+        parse_xml_impl::<PROJECT>(
             bytes,
             limits,
             false,
@@ -752,14 +788,14 @@ fn parse_xml_stream<E: From<XmlError>>(
 ) -> Result<XmlDocument, E> {
     let mut callback_error = None;
     let result = {
-        let mut visitor = |row: &XmlNode| match on_record(row) {
+        let mut visitor = |row: &XmlNode, _: &[ProjectedBlank<'_>]| match on_record(row) {
             Ok(()) => Ok(()),
             Err(error) => {
                 callback_error = Some(error);
                 Err(XmlError::Malformed("row consumer stopped parsing".into()))
             }
         };
-        parse_xml_impl(bytes, limits, false, target, Some(&mut visitor), None)
+        parse_xml_impl::<false>(bytes, limits, false, target, Some(&mut visitor), None)
     };
     if let Some(error) = callback_error {
         return Err(error);
@@ -842,7 +878,8 @@ pub(crate) fn has_ooxml_attribute_escape(
     true
 }
 
-type RowVisitor<'a> = Option<&'a mut dyn FnMut(&XmlNode) -> Result<(), XmlError>>;
+type RowVisitor<'a> =
+    Option<&'a mut dyn FnMut(&XmlNode, &[ProjectedBlank<'_>]) -> Result<(), XmlError>>;
 type NodeObserver<'a> = Option<&'a mut dyn FnMut(&XmlNode, &[XmlNode]) -> Result<(), XmlError>>;
 
 #[derive(Clone, Copy)]
@@ -909,6 +946,7 @@ fn finish_node(
     budget: &mut Budget<'_>,
     stream: &mut XmlStream<'_>,
     alternates: &mut AlternateContentCounts,
+    blanks: &[ProjectedBlank<'_>],
 ) -> Result<(), XmlError> {
     if let Some(observer) = &mut stream.observer {
         observer(&node, stack)?;
@@ -921,7 +959,7 @@ fn finish_node(
                 .is_some_and(|parent| parent.namespace() == node.namespace())
     }) {
         normalize_children(&mut node, alternates)?;
-        stream.visitor.as_mut().unwrap()(&node)?;
+        stream.visitor.as_mut().unwrap()(&node, blanks)?;
         budget.retained = budget.retained.saturating_sub(node.retained_bytes);
         budget.recycler.release(node);
     } else if let Some(record) = record
@@ -960,7 +998,7 @@ fn finish_node(
                 surrounding_text.before_child(index),
             );
             if child.local_name() == record && child.namespace() == parent.namespace() {
-                stream.visitor.as_mut().unwrap()(&child)?;
+                stream.visitor.as_mut().unwrap()(&child, &[])?;
             } else {
                 kept.push(child);
             }
@@ -1011,7 +1049,240 @@ fn finish_node(
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum ProjectedBlank<'a> {
+    Single(PlainStyledBlank<'a>),
+    Span(PlainStyledBlankSpan<'a>),
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct PlainStyledBlankSpan<'a> {
+    pub(crate) first: CellAddress,
+    pub(crate) last_column: u32,
+    pub(crate) style: &'a str,
+    first_reference_len: usize,
+    first_source_element_index: u64,
+    first_retained_bytes: u64,
+}
+
+impl PlainStyledBlankSpan<'_> {
+    pub(crate) fn to_xml_node(&self, namespace: &str, address: CellAddress) -> XmlNode {
+        self.materialize(namespace, address, &mut Recycler::default())
+    }
+
+    fn materialize(
+        &self,
+        namespace: &str,
+        address: CellAddress,
+        recycler: &mut Recycler,
+    ) -> XmlNode {
+        debug_assert_eq!(address.row(), self.first.row());
+        debug_assert!((self.first.column()..=self.last_column).contains(&address.column()));
+        let offset = u64::from(address.column() - self.first.column());
+        let reference = address.to_string();
+        let additional_name_bytes = (reference.len() - self.first_reference_len) as u64 * 2;
+        PlainStyledBlank {
+            reference: &reference,
+            style: self.style,
+            address: Some(address),
+            source_element_index: self.first_source_element_index + offset,
+            retained_bytes: self.first_retained_bytes + additional_name_bytes,
+        }
+        .materialize(namespace, recycler)
+    }
+
+    fn addresses(&self) -> impl Iterator<Item = CellAddress> + '_ {
+        (self.first.column()..=self.last_column)
+            .map(|column| CellAddress::new(self.first.row(), column).unwrap())
+    }
+}
+
+#[derive(Default)]
+struct PendingPlainBlanks<'a> {
+    items: Vec<ProjectedBlank<'a>>,
+    cell_count: usize,
+}
+
+impl<'a> PendingPlainBlanks<'a> {
+    fn push(&mut self, blank: PlainStyledBlank<'a>) {
+        self.cell_count += 1;
+        if let Some(address) = blank.address
+            && let Some(previous) = self.items.last_mut()
+        {
+            let span = match *previous {
+                ProjectedBlank::Span(span) => Some(span),
+                ProjectedBlank::Single(first) => {
+                    first.address.map(|first_address| PlainStyledBlankSpan {
+                        first: first_address,
+                        last_column: first_address.column(),
+                        style: first.style,
+                        first_reference_len: first.reference.len(),
+                        first_source_element_index: first.source_element_index,
+                        first_retained_bytes: first.retained_bytes,
+                    })
+                }
+            };
+            if let Some(mut span) = span
+                && span.style == blank.style
+                && span.first.row() == address.row()
+                && span.last_column + 1 == address.column()
+                && span.first_source_element_index
+                    + u64::from(address.column() - span.first.column())
+                    == blank.source_element_index
+            {
+                span.last_column = address.column();
+                *previous = ProjectedBlank::Span(span);
+                return;
+            }
+        }
+        self.items.push(ProjectedBlank::Single(blank));
+    }
+
+    fn clear(&mut self) {
+        self.items.clear();
+        self.cell_count = 0;
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct PlainStyledBlank<'a> {
+    pub(crate) reference: &'a str,
+    pub(crate) style: &'a str,
+    pub(crate) address: Option<CellAddress>,
+    source_element_index: u64,
+    retained_bytes: u64,
+}
+
+impl PlainStyledBlank<'_> {
+    pub(crate) fn to_xml_node(&self, namespace: &str) -> XmlNode {
+        self.materialize(namespace, &mut Recycler::default())
+    }
+
+    fn materialize(&self, namespace: &str, recycler: &mut Recycler) -> XmlNode {
+        let mut attributes = recycler.attributes();
+        attributes.reserve_exact(2);
+        for (local, value) in [("r", self.reference), ("s", self.style)] {
+            attributes.push(XmlAttribute {
+                name: XmlName {
+                    namespace: None,
+                    local_name: recycler.string(local),
+                },
+                value: recycler.string(value),
+            });
+        }
+        XmlNode {
+            name: XmlName {
+                namespace: Some(recycler.string(namespace)),
+                local_name: recycler.string("c"),
+            },
+            attributes,
+            text: String::new(),
+            children: Vec::new(),
+            source_element_index: self.source_element_index,
+            text_boundaries: Vec::new(),
+            mc_choice_supported: false,
+            has_alternate_content: false,
+            declares_namespaces: false,
+            retained_bytes: self.retained_bytes,
+        }
+    }
+}
+
+fn restore_plain_blanks(
+    stack: &mut [XmlNode],
+    blanks: &mut PendingPlainBlanks<'_>,
+    budget: &mut Budget<'_>,
+) -> Result<(), XmlError> {
+    if blanks.cell_count == 0 {
+        return Ok(());
+    }
+    let row = stack.last_mut().unwrap();
+    let namespace = row.name.namespace.as_deref().unwrap();
+    if row.children.capacity() == 0 {
+        if let Some(reused) = budget.recycler.children.pop() {
+            row.children = reused;
+        }
+    }
+    row.children.reserve(blanks.cell_count.saturating_add(1));
+    let mut restored = 0;
+    let mut check = |budget: &Budget<'_>| -> Result<(), XmlError> {
+        restored += 1;
+        if restored % 64 == 0 {
+            budget.elapsed()?;
+        }
+        Ok(())
+    };
+    for blank in blanks.items.drain(..) {
+        match blank {
+            ProjectedBlank::Single(blank) => {
+                check(budget)?;
+                row.children
+                    .push(blank.materialize(namespace, &mut budget.recycler));
+            }
+            ProjectedBlank::Span(span) => {
+                for address in span.addresses() {
+                    check(budget)?;
+                    row.children
+                        .push(span.materialize(namespace, address, &mut budget.recycler));
+                }
+            }
+        }
+    }
+    blanks.cell_count = 0;
+    if blanks.items.capacity() > 1024 {
+        blanks.items = Vec::new();
+    }
+    Ok(())
+}
+
 const INLINE_ATTRIBUTES: usize = 8;
+
+/// Enable the worksheet projection only when a bounded sample contains an
+/// adjacent run. This hint never decides whether XML is valid.
+pub(crate) fn has_adjacent_styled_blanks(bytes: &[u8]) -> bool {
+    const WINDOW: usize = 2048;
+    const WINDOWS: usize = 5;
+    const RUN: usize = 8;
+    if bytes.len() < 32 * 1024 || bytes.starts_with(b"\xff\xfe") || bytes.starts_with(b"\xfe\xff") {
+        return false;
+    }
+    let step = (bytes.len() - WINDOW) / (WINDOWS - 1);
+    for index in 0..WINDOWS {
+        let start = index * step;
+        let mut run = 0;
+        for tag in bytes[start..start + WINDOW].split_inclusive(|&byte| byte == b'>') {
+            if sampled_styled_blank(tag) {
+                run += 1;
+                if run == RUN {
+                    return true;
+                }
+            } else {
+                run = 0;
+            }
+        }
+    }
+    false
+}
+
+fn sampled_styled_blank(tag: &[u8]) -> bool {
+    if tag.len() > 64 {
+        return false;
+    }
+    let Some(content) = tag
+        .strip_prefix(b"<")
+        .and_then(|tag| tag.strip_suffix(b"/>"))
+    else {
+        return false;
+    };
+    let Some(space) = content.iter().position(|&byte| byte == b' ') else {
+        return false;
+    };
+    content[..space].rsplit(|&byte| byte == b':').next() == Some(b"c".as_slice())
+        && std::str::from_utf8(&content[space..])
+            .ok()
+            .and_then(plain_reference_and_style)
+            .is_some()
+}
 
 fn plain_reference_and_style(attributes: &str) -> Option<[(&'static str, &str); 2]> {
     let (reference, style) = attributes.strip_prefix(" r=\"")?.split_once('"')?;
@@ -1114,7 +1385,110 @@ fn checked_attributes<'a>(
     Ok((parsed_overflow, declares_namespaces))
 }
 
-fn parse_xml_impl<'a>(
+#[inline]
+fn start_event(events: &mut u32, budget: &Budget<'_>) -> Result<(), XmlError> {
+    if *events % 64 == 0 {
+        budget.elapsed()?;
+    }
+    *events = (*events).wrapping_add(1);
+    Ok(())
+}
+
+#[inline]
+fn retain_projected_blank<'i>(
+    row: &mut XmlNode,
+    blanks: &mut PendingPlainBlanks<'i>,
+    budget: &mut Budget<'_>,
+    retained_start: u64,
+    namespace_len: usize,
+    reference: &'i str,
+    style: &'i str,
+) -> Result<(), XmlError> {
+    Limits::check(
+        "XML namespace bytes",
+        namespace_len as u64,
+        budget.limits.max_xml_name_bytes,
+    )?;
+    budget.add(2 + namespace_len * 2)?;
+    for (local, value) in [("r", reference), ("s", style)] {
+        Limits::check(
+            "XML attribute bytes",
+            value.len() as u64,
+            budget.limits.max_string_bytes,
+        )?;
+        budget.add_attribute(local, None, value)?;
+    }
+    let retained_bytes = budget.retained.saturating_sub(retained_start);
+    row.retained_bytes = row.retained_bytes.saturating_add(retained_bytes);
+    blanks.push(PlainStyledBlank {
+        reference,
+        style,
+        address: reference.parse().ok(),
+        source_element_index: budget.nodes,
+        retained_bytes,
+    });
+    Ok(())
+}
+
+fn exact_plain_blank<'i>(input: &'i str, name: &str) -> Option<(&'i str, &'i str, &'i str)> {
+    let input = input
+        .strip_prefix('<')?
+        .strip_prefix(name)?
+        .strip_prefix(" r=\"")?;
+    // Real grid references and u32 styles need at most ten ASCII bytes.
+    // Longer values stay with the general reader.
+    let reference_len = input
+        .bytes()
+        .take(11)
+        .position(|byte| !byte.is_ascii_uppercase() && !byte.is_ascii_digit())?;
+    let (reference, input) = input.split_at(reference_len);
+    let input = input.strip_prefix("\" s=\"")?;
+    let style_len = input
+        .bytes()
+        .take(11)
+        .position(|byte| !byte.is_ascii_digit())?;
+    let (style, input) = input.split_at(style_len);
+    if reference.is_empty() || style.is_empty() {
+        return None;
+    }
+    Some((reference, style, input.strip_prefix("\"/>")?))
+}
+
+fn consume_plain_blank_run<'i>(
+    reader: &mut Reader<&'i [u8]>,
+    input: &'i str,
+    name: &str,
+    row: &mut XmlNode,
+    blanks: &mut PendingPlainBlanks<'i>,
+    budget: &mut Budget<'_>,
+    events: &mut u32,
+) -> Result<(), XmlError> {
+    let start = input.len() - reader.get_ref().len();
+    let mut tail = &input[start..];
+    let original_len = tail.len();
+    let namespace_len = row.namespace().unwrap().len();
+    while let Some((reference, style, rest)) = exact_plain_blank(tail, name) {
+        start_event(events, budget)?;
+        let retained_start = budget.start_element(4, name.len())?;
+        retain_projected_blank(
+            row,
+            blanks,
+            budget,
+            retained_start,
+            namespace_len,
+            reference,
+            style,
+        )?;
+        tail = rest;
+    }
+    // After an Empty event, quick-xml reads character data from the next byte.
+    // These exact Empty events have no text, namespace declarations, or effect
+    // on its open-tag stack. The stream API updates the original byte offset.
+    std::io::BufRead::consume(&mut reader.stream(), original_len - tail.len());
+    Ok(())
+}
+
+fn parse_xml_impl<'a, const PROJECT: bool>(
     bytes: &[u8],
     limits: &Limits,
     include_chart_choices: bool,
@@ -1201,12 +1575,14 @@ fn parse_xml_impl<'a>(
     let mut alternates = AlternateContentCounts::default();
     // Reading the clock per event is a measurable share of parsing. Check the
     // first event and every 64th, bounding any overrun to microseconds.
+    let mut plain_blanks = PendingPlainBlanks::default();
+    let mut projected_row = false;
+    let mut projected_cell_name = [0u8; 16];
+    let mut projected_cell_name_len = 0;
+    let mut plain_cell_in_inventory = false;
     let mut events = 0u32;
     loop {
-        if events % 64 == 0 {
-            budget.elapsed()?;
-        }
-        events = events.wrapping_add(1);
+        start_event(&mut events, &budget)?;
         let event_start = reader.buffer_position();
         let event = reader
             .read_event()
@@ -1217,16 +1593,8 @@ fn parse_xml_impl<'a>(
                 if stack.is_empty() && root.is_some() {
                     return Err(XmlError::Malformed("multiple document roots".into()));
                 }
-                budget.nodes = budget.nodes.saturating_add(1);
-                Limits::check("XML nodes", budget.nodes, limits.max_xml_nodes)?;
-                Limits::check("XML depth", stack.len() as u64 + 1, limits.max_xml_depth)?;
-                let retained_start = budget.retained;
-                budget.add(size_of::<XmlNode>() * 3)?;
-                Limits::check(
-                    "XML name bytes",
-                    event.name().as_ref().len() as u64,
-                    limits.max_xml_name_bytes,
-                )?;
+                let retained_start =
+                    budget.start_element(stack.len() + 1, event.name().as_ref().len())?;
                 validate_qname(event.name().as_ref())?;
                 // The resolver only needs scopes that declare bindings. Keep
                 // its depth ceiling even when skipping an empty scope.
@@ -1236,6 +1604,72 @@ fn parse_xml_impl<'a>(
                     ));
                 }
                 let plain_attributes = plain_reference_and_style(event.attributes_raw());
+                let suffix_candidate = PROJECT && projected_row && stack.len() == 3 && is_empty;
+                let projected_namespace = if suffix_candidate && plain_attributes.is_some() {
+                    let row_namespace = stack[2].namespace();
+                    let lexical = event.name();
+                    if lexical.0.as_bytes() == &projected_cell_name[..projected_cell_name_len] {
+                        // The cell declares no bindings. Its QName uses the row's
+                        // own prefix or default namespace in the same scope.
+                        row_namespace
+                    } else {
+                        match resolver.resolve_element(lexical) {
+                            (ResolveResult::Bound(namespace), local)
+                                if local.as_ref() == "c"
+                                    && row_namespace == Some(namespace.as_ref()) =>
+                            {
+                                row_namespace
+                            }
+                            _ => None,
+                        }
+                    }
+                } else {
+                    None
+                };
+                if let (Some(plain), Some(namespace)) = (plain_attributes, projected_namespace) {
+                    if plain_cell_in_inventory {
+                        // Empty events borrow the span immediately before the closing
+                        // />. Recover slices in the input lifetime from that span.
+                        // The reader's offset excludes any BOM it removed itself.
+                        let end = input.len() - reader.get_ref().len() - 2;
+                        let start = end - event.attributes_raw().len();
+                        let attr = &input[start..end];
+                        debug_assert_eq!(attr, event.attributes_raw());
+                        let reference = &attr[4..4 + plain[0].1.len()];
+                        let style = &attr[attr.len() - 1 - plain[1].1.len()..attr.len() - 1];
+                        let namespace_len = namespace.len();
+                        retain_projected_blank(
+                            &mut stack[2],
+                            &mut plain_blanks,
+                            &mut budget,
+                            retained_start,
+                            namespace_len,
+                            reference,
+                            style,
+                        )?;
+                        if projected_cell_name_len != 0 {
+                            let name = std::str::from_utf8(
+                                &projected_cell_name[..projected_cell_name_len],
+                            )
+                            .expect("projected name inherits a validated row prefix");
+                            consume_plain_blank_run(
+                                &mut reader,
+                                input,
+                                name,
+                                &mut stack[2],
+                                &mut plain_blanks,
+                                &mut budget,
+                                &mut events,
+                            )?;
+                        }
+                        continue;
+                    }
+                    // The first canonical name still enters the normal inventory.
+                    plain_cell_in_inventory = true;
+                }
+                if PROJECT {
+                    restore_plain_blanks(&mut stack, &mut plain_blanks, &mut budget)?;
+                }
                 let mut parsed_inline = [const { None }; INLINE_ATTRIBUTES];
                 let (parsed_overflow, declares_namespaces) = if plain_attributes.is_some()
                     || single_letter_attributes(&event, &mut parsed_inline)
@@ -1465,15 +1899,37 @@ fn parse_xml_impl<'a>(
                         &mut budget,
                         &mut stream,
                         &mut alternates,
+                        &[],
                     )?;
                     if declares_namespaces {
                         resolver.pop();
                     }
                 } else {
+                    if PROJECT && stack.len() == 2 {
+                        let namespace = node.namespace();
+                        projected_row = node.local_name() == "row"
+                            && matches!(namespace, Some(SPREADSHEET_NS | STRICT_SPREADSHEET_NS))
+                            && streamed_record(&stack, target) == Some("row")
+                            && stack[1].namespace() == namespace;
+                        if projected_row {
+                            let lexical = event.name().0.as_bytes();
+                            let prefix_len = lexical.len() - "row".len();
+                            projected_cell_name_len = 0;
+                            if prefix_len < projected_cell_name.len() {
+                                projected_cell_name[..prefix_len]
+                                    .copy_from_slice(&lexical[..prefix_len]);
+                                projected_cell_name[prefix_len] = b'c';
+                                projected_cell_name_len = prefix_len + 1;
+                            }
+                        }
+                    }
                     stack.push(node);
                 }
             }
             Event::End(_) => {
+                if PROJECT && stack.len() == 3 {
+                    projected_row = false;
+                }
                 let node = stack
                     .pop()
                     .ok_or_else(|| XmlError::Malformed("unexpected closing tag".into()))?;
@@ -1486,12 +1942,19 @@ fn parse_xml_impl<'a>(
                     &mut budget,
                     &mut stream,
                     &mut alternates,
+                    if PROJECT { &plain_blanks.items } else { &[] },
                 )?;
+                if PROJECT {
+                    plain_blanks.clear();
+                }
                 if declares_namespaces {
                     resolver.pop();
                 }
             }
             Event::Text(text) => {
+                if PROJECT {
+                    restore_plain_blanks(&mut stack, &mut plain_blanks, &mut budget)?;
+                }
                 if text.as_ref().contains("]]>") {
                     return Err(XmlError::Malformed(
                         "literal ]]> in XML character data".into(),
@@ -1510,6 +1973,9 @@ fn parse_xml_impl<'a>(
                 }
             }
             Event::CData(text) => {
+                if PROJECT {
+                    restore_plain_blanks(&mut stack, &mut plain_blanks, &mut budget)?;
+                }
                 let text = text.xml10_content();
                 append_text(
                     &mut stack,
@@ -1519,6 +1985,9 @@ fn parse_xml_impl<'a>(
                 )?
             }
             Event::GeneralRef(reference) => {
+                if PROJECT {
+                    restore_plain_blanks(&mut stack, &mut plain_blanks, &mut budget)?;
+                }
                 if let Some(ch) = reference
                     .resolve_char_ref()
                     .map_err(|e| XmlError::Malformed(e.to_string()))?
@@ -1939,6 +2408,323 @@ mod tests {
         assert_eq!(children[3].namespace(), None);
         assert_eq!(children[4].namespace(), Some("urn:default"));
         assert_eq!(root.child("c").unwrap().namespace(), Some("urn:outer"));
+    }
+
+    fn reconstruct_projected_row(row: &XmlNode, blanks: &[ProjectedBlank<'_>]) -> XmlNode {
+        let namespace = row.namespace().unwrap();
+        let mut row = row.clone();
+        for blank in blanks {
+            match blank {
+                ProjectedBlank::Single(blank) => row.children.push(blank.to_xml_node(namespace)),
+                ProjectedBlank::Span(span) => row.children.extend(
+                    span.addresses()
+                        .map(|address| span.to_xml_node(namespace, address)),
+                ),
+            }
+        }
+        row
+    }
+
+    #[test]
+    fn projected_styled_blanks_reconstruct_rows_and_preserve_xml_limits() {
+        let xml = format!(
+            r#"<s:worksheet xmlns:s="{SPREADSHEET_NS}" xmlns:u="urn:vendor"><s:sheetData><s:row r="1"><s:c r="A1" s="0"/><s:c r="B1" s="1"/><s:c r="C1" s="1"/><u:item/><s:c r="D1" s="2"/><s:c r="E1" s="2"/></s:row><s:row r="2"><s:c r="A2" s="1"/>text<s:c r="B2" s="1"/><s:c r="C2" s="2"/></s:row></s:sheetData></s:worksheet>"#
+        );
+        let mut complete_rows = Vec::new();
+        let mut projected_rows = Vec::new();
+        let mut vendor_indices = Vec::new();
+        let mut projected_vendor_indices = Vec::new();
+        let limits = Limits::default();
+        let ordinary = parse_xml_rows_with_observer::<XmlError>(
+            xml.as_bytes(),
+            &limits,
+            |node| {
+                complete_rows.push(format!("{node:?}"));
+                Ok(())
+            },
+            |node, _| {
+                if node.namespace() == Some("urn:vendor") {
+                    vendor_indices.push(node.source_element_index());
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+        let projected = parse_worksheet_rows::<XmlError>(
+            xml.as_bytes(),
+            &limits,
+            |node, blanks| {
+                let reconstructed = reconstruct_projected_row(node, blanks);
+                assert_eq!(reconstructed.children.len() - node.children.len(), 2);
+                projected_rows.push(format!("{reconstructed:?}"));
+                Ok(())
+            },
+            |node, _| {
+                if node.namespace() == Some("urn:vendor") {
+                    projected_vendor_indices.push(node.source_element_index());
+                }
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(projected_rows, complete_rows);
+        assert_eq!(projected_vendor_indices, vendor_indices);
+        assert_eq!(projected.raw_elements, ordinary.raw_elements);
+        assert_eq!(projected.namespace_uris, ordinary.namespace_uris);
+        for limit in [1, 512, 1000, 2048, 3072, 4096, 5120, 6144, 8192, 16384] {
+            let limits = Limits {
+                max_xml_retained_bytes: limit,
+                ..Limits::default()
+            };
+            let ordinary = parse_xml_rows::<XmlError>(xml.as_bytes(), &limits, |_| Ok(()));
+            let projected = parse_worksheet_rows::<XmlError>(
+                xml.as_bytes(),
+                &limits,
+                |_, _| Ok(()),
+                |_, _| Ok(()),
+            );
+            assert_eq!(
+                ordinary.err().map(|e| e.to_string()),
+                projected.err().map(|e| e.to_string())
+            );
+        }
+    }
+
+    #[test]
+    fn projected_cells_keep_namespace_aliases_and_pretty_printed_order() {
+        let cases = [
+            (
+                format!(
+                    r#"<s:worksheet xmlns:s="{SPREADSHEET_NS}" xmlns:a="{SPREADSHEET_NS}"><s:sheetData><s:row><s:c r="A1" s="0"/><c r="B1" s="0"/><s:c r="C1" s="1"/><a:c r="D1" s="2"/></s:row></s:sheetData></s:worksheet>"#
+                ),
+                2,
+            ),
+            (
+                format!(
+                    r#"<worksheet xmlns="{SPREADSHEET_NS}"><sheetData><row><c r="A1" s="0"/><c r="B1" s="1"/><c r="C1" s="2"/></row></sheetData></worksheet>"#
+                ),
+                2,
+            ),
+            (
+                format!(
+                    r#"<long_prefix_worksheet:worksheet xmlns:long_prefix_worksheet="{SPREADSHEET_NS}"><long_prefix_worksheet:sheetData><long_prefix_worksheet:row><long_prefix_worksheet:c r="A1" s="0"/><long_prefix_worksheet:c r="B1" s="1"/></long_prefix_worksheet:row></long_prefix_worksheet:sheetData></long_prefix_worksheet:worksheet>"#
+                ),
+                1,
+            ),
+            (
+                format!(
+                    "<s:worksheet xmlns:s=\"{SPREADSHEET_NS}\"><s:sheetData><s:row>\n  <s:c r=\"A1\" s=\"0\"/>\n  <s:c r=\"B1\" s=\"1\"/>\r\n</s:row></s:sheetData></s:worksheet>"
+                ),
+                0,
+            ),
+        ];
+        for (xml, expected_blanks) in cases {
+            let mut reference = Vec::new();
+            let limits = Limits::default();
+            let ordinary = parse_xml_rows::<XmlError>(xml.as_bytes(), &limits, |row| {
+                reference.push(format!("{row:?}"));
+                Ok(())
+            })
+            .unwrap();
+            let mut rows = 0;
+            let projected = parse_worksheet_rows::<XmlError>(
+                xml.as_bytes(),
+                &limits,
+                |row, blanks| {
+                    let reconstructed = reconstruct_projected_row(row, blanks);
+                    assert_eq!(
+                        reconstructed.children.len() - row.children.len(),
+                        expected_blanks,
+                        "{xml}"
+                    );
+                    assert_eq!(format!("{reconstructed:?}"), reference[rows]);
+                    rows += 1;
+                    Ok(())
+                },
+                |_, _| Ok(()),
+            )
+            .unwrap();
+            assert_eq!(rows, 1);
+            assert_eq!(projected.raw_elements, ordinary.raw_elements);
+            assert_eq!(projected.namespace_uris, ordinary.namespace_uris);
+        }
+    }
+
+    #[test]
+    fn projected_spans_require_consecutive_canonical_references_and_identical_styles() {
+        let xml = format!(
+            r#"<worksheet xmlns="{SPREADSHEET_NS}"><sheetData><row r="77"><c r="A77" s="1"/><c r="Y77" s="001"/><c r="Z77" s="001"/><!-- no element ordinal --><c r="AA77" s="001"/><c r="AB77" s="1"/><c r="AC077" s="1"/><c r="AD77" s="1"/></row></sheetData></worksheet>"#
+        );
+        let limits = Limits::default();
+        let mut ordinary = None;
+        parse_xml_rows::<XmlError>(xml.as_bytes(), &limits, |row| {
+            ordinary = Some(format!("{row:?}"));
+            Ok(())
+        })
+        .unwrap();
+        parse_worksheet_rows::<XmlError>(
+            xml.as_bytes(),
+            &limits,
+            |row, blanks| {
+                let [
+                    ProjectedBlank::Span(span),
+                    ProjectedBlank::Single(spelling),
+                    ProjectedBlank::Single(invalid),
+                    ProjectedBlank::Single(gap),
+                ] = blanks
+                else {
+                    panic!("expected one span followed by three separate records");
+                };
+                assert_eq!(span.first.to_string(), "Y77");
+                assert_eq!(span.last_column, 27);
+                assert_eq!(span.style, "001");
+                assert_eq!(spelling.reference, "AB77");
+                assert_eq!(invalid.reference, "AC077");
+                assert_eq!(gap.reference, "AD77");
+                let reconstructed = reconstruct_projected_row(row, blanks);
+                assert_eq!(
+                    ordinary.as_deref(),
+                    Some(format!("{reconstructed:?}").as_str())
+                );
+                Ok(())
+            },
+            |_, _| Ok(()),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn exact_blank_scan_leaves_alternate_xml_to_the_reader() {
+        assert_eq!(
+            exact_plain_blank(r#"<s:c r="XY1048576" s="00001"/><!-- next -->"#, "s:c"),
+            Some(("XY1048576", "00001", "<!-- next -->"))
+        );
+        for lexical in [
+            r#"<a:c r="A1" s="1"/>"#,
+            r#"<s:c r='A1' s="1"/>"#,
+            r#"<s:c r="A1"  s="1"/>"#,
+            r#"<s:c r="A1" s="1" />"#,
+            r#"<s:c r="A1" s="1"/ >"#,
+            r#"<s:c r="A1" s="1"><v>3</v></s:c>"#,
+            r#"<s:c r="A1" s="1" t="n"/>"#,
+            r#"<s:c r="A1" s="12345678901"/>"#,
+            r#"<s:c r="Aé" s="1"/>"#,
+            r#"<s:c r="" s="1"/>"#,
+            r#"<s:c r="A1" s=""/>"#,
+        ] {
+            assert_eq!(exact_plain_blank(lexical, "s:c"), None, "{lexical}");
+        }
+    }
+
+    #[test]
+    fn exact_blank_run_preserves_later_errors_and_resource_observations() {
+        let prefix = format!(
+            r#"<s:worksheet xmlns:s="{SPREADSHEET_NS}" xmlns:a="{SPREADSHEET_NS}"><s:sheetData><s:row><s:c r="A1" s="0"/><s:c r="B1" s="0"/><s:c r="C1" s="0"/><s:c r="D1" s="0"/>"#
+        );
+        let close = "</s:row></s:sheetData></s:worksheet>";
+        for suffix in [
+            format!(r#"<a:c r="E1" s="1"/>{close}"#),
+            format!(r#"<s:c r="E1" s="1"><s:v>9</s:v></s:c>{close}"#),
+            format!(r#"<u:c r="E1" s="1"/>{close}"#),
+            format!(r#"<s:c r="E1" s="1" s="2"/>{close}"#),
+            format!(r#"<s:c r="E1" s="1"/ >{close}"#),
+            "</s:unknown></s:sheetData></s:worksheet>".into(),
+            String::new(),
+        ] {
+            let xml = format!("{prefix}{suffix}");
+            for nodes in [6, 7, 8, 64] {
+                let limits = Limits {
+                    max_xml_nodes: nodes,
+                    ..Limits::default()
+                };
+                let mut ordinary_rows = Vec::new();
+                let ordinary = parse_xml_rows::<XmlError>(xml.as_bytes(), &limits, |row| {
+                    ordinary_rows.push(format!("{row:?}"));
+                    Ok(())
+                });
+                let mut projected_rows = Vec::new();
+                let projected = parse_worksheet_rows::<XmlError>(
+                    xml.as_bytes(),
+                    &limits,
+                    |row, blanks| {
+                        let reconstructed = reconstruct_projected_row(row, blanks);
+                        projected_rows.push(format!("{reconstructed:?}"));
+                        Ok(())
+                    },
+                    |_, _| Ok(()),
+                );
+                assert_eq!(
+                    ordinary
+                        .map(|document| document.raw_elements)
+                        .map_err(|error| error.to_string()),
+                    projected
+                        .map(|document| document.raw_elements)
+                        .map_err(|error| error.to_string()),
+                    "{xml}"
+                );
+                assert_eq!(ordinary_rows, projected_rows, "{xml}");
+            }
+        }
+    }
+
+    #[test]
+    fn projected_blanks_keep_source_slices_after_repeated_utf8_and_utf16_boms() {
+        let xml = format!(
+            r#"<s:worksheet xmlns:s="{SPREADSHEET_NS}" xmlns:a="{SPREADSHEET_NS}"><s:sheetData><s:row><s:c r="A1" s="1"/><s:c r="B1" s="2"/><s:c r="C1" s="2"/><s:c r="D1" s="2"/><a:c r="E1" s="3"/></s:row></s:sheetData></s:worksheet>"#
+        );
+        let decoded = format!("\u{feff}\u{feff}{xml}");
+        let mut little = vec![0xff, 0xfe];
+        let mut big = vec![0xfe, 0xff];
+        for code in decoded.encode_utf16() {
+            little.extend_from_slice(&code.to_le_bytes());
+            big.extend_from_slice(&code.to_be_bytes());
+        }
+        let limits = Limits::default();
+        for bytes in [decoded.into_bytes(), little, big] {
+            let mut ordinary = Vec::new();
+            parse_xml_rows::<XmlError>(&bytes, &limits, |row| {
+                ordinary.push(format!("{row:?}"));
+                Ok(())
+            })
+            .unwrap();
+            let mut projected = Vec::new();
+            parse_worksheet_rows::<XmlError>(
+                &bytes,
+                &limits,
+                |row, blanks| {
+                    assert!(!blanks.is_empty());
+                    let restored = reconstruct_projected_row(row, blanks);
+                    projected.push(format!("{restored:?}"));
+                    Ok(())
+                },
+                |_, _| Ok(()),
+            )
+            .unwrap();
+            assert_eq!(projected, ordinary);
+        }
+    }
+
+    #[test]
+    fn worksheet_projection_hint_uses_bounded_windows_and_contiguous_blanks() {
+        let blank = br#"<x:c r="A1" s="0"/>"#;
+        let dense = br#"<x:c r="A1" s="0"><x:v>7</x:v></x:c>"#.repeat(2048);
+        assert!(!has_adjacent_styled_blanks(&dense));
+        assert!(!has_adjacent_styled_blanks(&blank.repeat(8)));
+        let mut pretty = blank.to_vec();
+        pretty.push(b'\n');
+        assert!(!has_adjacent_styled_blanks(&pretty.repeat(4096)));
+
+        let mut mixed = dense.clone();
+        let run = blank.repeat(32);
+        let middle = mixed.len() / 2;
+        mixed.splice(middle..middle, run);
+        assert!(has_adjacent_styled_blanks(&mixed));
+
+        let mut utf16 = Vec::from(b"\xff\xfe");
+        utf16.extend(blank.repeat(4096));
+        assert!(!has_adjacent_styled_blanks(&utf16));
+        utf16[..2].copy_from_slice(b"\xfe\xff");
+        assert!(!has_adjacent_styled_blanks(&utf16));
     }
 
     #[test]

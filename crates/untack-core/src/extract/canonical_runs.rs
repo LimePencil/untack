@@ -29,16 +29,20 @@ pub(super) struct BlankRun {
 
 impl SheetBlanks {
     pub(super) fn push(&mut self, address: CellAddress, style: u32) {
+        self.push_range(address, address.column(), style);
+    }
+
+    pub(super) fn push_range(&mut self, first: CellAddress, last_column: u32, style: u32) {
         if let Some(run) = self.runs.last_mut()
             && run.style == style
-            && run.first.row() == address.row()
-            && run.last_column + 1 == address.column()
+            && run.first.row() == first.row()
+            && run.last_column + 1 == first.column()
         {
-            run.last_column = address.column();
+            run.last_column = last_column;
         } else {
             self.runs.push(BlankRun {
-                first: address,
-                last_column: address.column(),
+                first,
+                last_column,
                 style,
             });
         }

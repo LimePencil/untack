@@ -2,12 +2,14 @@
 
 use std::{
     collections::BTreeMap,
+    fmt::Write as _,
     fs,
     io::{Cursor, Write},
     path::Path,
     sync::atomic::{AtomicU64, Ordering},
 };
 use untack_core::{
+    address::{CellAddress, MAX_COLUMNS},
     content::extract_saved_values_bytes,
     export::markdown,
     extract::{
@@ -128,10 +130,13 @@ fn canonical_output_restores_blank_runs_at_the_exact_byte_limit() {
         "xl/worksheets/sheet2.xml".into(),
         format!(r#"<worksheet xmlns="{MAIN}"><sheetData><row><c r="A1" s="0"/></row></sheetData></worksheet>"#),
     );
-    parts.insert(
-        "xl/worksheets/sheet3.xml".into(),
-        format!(r#"<worksheet xmlns="{MAIN}"><sheetData><row><c r="XFC1" s="1"/><c r="XFD1" s="1"/></row></sheetData></worksheet>"#),
-    );
+    let mut blank_sheet = format!(r#"<worksheet xmlns="{MAIN}"><sheetData><row>"#);
+    for column in MAX_COLUMNS - 63..=MAX_COLUMNS {
+        let address = CellAddress::new(1, column).unwrap();
+        write!(&mut blank_sheet, r#"<c r="{address}" s="1"/>"#).unwrap();
+    }
+    blank_sheet.push_str("</row></sheetData></worksheet>");
+    parts.insert("xl/worksheets/sheet3.xml".into(), blank_sheet);
     parts.insert(
         "xl/worksheets/_rels/sheet2.xml.rels".into(),
         format!(r#"<Relationships xmlns="{PACKAGE_REL}"><Relationship Id="comments" Type="{REL}/comments" Target="../comments1.xml"/></Relationships>"#),
@@ -148,7 +153,7 @@ fn canonical_output_restores_blank_runs_at_the_exact_byte_limit() {
         let workbook = extract_path_with_options(path, &limits, options).unwrap();
         assert_eq!(workbook.sheets[1].cells[0].comments[0].text, "Saved");
         assert_eq!(workbook.sheets[0].cells.len(), 12);
-        assert_eq!(workbook.sheets[2].cells.len(), 2);
+        assert_eq!(workbook.sheets[2].cells.len(), 64);
         let canonical = untack_core::query::bounded_json(&workbook, 1_000_000).unwrap();
         let mut snapshot = extract_canonical_path(path, &limits, options).unwrap();
         assert_eq!(snapshot.status(), workbook.extraction_status);
@@ -586,6 +591,55 @@ fn duplicate_cell_errors_include_preceding_styled_blanks() {
 }
 
 #[test]
+fn trailing_styled_blanks_keep_high_column_duplicates_and_limit_order() {
+    let first_blank = MAX_COLUMNS - 63;
+    let first_duplicate = MAX_COLUMNS - 3;
+    let mut row =
+        String::from(r#"<sheetData><row r="3"><c r="XFD3"><v>9</v></c><c r="XFA3"><v>9</v></c>"#);
+    for column in first_blank..=MAX_COLUMNS {
+        let address = CellAddress::new(3, column).unwrap();
+        write!(&mut row, r#"<c r="{address}" s="0"/>"#).unwrap();
+    }
+    row.push_str("</row></sheetData>");
+    let mut parts = parts(&row);
+    inventory_styles(&mut parts);
+    let bytes = bytes(parts);
+    for (limits, message) in [
+        (Limits::default(), "duplicate cell XFA3"),
+        (
+            Limits {
+                max_cells: u64::from(2 + first_duplicate - first_blank),
+                ..Limits::default()
+            },
+            "cells",
+        ),
+    ] {
+        let expected = extract_bytes(bytes.clone(), &limits)
+            .unwrap_err()
+            .to_string();
+        assert!(expected.contains(message), "{expected}");
+        assert_eq!(
+            inventory_from_bytes(&bytes, &limits)
+                .unwrap_err()
+                .to_string(),
+            expected,
+        );
+        with_workbook_file(&bytes, |path| {
+            let canonical = extract_canonical_path(path, &limits, ExtractOptions::default())
+                .err()
+                .unwrap();
+            assert_eq!(canonical.to_string(), expected);
+            for cells_only in [true, false] {
+                let range = extract_range_read_path(path, "A3", cells_only, &limits)
+                    .err()
+                    .unwrap();
+                assert_eq!(range.to_string(), expected);
+            }
+        });
+    }
+}
+
+#[test]
 fn comments_and_raw_cell_metadata_keep_canonical_sheet_inventory() {
     let mut parts = parts(
         r#"<sheetData><row r="1"><c r="A1" s="0"/><c r="G1" s="0" cm="3"><v>3</v></c><c r="H1" s="0"><v>4</v></c></row></sheetData>"#,
@@ -617,6 +671,40 @@ fn comments_and_raw_cell_metadata_keep_canonical_sheet_inventory() {
         inventory_from_bytes(&bytes, &limits).unwrap(),
         SheetInventory::from(&canonical)
     );
+}
+
+#[test]
+fn oversized_sampleable_worksheet_reports_the_xml_part_limit() {
+    let mut sheet = String::from("<sheetData><row r=\"1\">");
+    for column in 1..=2048 {
+        let address = untack_core::address::CellAddress::new(1, column).unwrap();
+        sheet.push_str(&format!(r#"<c r="{address}" s="0"/>"#));
+    }
+    sheet.push_str("</row></sheetData>");
+    let mut workbook = parts(&sheet);
+    inventory_styles(&mut workbook);
+    let part_bytes = workbook["xl/worksheets/sheet1.xml"].len() as u64;
+    assert!(part_bytes > 32 * 1024);
+    let bytes = bytes(workbook);
+    let limits = Limits {
+        max_xml_part_bytes: part_bytes,
+        ..Limits::default()
+    };
+    assert_eq!(
+        inventory_from_bytes(&bytes, &limits).unwrap().sheets[0].stored_cell_count,
+        2048
+    );
+    let limits = Limits {
+        max_xml_part_bytes: part_bytes - 1,
+        ..limits
+    };
+    assert!(matches!(
+        inventory_from_bytes(&bytes, &limits),
+        Err(PackageError::Xml(XmlError::Limit(error)))
+            if error.resource == "XML part bytes"
+                && error.limit == part_bytes - 1
+                && error.actual == part_bytes
+    ));
 }
 
 #[test]
