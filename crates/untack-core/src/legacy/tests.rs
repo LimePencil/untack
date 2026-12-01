@@ -445,6 +445,100 @@ fn disordered_biff_cells_preserve_values_evidence_and_sorted_addresses() {
 }
 
 #[test]
+fn snapshots_release_unique_scalar_cells_after_validating_records() {
+    let mut packed = vec![4, 0, 0, 0, 0, 0];
+    packed.extend(22u32.to_le_bytes());
+    packed.extend([0, 0]);
+    let mut blank = [0; 6];
+    blank[0] = 4;
+    let label = record(0x0204, &[9, 0, 0, 0, 0, 0, 1, 0, 0, b'x']);
+    let stream = biff8_stream(
+        Vec::new(),
+        vec![
+            numeric(8, 0, 9.),
+            numeric(0, 0, 1.),
+            record(0x00bd, &packed),
+            record(0x0201, &blank),
+            numeric(7, 0, 8.),
+            label,
+        ],
+        0,
+    );
+    let source = SourceFile {
+        sha256: FileHash::parse(&"ab".repeat(32)).unwrap(),
+        size_bytes: stream.len() as u64,
+        file_name: None,
+    };
+    let mut omitted = BTreeMap::new();
+    let compact = parse_stream_with_pivots(
+        &stream,
+        "Workbook",
+        source.clone(),
+        &Limits::default(),
+        Instant::now(),
+        None,
+        ExtractOptions {
+            cell_retention: Some(CellRetention::Range("A1".parse().unwrap())),
+            omitted_cells: Some(&mut omitted),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut expected = parse(&stream);
+    expected.sheets[0]
+        .cells
+        .retain(|cell| cell.address.row() <= 5);
+    assert_eq!(compact, expected);
+    assert_eq!(omitted, BTreeMap::from([(0, 3)]));
+
+    omitted.clear();
+    let inventory = parse_stream_with_pivots(
+        &stream,
+        "Workbook",
+        source.clone(),
+        &Limits::default(),
+        Instant::now(),
+        None,
+        ExtractOptions {
+            cell_retention: Some(CellRetention::Inventory),
+            omitted_cells: Some(&mut omitted),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    expected.sheets[0]
+        .cells
+        .retain(|cell| cell.address.row() == 5);
+    assert_eq!(inventory, expected);
+    assert_eq!(omitted, BTreeMap::from([(0, 4)]));
+
+    let limits = Limits {
+        max_cells: 4,
+        ..Limits::default()
+    };
+    let consume = |options| {
+        parse_stream_with_pivots(
+            &stream,
+            "Workbook",
+            source.clone(),
+            &limits,
+            Instant::now(),
+            None,
+            options,
+        )
+        .unwrap_err()
+        .to_string()
+    };
+    assert_eq!(
+        consume(ExtractOptions {
+            cell_retention: Some(CellRetention::Range("A1".parse().unwrap())),
+            ..Default::default()
+        }),
+        consume(ExtractOptions::default())
+    );
+}
+
+#[test]
 fn same_xf_blank_reconciliation_preserves_both_sources_in_either_order() {
     let blank = record(0x201, &[0; 6]);
     let number = numeric(0, 0, 4.);

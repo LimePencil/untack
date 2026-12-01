@@ -239,12 +239,20 @@ pub fn extract_bytes(
     extract_bytes_with_options(bytes, file_name, limits, ExtractOptions::default())
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
+pub(crate) enum CellRetention {
+    Inventory,
+    Range(CellRange),
+}
+
+#[derive(Default)]
 pub(crate) struct ExtractOptions<'a> {
     pub include_charts: bool,
     pub recover_value_columns: bool,
     pub sheet_indices: Option<&'a [u32]>,
     pub sheet_limit: Option<NonZeroU32>,
+    pub cell_retention: Option<CellRetention>,
+    pub omitted_cells: Option<&'a mut BTreeMap<u32, u64>>,
 }
 
 pub(crate) fn extract_bytes_with_options(
@@ -381,7 +389,7 @@ fn parse_stream_with_pivots(
     limits: &Limits,
     started: Instant,
     pivot_streams: Option<&BTreeMap<String, Vec<u8>>>,
-    options: ExtractOptions<'_>,
+    mut options: ExtractOptions<'_>,
 ) -> Result<Workbook, PackageError> {
     let mut budget = Budget {
         limits,
@@ -1131,6 +1139,7 @@ fn parse_stream_with_pivots(
                     shared: &shared,
                     styles: &workbook.styles,
                     recover_value_columns: options.recover_value_columns,
+                    cell_retention: options.cell_retention,
                 },
                 &sheet_context,
                 &mut sheet,
@@ -1156,6 +1165,11 @@ fn parse_stream_with_pivots(
             )?;
             counts
         };
+        if counts.omitted_cells != 0
+            && let Some(omitted) = options.omitted_cells.as_deref_mut()
+        {
+            omitted.insert(sheet.order, counts.omitted_cells);
+        }
         if info.kind == 0
             && let Some(Some((defined_name_index, range))) = filter_names.get(&order).copied()
             && let Some(custom_view_filter_ranges) = &counts.custom_view_filter_ranges
@@ -2097,6 +2111,7 @@ fn insert_cell(
 
 #[derive(Default)]
 struct SheetFeatureCounts {
+    omitted_cells: u64,
     notes: usize,
     unsupported_notes: usize,
     links: usize,

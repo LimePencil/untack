@@ -1,7 +1,8 @@
 use super::{
-    Budget, SheetCells, SheetFeatureCounts, auto_filters, comments, coordinate, data_tables,
-    drawing_text, encrypted_filepass, error_value, formula, formula_groups, group_coverage,
-    hyperlinks, insert_cell, modern_substream_end, native_tables, physical_cell, pivots,
+    Budget, CellRetention, SheetCells, SheetFeatureCounts, auto_filters, comments, coordinate,
+    data_tables, drawing_text, encrypted_filepass, error_value, formula, formula_groups,
+    group_coverage, hyperlinks, insert_cell, modern_substream_end, native_tables, physical_cell,
+    pivots,
     record::{Record, exact, malformed, read_f64, read_u16, read_u32},
     rk_number, row_repeats, scalar_number, sheet_rules, strings, unsupported,
 };
@@ -15,7 +16,7 @@ use crate::{
     },
     package::PackageError,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) struct SheetSources<'a> {
     pub(super) stream: &'a [u8],
@@ -23,6 +24,7 @@ pub(super) struct SheetSources<'a> {
     pub(super) shared: &'a strings::SharedStrings,
     pub(super) styles: &'a Styles,
     pub(super) recover_value_columns: bool,
+    pub(super) cell_retention: Option<CellRetention>,
 }
 
 enum FormulaSequence {
@@ -102,6 +104,91 @@ fn cells_are_in_order(
     Ok(true)
 }
 
+fn duplicate_addresses(
+    records: &[Record<'_>],
+    cell8: bool,
+    retention: CellRetention,
+    budget: &Budget<'_>,
+) -> Result<Option<Vec<CellAddress>>, PackageError> {
+    let mut addresses = Vec::new();
+    let remaining = budget.limits.max_cells.saturating_sub(budget.cells);
+    for (index, record) in records.iter().enumerate() {
+        if index % 1024 == 0 {
+            budget.time()?;
+        }
+        let multiple = matches!(record.id, 0x00bd | 0x00be);
+        if !multiple && !single_cell_record(record.id) {
+            continue;
+        }
+        let Ok((first, _, header)) = coordinate(record.data, cell8) else {
+            return Ok(None);
+        };
+        let last = if multiple {
+            let last_column = u32::from(u16::from_le_bytes(*record.data.last_chunk().unwrap())) + 1;
+            let Ok(last) = CellAddress::new(first.row(), last_column) else {
+                return Ok(None);
+            };
+            let stride = if record.id == 0x00bd { 6 } else { 2 };
+            if last < first
+                || (!cell8 && last_column > 256)
+                || record.data.len()
+                    != header + (last_column - first.column() + 1) as usize * stride
+            {
+                return Ok(None);
+            }
+            last
+        } else {
+            first
+        };
+        if matches!(retention, CellRetention::Range(range) if range.contains(first) && range.contains(last))
+        {
+            continue;
+        }
+        let count = last.column() - first.column() + 1;
+        if addresses.len() as u64 + u64::from(count) > remaining {
+            return Ok(None);
+        }
+        addresses.extend(
+            (first.column()..=last.column())
+                .map(|column| CellAddress::new(first.row(), column).unwrap()),
+        );
+    }
+    addresses.sort_unstable();
+    budget.time()?;
+    let mut duplicates = Vec::new();
+    for pair in addresses.windows(2) {
+        if pair[0] == pair[1] && duplicates.last() != Some(&pair[0]) {
+            duplicates.push(pair[0]);
+        }
+    }
+    Ok(Some(duplicates))
+}
+
+struct RetainedCells {
+    scope: CellRetention,
+    duplicates: Vec<CellAddress>,
+    comment_addresses: BTreeSet<CellAddress>,
+    omitted: u64,
+}
+
+impl RetainedCells {
+    fn omit(&mut self, address: CellAddress, sheet: &mut Sheet) -> bool {
+        if matches!(self.scope, CellRetention::Range(range) if range.contains(address))
+            || self.comment_addresses.contains(&address)
+            || self.duplicates.binary_search(&address).is_ok()
+        {
+            return false;
+        }
+        sheet.observed_bounds = Some(
+            sheet
+                .observed_bounds
+                .map_or(CellRange::single(address), |bounds| bounds.include(address)),
+        );
+        self.omitted += 1;
+        true
+    }
+}
+
 pub(super) fn parse_sheet(
     records: &[Record<'_>],
     sources: SheetSources<'_>,
@@ -116,6 +203,7 @@ pub(super) fn parse_sheet(
         shared,
         styles,
         recover_value_columns,
+        cell_retention,
     } = sources;
     let cell8 = formula_context.cell8;
     let features = WorksheetRecordFeatures::detect(records, budget)?;
@@ -149,14 +237,35 @@ pub(super) fn parse_sheet(
     };
     let check_arrays = cell8 && groups.has_incomplete_arrays();
     let check_tables = cell8 && tables.has_incomplete_tables();
-    let mut cells = SheetCells::new(
-        has_repeats
-            || check_arrays
-            || check_tables
-            || groups.has_unlinked()
-            || tables.has_unlinked()
-            || !cells_are_in_order(records, cell8, budget)?,
-    );
+    let later_cell_checks = has_repeats
+        || check_arrays
+        || check_tables
+        || groups.has_unlinked()
+        || tables.has_unlinked();
+    let ordered = !later_cell_checks && cells_are_in_order(records, cell8, budget)?;
+    let mut cells = SheetCells::new(!ordered);
+    let mut retention = if let Some(scope) = cell_retention
+        && (!cell8 || matches!(scope, CellRetention::Range(_)))
+        && !later_cell_checks
+        && !recover_value_columns
+        && let Some(duplicates) = if ordered {
+            Some(Vec::new())
+        } else {
+            duplicate_addresses(records, cell8, scope, budget)?
+        } {
+        Some(RetainedCells {
+            scope,
+            duplicates,
+            comment_addresses: extracted_comments
+                .comments
+                .iter()
+                .map(|note| note.address)
+                .collect(),
+            omitted: 0,
+        })
+    } else {
+        None
+    };
     // Physical offsets survive repeated copies, including chains.
     let mut repeat_sources = row_repeats::SourceContext::default();
     let mut formula_sequence = FormulaSequence::NoFormula;
@@ -714,6 +823,16 @@ pub(super) fn parse_sheet(
                     None,
                 )?;
                 cell.formula = formula_data.map(Box::new);
+                if (matches!(record.id, 0x0203 | 0x027e)
+                    || (!cell8
+                        && matches!(record.id, 0x00fd | 0x0204 | 0x0201 | 0x00d6)
+                        && cell.stored.rich_text.is_none()))
+                    && retention
+                        .as_mut()
+                        .is_some_and(|retention| retention.omit(cell.address, sheet))
+                {
+                    continue;
+                }
                 insert_cell(&mut cells, cell, cell8, stream, sheet, budget)?;
             }
             0x00bd | 0x00be => {
@@ -769,6 +888,13 @@ pub(super) fn parse_sheet(
                         budget,
                         Some(at..at + stride),
                     )?;
+                    if (record.id == 0x00bd || !cell8)
+                        && retention
+                            .as_mut()
+                            .is_some_and(|retention| retention.omit(cell.address, sheet))
+                    {
+                        continue;
+                    }
                     insert_cell(&mut cells, cell, cell8, stream, sheet, budget)?;
                 }
                 if has_repeats {
@@ -1029,6 +1155,7 @@ pub(super) fn parse_sheet(
         );
     }
     Ok(SheetFeatureCounts {
+        omitted_cells: retention.map_or(0, |retention| retention.omitted),
         notes: extracted_comments.observed_notes,
         unsupported_notes: extracted_comments.unsupported_notes,
         links: extracted_links.observed_links,
