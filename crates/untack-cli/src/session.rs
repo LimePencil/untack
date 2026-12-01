@@ -19,7 +19,8 @@ use untack_core::{
     limits::Limits,
     model::{ExtractionStatus, Workbook},
     query::{
-        self, FindRequest, InspectRequest, QueryOptions, RangeReader, ReadRequest, ResponseStatus,
+        self, FindPager, FindRequest, InspectRequest, QueryOptions, RangeReader, ReadRequest,
+        ResponseStatus,
     },
 };
 
@@ -111,6 +112,7 @@ fn sheet_args(sheet: Option<String>, sheet_id: Option<String>) -> Result<SheetAr
 fn response(
     workbook: &Workbook,
     range_reader: &mut RangeReader<'_>,
+    find_pager: &mut FindPager<'_>,
     chunk_pager: &mut ChunkPager<'_>,
     limits: &Limits,
     line: &[u8],
@@ -224,9 +226,9 @@ fn response(
                     .map(query::SheetSelector::Id);
                 query::find_with_annotations(workbook, &request, limits, selector)
             } else if exact_id {
-                query::find_by_sheet_id(workbook, &request, limits)
+                find_pager.find_by_sheet_id(&request, limits)
             } else {
-                query::find(workbook, &request, limits)
+                find_pager.find(&request, limits)
             }
         }
         Request::Read {
@@ -322,6 +324,7 @@ pub fn run(
     let mut count = 0;
     let mut line = Vec::new();
     let mut range_reader = RangeReader::new(&workbook);
+    let mut find_pager = FindPager::new(&workbook);
     let mut chunk_pager = ChunkPager::new(&workbook);
     loop {
         line.clear();
@@ -344,6 +347,7 @@ pub fn run(
         let bytes = match response(
             &workbook,
             &mut range_reader,
+            &mut find_pager,
             &mut chunk_pager,
             &limits,
             &line,

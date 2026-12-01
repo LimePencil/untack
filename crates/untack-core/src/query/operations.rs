@@ -3,7 +3,7 @@ use crate::{
     address::CellAddress,
     annotations::{self, Annotation, AnnotationSelection},
     limits::Limits,
-    model::{Cell, CellValue, RawValue, Workbook},
+    model::{Cell, CellValue, RawValue, Sheet, Workbook},
 };
 use serde::Serialize;
 use serde_json::json;
@@ -194,6 +194,7 @@ pub(super) struct FindMatcher<'a> {
     query: Cow<'a, str>,
     case_sensitive: bool,
     include_formulas: bool,
+    ascii_lowercase: String,
 }
 
 impl<'a> FindMatcher<'a> {
@@ -206,22 +207,28 @@ impl<'a> FindMatcher<'a> {
             },
             case_sensitive: request.case_sensitive,
             include_formulas: request.include_formulas,
+            ascii_lowercase: String::new(),
         }
     }
 
-    fn matches_literal(&self, text: &str) -> bool {
+    fn matches_literal(&mut self, text: &str) -> bool {
         if self.case_sensitive
             || text
                 .bytes()
                 .all(|byte| byte.is_ascii() && !byte.is_ascii_uppercase())
         {
             text.contains(self.query.as_ref())
+        } else if text.len() <= 4096 && text.is_ascii() {
+            self.ascii_lowercase.clear();
+            self.ascii_lowercase.push_str(text);
+            self.ascii_lowercase.make_ascii_lowercase();
+            self.ascii_lowercase.contains(self.query.as_ref())
         } else {
             text.to_lowercase().contains(self.query.as_ref())
         }
     }
 
-    fn value_matches(&self, value: &CellValue) -> bool {
+    fn value_matches(&mut self, value: &CellValue) -> bool {
         match value {
             CellValue::String(value) | CellValue::Error(value) | CellValue::Date(value) => {
                 self.matches_literal(value)
@@ -234,8 +241,8 @@ impl<'a> FindMatcher<'a> {
         }
     }
 
-    pub(super) fn matching_fields(&self, cell: &Cell) -> Vec<&'static str> {
-        let mut fields = Vec::new();
+    pub(super) fn matching_fields(&mut self, cell: &Cell) -> MatchFields {
+        let mut fields = MatchFields::default();
         let (value, raw, field, raw_field) = if let Some(formula) = &cell.formula {
             (
                 formula.cache.value.as_ref(),
@@ -279,6 +286,23 @@ impl<'a> FindMatcher<'a> {
     }
 }
 
+#[derive(Default)]
+pub(super) struct MatchFields {
+    fields: [&'static str; 3],
+    count: usize,
+}
+
+impl MatchFields {
+    fn push(&mut self, field: &'static str) {
+        self.fields[self.count] = field;
+        self.count += 1;
+    }
+
+    pub(super) fn as_slice(&self) -> &[&'static str] {
+        &self.fields[..self.count]
+    }
+}
+
 fn nearby(anchor: CellAddress, cell: CellAddress, radius: u32) -> bool {
     anchor.row().abs_diff(cell.row()) <= radius && anchor.column().abs_diff(cell.column()) <= radius
 }
@@ -292,7 +316,7 @@ pub fn find(
     limits: &Limits,
 ) -> Result<QueryResponse, QueryError> {
     let selector = request.sheet.as_deref().map(SheetSelector::NameOrId);
-    find_selected(workbook, request, limits, selector, false)
+    find_selected(workbook, request, limits, selector, false, None)
 }
 
 /// Run a literal search with `request.sheet` matched only against stable IDs.
@@ -303,7 +327,7 @@ pub fn find_by_sheet_id(
     limits: &Limits,
 ) -> Result<QueryResponse, QueryError> {
     let selector = request.sheet.as_deref().map(SheetSelector::Id);
-    find_selected(workbook, request, limits, selector, false)
+    find_selected(workbook, request, limits, selector, false, None)
 }
 
 /// Run a literal search over cell evidence and saved comment or drawing text.
@@ -316,7 +340,105 @@ pub fn find_with_annotations(
     selector: Option<SheetSelector<'_>>,
 ) -> Result<QueryResponse, QueryError> {
     let selector = selector.or_else(|| request.sheet.as_deref().map(SheetSelector::NameOrId));
-    find_selected(workbook, request, limits, selector, true)
+    find_selected(workbook, request, limits, selector, true, None)
+}
+
+/// Page through repeated evidence searches on one immutable workbook.
+pub struct FindPager<'a> {
+    workbook: &'a Workbook,
+    hits: Option<FindHits<'a>>,
+}
+
+impl<'a> FindPager<'a> {
+    /// Start a pager without scanning any cells.
+    pub fn new(workbook: &'a Workbook) -> Self {
+        Self {
+            workbook,
+            hits: None,
+        }
+    }
+
+    /// Match `request.sheet` against exact sheet names or stable IDs.
+    pub fn find(
+        &mut self,
+        request: &FindRequest,
+        limits: &Limits,
+    ) -> Result<QueryResponse, QueryError> {
+        let selector = request.sheet.as_deref().map(SheetSelector::NameOrId);
+        self.find_selected(request, limits, selector)
+    }
+
+    /// Match `request.sheet` only against stable IDs.
+    pub fn find_by_sheet_id(
+        &mut self,
+        request: &FindRequest,
+        limits: &Limits,
+    ) -> Result<QueryResponse, QueryError> {
+        let selector = request.sheet.as_deref().map(SheetSelector::Id);
+        self.find_selected(request, limits, selector)
+    }
+
+    fn find_selected(
+        &mut self,
+        request: &FindRequest,
+        limits: &Limits,
+        selector: Option<SheetSelector<'_>>,
+    ) -> Result<QueryResponse, QueryError> {
+        find_selected(
+            self.workbook,
+            request,
+            limits,
+            selector,
+            false,
+            Some(&mut self.hits),
+        )
+    }
+}
+
+struct SheetHits<'a> {
+    sheet: &'a Sheet,
+    matches: Vec<(&'a Cell, MatchFields)>,
+}
+
+struct FindHits<'a> {
+    request_hash: String,
+    sheets: Vec<SheetHits<'a>>,
+    count: usize,
+}
+
+// Bound retained match records even for searches matching most cells.
+const MAX_CACHED_FIND_HITS: usize = 8192;
+
+fn add_match(
+    page: &mut Page<'_>,
+    sheet: &Sheet,
+    cells: &OrderedCells<'_>,
+    visibility: &VisibilityIndex,
+    cell: &Cell,
+    fields: &MatchFields,
+    radius: u32,
+) -> Result<(), QueryError> {
+    let workbook = page.workbook;
+    page.add_lazy("match", cell_source(workbook, sheet, cell), || {
+        let min_row = cell.address.row().saturating_sub(radius);
+        let max_row = cell.address.row().saturating_add(radius);
+        let context: Vec<_> = cells
+            .iter(Some(min_row..=max_row))
+            .filter(|other| {
+                other.address != cell.address
+                    && nearby(cell.address, other.address, radius)
+                    && visibility.address_visible(other.address)
+            })
+            .map(|other| {
+                let source = cell_source(workbook, sheet, other).into_owned();
+                json!({ "source": source, "cell": other })
+            })
+            .collect();
+        Ok(json!({
+            "sheet_name": sheet.name, "matched_fields": fields.as_slice(),
+            "cell": cell, "context": context
+        }))
+    })
 }
 
 #[derive(Serialize)]
@@ -336,12 +458,13 @@ struct AnnotationMatch<'a> {
     text: &'a str,
 }
 
-fn find_selected(
-    workbook: &Workbook,
+fn find_selected<'a>(
+    workbook: &'a Workbook,
     request: &FindRequest,
     limits: &Limits,
     selector: Option<SheetSelector<'_>>,
     include_annotations: bool,
+    memo: Option<&mut Option<FindHits<'a>>>,
 ) -> Result<QueryResponse, QueryError> {
     if request.query.is_empty() {
         return Err(QueryError::new("empty_query", "query must not be empty"));
@@ -395,7 +518,37 @@ fn find_selected(
             "selected sheet is hidden; remove --exclude-hidden to retrieve it",
         ));
     }
-    let matcher = FindMatcher::new(request);
+    if let Some(memo) = memo.as_deref().and_then(Option::as_ref)
+        && memo.request_hash == page.request_hash
+    {
+        page.check_time()?;
+        for hits in &memo.sheets {
+            let visibility =
+                VisibilityIndex::new(hits.sheet, request.options.include_hidden, || {
+                    page.check_time()
+                })?;
+            let cells = OrderedCells::Stored(&hits.sheet.cells);
+            for (cell, fields) in &hits.matches {
+                add_match(
+                    &mut page,
+                    hits.sheet,
+                    &cells,
+                    &visibility,
+                    cell,
+                    fields,
+                    request.context_radius,
+                )?;
+            }
+        }
+        return page.finish();
+    }
+
+    let mut pending = memo.is_some().then(|| FindHits {
+        request_hash: page.request_hash.clone(),
+        sheets: Vec::new(),
+        count: 0,
+    });
+    let mut matcher = FindMatcher::new(request);
     for sheet in ordered_sheets(workbook).into_iter().filter(|sheet| {
         selected.is_none_or(|selected| selected.id == sheet.id)
             && sheet_visible(sheet, &request.options)
@@ -403,32 +556,37 @@ fn find_selected(
         let visibility =
             VisibilityIndex::new(sheet, request.options.include_hidden, || page.check_time())?;
         let cells = OrderedCells::new(&sheet.cells);
+        let mut sheet_matches = Vec::new();
+        if matches!(cells, OrderedCells::Reordered(_)) {
+            pending = None;
+        }
         for cell in cells.iter(None) {
             page.check_time()?;
             if !visibility.address_visible(cell.address) {
                 continue;
             }
             let fields = matcher.matching_fields(cell);
-            if fields.is_empty() {
+            if fields.as_slice().is_empty() {
                 continue;
             }
-            page.add_lazy("match", cell_source(workbook, sheet, cell), || {
-                let min_row = cell.address.row().saturating_sub(request.context_radius);
-                let max_row = cell.address.row().saturating_add(request.context_radius);
-                let context: Vec<_> = cells
-                    .iter(Some(min_row..=max_row))
-                    .filter(|other| {
-                        other.address != cell.address
-                            && nearby(cell.address, other.address, request.context_radius)
-                            && visibility.address_visible(other.address)
-                    })
-                    .map(|other| {
-                        let source = cell_source(workbook, sheet, other).into_owned();
-                        json!({ "source": source, "cell": other })
-                    })
-                    .collect();
-                Ok(json!({ "sheet_name": sheet.name, "matched_fields": fields, "cell": cell, "context": context }))
-            })?;
+            add_match(
+                &mut page,
+                sheet,
+                &cells,
+                &visibility,
+                cell,
+                &fields,
+                request.context_radius,
+            )?;
+            if let Some(snapshot) = &mut pending {
+                if snapshot.count == MAX_CACHED_FIND_HITS {
+                    pending = None;
+                    sheet_matches.clear();
+                } else {
+                    snapshot.count += 1;
+                    sheet_matches.push((cell, fields));
+                }
+            }
         }
         if include_annotations {
             annotations::visit(
@@ -458,8 +616,20 @@ fn find_selected(
                 },
             )?;
         }
+        if let Some(snapshot) = &mut pending
+            && !sheet_matches.is_empty()
+        {
+            snapshot.sheets.push(SheetHits {
+                sheet,
+                matches: sheet_matches,
+            });
+        }
     }
-    page.finish()
+    let response = page.finish()?;
+    if let Some(memo) = memo {
+        *memo = pending.filter(|_| response.continuation.is_some());
+    }
+    Ok(response)
 }
 
 /// Return explicit stored cells inside an A1 range first, then relevant metadata.
