@@ -1,7 +1,7 @@
 //! Content-based OOXML identification and bounded ZIP access.
 //!
 //! The original compressed bytes are retained. Every member is checked once by
-//! streaming decompression, and individual parts are loaded only on demand.
+//! streaming decompression before the package is opened.
 
 use crate::{
     limits::{LimitError, Limits},
@@ -30,6 +30,9 @@ const WORKBOOK_PART: &str = "xl/workbook.xml";
 const WORKBOOK_RELS: &str = "xl/_rels/workbook.xml.rels";
 const CONTENT_TYPES_PART: &str = "[Content_Types].xml";
 const ROOT_RELS: &str = "_rels/.rels";
+const MAX_OPENING_CACHE_INPUT_BYTES: u64 = 32 * 1024;
+const MAX_OPENING_CACHE_BYTES: u64 = 32 * 1024;
+const MAX_OPENING_CACHE_PARTS: usize = 32;
 const WORKSHEET_CONTENT_TYPE: &str =
     "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
 const CHARTSHEET_CONTENT_TYPE: &str =
@@ -212,9 +215,15 @@ impl Package {
         let mut declared_expanded = 0u64;
         let mut declared_compressed = 0u64;
         let mut actual_expanded = 0u64;
+        let mut opening_parts = BTreeMap::new();
+        let mut cache_remaining = if input_bytes <= MAX_OPENING_CACHE_INPUT_BYTES {
+            MAX_OPENING_CACHE_BYTES.min(limits.max_xml_retained_bytes)
+        } else {
+            0
+        };
         for index in 0..archive.len() {
             limits.check_processing_time(started)?;
-            let (name, expanded_bytes, compressed_bytes, directory, data_start) = {
+            let (name, expanded_bytes, compressed_bytes, directory, data_start, compression) = {
                 let file = archive.by_index_raw(index).map_err(zip_error)?;
                 if file.encrypted() {
                     return Err(unsupported(
@@ -250,13 +259,17 @@ impl Package {
                 let start = file
                     .data_start()
                     .ok_or_else(|| malformed("missing ZIP member data offset"))?;
-                (name, file.size(), file.compressed_size(), directory, start)
+                (
+                    name,
+                    file.size(),
+                    file.compressed_size(),
+                    directory,
+                    start,
+                    file.compression(),
+                )
             };
             if !matches!(
-                archive
-                    .by_index_data(index)
-                    .map_err(zip_error)?
-                    .compression(),
+                compression,
                 zip::CompressionMethod::Stored | zip::CompressionMethod::Deflated
             ) {
                 return Err(unsupported(
@@ -302,15 +315,25 @@ impl Package {
                 return Err(malformed("duplicate or case-ambiguous ZIP member name"));
             }
             let mut file = archive.by_index(index).map_err(zip_error)?;
+            let mut retained = (!directory
+                && compression == zip::CompressionMethod::Deflated
+                && (1..=cache_remaining).contains(&expanded_bytes)
+                && opening_parts.len() < MAX_OPENING_CACHE_PARTS
+                && (name.eq_ignore_ascii_case(CONTENT_TYPES_PART) || is_relationship_part(&name)))
+            .then(|| Vec::with_capacity(expanded_bytes as usize));
             let actual = stream_member(
                 &mut file,
-                None,
+                retained.as_mut(),
                 expanded_bytes,
                 limits.max_part_bytes,
                 limits.max_expanded_bytes.saturating_sub(actual_expanded),
                 started,
                 limits,
             )?;
+            if let Some(bytes) = retained {
+                cache_remaining -= actual;
+                opening_parts.insert(index, bytes);
+            }
             actual_expanded = actual_expanded
                 .checked_add(actual)
                 .ok_or_else(|| malformed("ZIP expanded size overflow"))?;
@@ -345,10 +368,20 @@ impl Package {
             compatibility_warnings,
             unaddressable_external_relationship_sources: BTreeSet::new(),
         };
+        let mut read_opening_part = |package: &Self, name: &str| {
+            package.check_elapsed()?;
+            let (_, part) = package
+                .part(name)
+                .ok_or_else(|| PackageError::MissingPart(name.to_owned()))?;
+            match opening_parts.remove(&part.index) {
+                Some(bytes) => Ok(bytes),
+                None => package.read_part_data(part),
+            }
+        };
         let has_types = package.contains(CONTENT_TYPES_PART);
         if has_types {
             package.content_types =
-                parse_content_types(&package.read_part(CONTENT_TYPES_PART)?, limits)?;
+                parse_content_types(&read_opening_part(&package, CONTENT_TYPES_PART)?, limits)?;
         } else if !package.contains(WORKBOOK_PART) {
             return Err(unsupported(
                 PackageFormat::ZipWithoutWorkbook,
@@ -382,7 +415,7 @@ impl Package {
                     limits,
                 )?;
             }
-            let relationship_bytes = package.read_part(&part)?;
+            let relationship_bytes = read_opening_part(&package, &part)?;
             let allow_unaddressable_external_path = package.content_type(&source)
                 == Some(
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml",
@@ -811,6 +844,10 @@ impl Package {
         let (_, part) = self
             .part(name)
             .ok_or_else(|| PackageError::MissingPart(name.to_owned()))?;
+        self.read_part_data(part)
+    }
+
+    fn read_part_data(&self, part: &Part) -> Result<Vec<u8>, PackageError> {
         let mut archive = self.archive.borrow_mut();
         let mut file = archive.by_index(part.index).map_err(zip_error)?;
         let mut output = Vec::new();
@@ -892,7 +929,9 @@ fn stream_member(
             .ok_or_else(|| malformed("expanded size overflow"))?;
         Limits::check("actual part bytes", actual, part_limit)?;
         Limits::check("actual remaining expanded bytes", actual, remaining_total)?;
-        if let Some(data) = &mut output {
+        if let Some(data) = &mut output
+            && actual <= declared
+        {
             data.extend_from_slice(&buffer[..count]);
         }
     }
@@ -1367,6 +1406,21 @@ mod tests {
         let rels = package.relationships("xl/workbook.xml").unwrap();
         assert_eq!(rels[0].target_mode, TargetMode::External);
         assert!(rels[0].resolved_target.is_none());
+    }
+
+    #[test]
+    fn opening_relationship_parts_must_pass_crc_before_parsing() {
+        let mut bytes = minimal(&[("_rels/test.xml.rels", b"<invalid relationship XML")]);
+        let central = bytes
+            .windows(4)
+            .rposition(|window| window == b"PK\x01\x02")
+            .unwrap();
+        let local =
+            u32::from_le_bytes(bytes[central + 42..central + 46].try_into().unwrap()) as usize;
+        bytes[central + 16] ^= 1;
+        bytes[local + 14] ^= 1;
+        let error = Package::from_bytes(bytes, &Limits::default()).unwrap_err();
+        assert!(error.to_string().contains("ZIP decompression/CRC failed"));
     }
 
     #[test]
