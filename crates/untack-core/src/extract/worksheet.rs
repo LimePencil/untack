@@ -723,10 +723,15 @@ fn parse_row(
             None => CellRange::single(cell_address),
         });
         if let Some(cell) = cell {
-            if let SheetBlankRetention::Inventory(count) = blank_retention
-                && can_omit_parsed_inventory_number(&cell, inputs.styles)
+            if blank_retention.may_omit(cell_address)
+                && !matches!(blank_retention, SheetBlankRetention::Canonical(_))
+                && can_omit_parsed_number(&cell, inputs.styles)
             {
-                *count += 1;
+                if let SheetBlankRetention::Inventory(count)
+                | SheetBlankRetention::RangeWithCounts { omitted: count, .. } = blank_retention
+                {
+                    *count += 1;
+                }
             } else {
                 sheet.cells.push(cell);
             }
@@ -735,7 +740,7 @@ fn parse_row(
     Ok(())
 }
 
-fn can_omit_parsed_inventory_number(cell: &Cell, styles: &Styles) -> bool {
+fn can_omit_parsed_number(cell: &Cell, styles: &Styles) -> bool {
     if !matches!(cell.stored.value, Some(CellValue::Number(_)))
         || cell.formula.is_some()
         || cell.metadata.is_some()
@@ -884,7 +889,7 @@ pub(super) fn parse_sheet(
         styles,
         formats: workbook_styles.number_formats(),
     };
-    // A comments part can attach a comment to a styled blank.
+    // A comments part can attach a comment to a cell that would otherwise be omitted.
     let mut blank_retention = if !matches!(budget.styled_blanks, StyledBlankRetention::All)
         && !package
             .relationships_for(&sheet.part)
