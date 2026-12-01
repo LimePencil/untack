@@ -655,6 +655,10 @@ fn parse_row(
         } else {
             None
         };
+        let omit_number = blank_style.is_none()
+            && !matches!(blank_retention, SheetBlankRetention::Canonical(_))
+            && blank_retention.may_omit(cell_address)
+            && charge_omitted_number(node, inputs, budget)?;
         let mut parse = || {
             parse_cell(
                 node,
@@ -682,14 +686,14 @@ fn parse_row(
                 None
             }
             (
-                Some(_),
+                _,
                 SheetBlankRetention::Inventory(count)
                 | SheetBlankRetention::RangeWithCounts { omitted: count, .. },
-            ) => {
+            ) if blank_style.is_some() || omit_number => {
                 *count += 1;
                 None
             }
-            (Some(_), SheetBlankRetention::Range(_)) => None,
+            (_, SheetBlankRetention::Range(_)) if blank_style.is_some() || omit_number => None,
             _ => Some(parse()?),
         };
         if cell_address.row() != index {
@@ -780,6 +784,62 @@ fn compact_blank_style(node: &XmlNode, inputs: &CellInputs<'_>) -> Option<u32> {
         .number_format_id
         .is_none_or(|id| id <= 163 && inputs.formats.definition(id).is_none()))
     .then_some(index)
+}
+
+fn charge_omitted_number(
+    node: &XmlNode,
+    inputs: &CellInputs<'_>,
+    budget: &mut Budget<'_>,
+) -> Result<bool, PackageError> {
+    let [value] = node.children.as_slice() else {
+        return Ok(false);
+    };
+    if value.text.len() > 64
+        || value.local_name() != "v"
+        || !spreadsheet(value)
+        || !value.children.is_empty()
+    {
+        return Ok(false);
+    }
+    let kind = node.attr("t");
+    if !matches!(kind, None | Some("n")) || node.attr("cm").is_some() || node.attr("vm").is_some() {
+        return Ok(false);
+    }
+    let Some(lexical_style) = node.attr("s").filter(|style| style.len() <= 16) else {
+        return Ok(false);
+    };
+    let Some(index) = super::parse_uint(lexical_style) else {
+        return Ok(false);
+    };
+    let Some(format) = inputs.styles.cell_formats.get(index as usize) else {
+        return Ok(false);
+    };
+    if !matches!(
+        base_number_format(format, &inputs.styles.cell_style_formats),
+        BaseNumberFormat::Direct
+    ) || !matches!(scalar_text(&value.text).parse::<f64>(), Ok(number) if number.is_finite())
+    {
+        return Ok(false);
+    }
+    let definition = format
+        .number_format_id
+        .and_then(|id| inputs.formats.definition(id));
+    if definition.is_none() && format.number_format_id.is_some_and(|id| id > 163) {
+        return Ok(false);
+    }
+    // Match parse_cell's accounting, including the lexical unsigned zero
+    // spelling and custom format text. Only the unneeded allocations differ.
+    budget.text(&value.text)?;
+    if let Some(kind) = kind {
+        budget.text(kind)?;
+    }
+    if index == 0 && scalar_text(lexical_style).starts_with('-') {
+        budget.text(lexical_style)?;
+    }
+    if let Some(definition) = definition {
+        budget.text(&definition.format_code)?;
+    }
+    Ok(true)
 }
 
 fn worksheet_merge(

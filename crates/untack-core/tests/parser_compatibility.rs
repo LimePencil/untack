@@ -256,7 +256,7 @@ fn sheet_inventory_counts_styled_numbers_and_matches_extraction_limits() {
         r#"<dimension ref="A3"/>
         <cols><col min="3" max="3" style="2"/></cols>
         <sheetData>
-          <row r="8"><c r="XFD8" s="1" t="n"><v>60</v></c></row>
+          <row r="8"><c r="K8" s="4" t="n"><v> +60.0 </v></c><c r="XFD8" s="-0" t="n"><v>60</v></c></row>
           <row r="3"><c r="J3" s="3"><v>4</v></c><c r="A3" s="0"><v>10.125</v></c><c s="1"><v>0</v></c>
             <c r="C3"><v>1</v></c><c r="D3" s="2"><v>2</v></c><c r="E3" s="99"><v>3</v></c>
             <c r="F3" s="1" cm="3"><v>5</v></c><c r="G3" s="1"><f t="shared" ref="G3:H3" si="7">A3+1</f><v>11</v></c>
@@ -270,7 +270,13 @@ fn sheet_inventory_counts_styled_numbers_and_matches_extraction_limits() {
         &mut parts,
         "xl/styles.xml",
         "</cellXfs>",
-        r#"<xf xfId="0" applyNumberFormat="0"/>"#,
+        r#"<xf xfId="0" applyNumberFormat="0"/><xf numFmtId="164"/>"#,
+    );
+    append(
+        &mut parts,
+        "xl/styles.xml",
+        "</styleSheet>",
+        r#"<numFmts count="1"><numFmt numFmtId="164" formatCode="0.0000"/></numFmts>"#,
     );
 
     let bytes = bytes(parts);
@@ -278,7 +284,7 @@ fn sheet_inventory_counts_styled_numbers_and_matches_extraction_limits() {
     let canonical = extract_bytes(bytes.clone(), &limits).unwrap();
     let expected = SheetInventory::from(&canonical);
     assert_eq!(inventory_from_bytes(&bytes, &limits).unwrap(), expected);
-    assert_eq!(expected.sheets[0].stored_cell_count, 11);
+    assert_eq!(expected.sheets[0].stored_cell_count, 12);
     assert_eq!(expected.sheets[0].merged_range_count, 1);
     assert_eq!(
         expected.sheets[0].observed_bounds.unwrap().to_string(),
@@ -320,14 +326,14 @@ fn sheet_inventory_counts_styled_numbers_and_matches_extraction_limits() {
 #[test]
 fn duplicate_cell_errors_include_preceding_off_range_numbers() {
     let mut parts = parts(
-        r#"<sheetData><row r="3"><c r="B3" s="0"><v>2</v></c><c r="A3" s="1"><v>1</v></c><c><v>3</v></c></row></sheetData>"#,
+        r#"<sheetData><row r="3"><c r="XFD3" s="0"><v>2</v></c><c r="XFC3" s="1"><v>1</v></c><c><v>3</v></c></row></sheetData>"#,
     );
     inventory_styles(&mut parts);
     let bytes = bytes(parts);
     let limits = Limits::default();
     let error = inventory_from_bytes(&bytes, &limits).unwrap_err();
     assert!(matches!(error, PackageError::MalformedPackage(_)));
-    assert!(error.to_string().contains("duplicate cell B3"));
+    assert!(error.to_string().contains("duplicate cell XFD3"));
     with_workbook_file(&bytes, |path| {
         for cells_only in [true, false] {
             let actual = extract_range_read_path(path, "A3", cells_only, &limits)
