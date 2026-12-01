@@ -8,7 +8,7 @@ use std::mem::ManuallyDrop;
 use untack_core::{
     chunks::{self, ChunkError, ChunkPageError, ChunkPageRequest, ChunkSelection},
     extract::{
-        ExtractOptions, extract_canonical_path, extract_cells_read_path, extract_path_with_options,
+        ExtractOptions, extract_canonical_path, extract_path_with_options, extract_range_read_path,
         extract_sheet_inventory_path,
     },
     limits::Limits,
@@ -195,12 +195,12 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             file,
             sheet,
             range,
-            cells_only: true,
+            cells_only,
             output,
         } = cli.command
     {
         let snapshot = ManuallyDrop::new(
-            extract_cells_read_path(file, &range, &limits)
+            extract_range_read_path(file, &range, cells_only, &limits)
                 .map_err(|error| ("extraction_failed".into(), error.to_string()))?,
         );
         let selector = sheet.selector().expect("read requires a sheet selector");
