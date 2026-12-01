@@ -198,14 +198,18 @@ pub(super) fn resolve_inherited_formats(
     let mut columns = vec![ColumnStyle::Unspecified; crate::address::MAX_COLUMNS as usize + 1];
     for col in &sheet.columns {
         if let Some(index) = col.style_index {
-            for column in col.first..=col.last {
+            let slots = &mut columns[col.first as usize..=col.last as usize];
+            for chunk in slots.chunks_mut(TIME_CHECK_INTERVAL as usize) {
                 budget.check_time()?;
-                let slot = &mut columns[column as usize];
-                *slot = match *slot {
-                    ColumnStyle::Unspecified => ColumnStyle::Index(index),
-                    ColumnStyle::Index(old) if old == index => *slot,
-                    ColumnStyle::Index(_) | ColumnStyle::Conflicting => ColumnStyle::Conflicting,
-                };
+                for slot in chunk {
+                    *slot = match *slot {
+                        ColumnStyle::Unspecified => ColumnStyle::Index(index),
+                        ColumnStyle::Index(old) if old == index => *slot,
+                        ColumnStyle::Index(_) | ColumnStyle::Conflicting => {
+                            ColumnStyle::Conflicting
+                        }
+                    };
+                }
             }
         }
     }
