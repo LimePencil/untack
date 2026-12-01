@@ -748,9 +748,7 @@ fn parse_row_cells<'a, T: Into<RowCell<'a>>>(
                 mark(features, "typed_values", &sheet.part, false);
                 marked = true;
             }
-            for _ in first.column() + 1..=duplicate.unwrap_or(last) {
-                budget.cell()?;
-            }
+            budget.span_cells(u64::from(duplicate.unwrap_or(last) - first.column()))?;
             if let Some(column) = duplicate {
                 let address = CellAddress::new(index, column).expect("projected duplicate address");
                 return Err(malformed(format!(
