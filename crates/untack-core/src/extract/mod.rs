@@ -35,7 +35,9 @@ mod worksheet;
 
 #[doc(hidden)]
 pub use canonical_runs::{CanonicalOutput, CanonicalSnapshot, extract_canonical_path};
-pub use read_cells::{CellsReadSnapshot, extract_cells_read_path};
+pub use read_cells::{
+    CellsReadSnapshot, RangeReadSnapshot, extract_cells_read_path, extract_range_read_path,
+};
 pub use sheet_inventory::{
     SheetInventory, SheetInventorySnapshot, SheetSummary, extract_sheet_inventory_path,
 };
@@ -54,6 +56,10 @@ enum StyledBlankRetention {
     All,
     Inventory(BTreeMap<u32, u64>),
     Range(CellRange),
+    RangeWithCounts {
+        range: CellRange,
+        omitted: BTreeMap<u32, u64>,
+    },
     Canonical(BTreeMap<u32, SheetBlanks>),
 }
 

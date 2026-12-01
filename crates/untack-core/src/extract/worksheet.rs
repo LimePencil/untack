@@ -548,6 +548,7 @@ enum SheetBlankRetention {
     All,
     Inventory(u64),
     Range(CellRange),
+    RangeWithCounts { range: CellRange, omitted: u64 },
     Canonical(SheetBlanks),
 }
 
@@ -555,7 +556,7 @@ impl SheetBlankRetention {
     fn may_omit(&self, address: CellAddress) -> bool {
         match self {
             Self::All => false,
-            Self::Range(range) => !range.contains(address),
+            Self::Range(range) | Self::RangeWithCounts { range, .. } => !range.contains(address),
             Self::Inventory(_) | Self::Canonical(_) => true,
         }
     }
@@ -680,7 +681,11 @@ fn parse_row(
                 blanks.push(cell_address, style);
                 None
             }
-            (Some(_), SheetBlankRetention::Inventory(count)) => {
+            (
+                Some(_),
+                SheetBlankRetention::Inventory(count)
+                | SheetBlankRetention::RangeWithCounts { omitted: count, .. },
+            ) => {
                 *count += 1;
                 None
             }
@@ -890,6 +895,12 @@ pub(super) fn parse_sheet(
             StyledBlankRetention::All => SheetBlankRetention::All,
             StyledBlankRetention::Inventory(_) => SheetBlankRetention::Inventory(0),
             StyledBlankRetention::Range(range) => SheetBlankRetention::Range(*range),
+            StyledBlankRetention::RangeWithCounts { range, .. } => {
+                SheetBlankRetention::RangeWithCounts {
+                    range: *range,
+                    omitted: 0,
+                }
+            }
             StyledBlankRetention::Canonical(_) => {
                 SheetBlankRetention::Canonical(SheetBlanks::default())
             }
@@ -1083,8 +1094,12 @@ pub(super) fn parse_sheet(
     }
     match (&mut budget.styled_blanks, blank_retention) {
         (StyledBlankRetention::Inventory(counts), SheetBlankRetention::Inventory(count))
-            if count != 0 =>
-        {
+        | (
+            StyledBlankRetention::RangeWithCounts {
+                omitted: counts, ..
+            },
+            SheetBlankRetention::RangeWithCounts { omitted: count, .. },
+        ) if count != 0 => {
             counts.insert(sheet.order, count);
         }
         (StyledBlankRetention::Canonical(sheets), SheetBlankRetention::Canonical(mut blanks))

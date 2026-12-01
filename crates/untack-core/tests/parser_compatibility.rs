@@ -12,7 +12,8 @@ use untack_core::{
     export::markdown,
     extract::{
         ExtractOptions, SheetInventory, extract_bytes, extract_canonical_path,
-        extract_cells_read_path, extract_path_with_options, extract_sheet_inventory_path,
+        extract_cells_read_path, extract_path_with_options, extract_range_read_path,
+        extract_sheet_inventory_path,
     },
     limits::Limits,
     model::{
@@ -387,6 +388,104 @@ fn cell_range_read_preserves_explicit_blanks_and_outside_formula_dependencies() 
         .err()
         .unwrap();
     assert_eq!(actual.to_string(), expected.to_string());
+}
+
+#[test]
+fn fixed_range_read_preserves_metadata_and_every_continuation() {
+    let mut parts = parts(
+        r#"<dimension ref="A2:B3"/>
+        <sheetFormatPr zeroHeight="1"/>
+        <cols><col min="2" max="2" hidden="1"/></cols>
+        <sheetData>
+          <row r="2" hidden="0"><c r="D2" s="1"/><c r="A2" s="0"/><c r="B2"><v>2</v></c></row>
+          <row r="3" hidden="1"><c r="A3" s="1"/></row>
+          <row r="500"><c r="A500" s="0"/><c r="B500" s="99"/></row>
+        </sheetData>
+        <mergeCells><mergeCell ref="A2:B2"/></mergeCells>"#,
+    );
+    inventory_styles(&mut parts);
+    append(
+        &mut parts,
+        "xl/workbook.xml",
+        "</sheets>",
+        r#"<sheet name="Comments" sheetId="2" r:id="comments-sheet" state="hidden"/>"#,
+    );
+    append(
+        &mut parts,
+        "xl/_rels/workbook.xml.rels",
+        "</Relationships>",
+        &format!(
+            r#"<Relationship Id="comments-sheet" Type="{REL}/worksheet" Target="worksheets/sheet2.xml"/>"#
+        ),
+    );
+    parts.insert(
+        "xl/worksheets/sheet2.xml".into(),
+        format!(r#"<worksheet xmlns="{MAIN}"><sheetData><row r="500"><c r="A500" s="0"/></row></sheetData></worksheet>"#),
+    );
+    parts.insert(
+        "xl/worksheets/_rels/sheet2.xml.rels".into(),
+        format!(r#"<Relationships xmlns="{PACKAGE_REL}"><Relationship Id="comments" Type="{REL}/comments" Target="../comments1.xml"/></Relationships>"#),
+    );
+    parts.insert(
+        "xl/comments1.xml".into(),
+        format!(r#"<comments xmlns="{MAIN}"><commentList><comment ref="A500"><text><t>Saved</t></text></comment></commentList></comments>"#),
+    );
+
+    with_workbook_file(&bytes(parts), |path| {
+        let limits = Limits::default();
+        let workbook = extract_path_with_options(path, &limits, ExtractOptions::default()).unwrap();
+        let range = "A2:B3";
+        let snapshot = extract_range_read_path(path, range, false, &limits).unwrap();
+        for include_hidden in [true, false] {
+            for name in ["Evidence", "Comments", "Missing"] {
+                let mut request = ReadRequest {
+                    options: QueryOptions {
+                        include_hidden,
+                        page_size: 3,
+                        ..QueryOptions::default()
+                    },
+                    sheet: name.into(),
+                    range: range.parse().unwrap(),
+                    cells_only: false,
+                };
+                let selector = SheetSelector::NameOrId(name);
+                let mut summary_count_seen = None;
+                loop {
+                    let actual = snapshot.read(selector, request.options.clone(), &limits);
+                    match query::read(&workbook, &request, &limits) {
+                        Ok(expected) => {
+                            let actual = actual.unwrap();
+                            assert_eq!(
+                                query::bounded_json(&actual, limits.max_output_bytes).unwrap(),
+                                query::bounded_json(&expected, limits.max_output_bytes).unwrap(),
+                            );
+                            if let Some(item) =
+                                actual.items.iter().find(|item| item.kind == "sheet")
+                            {
+                                summary_count_seen = item.data["stored_cell_count"].as_u64();
+                            }
+                            request.options.continuation = expected.continuation;
+                            if request.options.continuation.is_none() {
+                                break;
+                            }
+                        }
+                        Err(expected) => {
+                            assert_eq!(actual.unwrap_err(), expected);
+                            break;
+                        }
+                    }
+                }
+                assert_eq!(
+                    summary_count_seen,
+                    match name {
+                        "Evidence" => Some(6),
+                        "Comments" if include_hidden => Some(1),
+                        _ => None,
+                    }
+                );
+            }
+        }
+    });
 }
 
 #[test]

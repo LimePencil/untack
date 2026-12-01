@@ -6,16 +6,21 @@ use crate::{
     package::PackageError,
     query::{self, QueryError, QueryOptions, QueryResponse, ReadRequest, SheetSelector},
 };
-use std::{path::Path, time::Instant};
+use std::{collections::BTreeMap, path::Path, time::Instant};
 
-/// Validated workbook state for a cells-only read of one fixed range.
-pub struct CellsReadSnapshot {
+/// Validated workbook state for a read of one fixed range.
+pub struct RangeReadSnapshot {
     workbook: Workbook,
     range: Result<CellRange, AddressError>,
+    cells_only: bool,
+    omitted: BTreeMap<u32, u64>,
 }
 
-impl CellsReadSnapshot {
-    /// Read cells in the range chosen at extraction time.
+/// Snapshot returned by the cells-only extraction entry point.
+pub type CellsReadSnapshot = RangeReadSnapshot;
+
+impl RangeReadSnapshot {
+    /// Read a page in the range chosen at extraction time.
     pub fn read(
         &self,
         selector: SheetSelector<'_>,
@@ -33,12 +38,9 @@ impl CellsReadSnapshot {
             options,
             sheet,
             range,
-            cells_only: true,
+            cells_only: self.cells_only,
         };
-        match selector {
-            SheetSelector::NameOrId(_) => query::read(&self.workbook, &request, limits),
-            SheetSelector::Id(_) => query::read_by_sheet_id(&self.workbook, &request, limits),
-        }
+        query::read_range_snapshot(&self.workbook, &request, limits, selector, &self.omitted)
     }
 }
 
@@ -49,13 +51,40 @@ pub fn extract_cells_read_path(
     range: &str,
     limits: &Limits,
 ) -> Result<CellsReadSnapshot, PackageError> {
+    extract_range_read_path(path, range, true, limits)
+}
+
+/// Validate a supported unencrypted spreadsheet for a fixed range read.
+/// Range errors are returned by [`RangeReadSnapshot::read`] after extraction.
+pub fn extract_range_read_path(
+    path: impl AsRef<Path>,
+    range: &str,
+    cells_only: bool,
+    limits: &Limits,
+) -> Result<RangeReadSnapshot, PackageError> {
     let started = Instant::now();
     limits.validate()?;
     let mut budget = Budget::new(limits, started);
     let range = range.parse();
     if let Ok(range) = range {
-        budget.styled_blanks = StyledBlankRetention::Range(range);
+        budget.styled_blanks = if cells_only {
+            StyledBlankRetention::Range(range)
+        } else {
+            StyledBlankRetention::RangeWithCounts {
+                range,
+                omitted: BTreeMap::new(),
+            }
+        };
     }
     let workbook = extract_path_with_budget(path.as_ref(), &mut budget)?;
-    Ok(CellsReadSnapshot { workbook, range })
+    let omitted = match budget.styled_blanks {
+        StyledBlankRetention::RangeWithCounts { omitted, .. } => omitted,
+        _ => BTreeMap::new(),
+    };
+    Ok(RangeReadSnapshot {
+        workbook,
+        range,
+        cells_only,
+        omitted,
+    })
 }
