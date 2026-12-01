@@ -31,6 +31,34 @@ enum FormulaSequence {
     AwaitingString(CellAddress),
 }
 
+#[derive(Default)]
+struct WorksheetRecordFeatures {
+    validations: bool,
+    pivots: bool,
+    comments: bool,
+    hyperlinks: bool,
+}
+
+impl WorksheetRecordFeatures {
+    fn detect(records: &[Record<'_>], budget: &Budget<'_>) -> Result<Self, PackageError> {
+        let mut features = Self::default();
+        for record in records {
+            budget.time()?;
+            match record.id {
+                0x01b2 | 0x01be => features.validations = true,
+                0x00b0 => features.pivots = true,
+                0x001c | 0x005d | 0x01b6 => features.comments = true,
+                0x01b8 | 0x0800 => features.hyperlinks = true,
+                _ => continue,
+            }
+            if features.validations && features.pivots && features.comments && features.hyperlinks {
+                break;
+            }
+        }
+        Ok(features)
+    }
+}
+
 fn single_cell_record(id: u16) -> bool {
     matches!(
         id,
@@ -90,22 +118,35 @@ pub(super) fn parse_sheet(
         recover_value_columns,
     } = sources;
     let cell8 = formula_context.cell8;
-    sheet_rules::extract(records, stream, stream_name, cell8, sheet, budget)?;
-    sheet_rules::decode_formulas(
-        sheet,
-        &formula::FormulaContext {
-            repeat_names: None,
-            repeat_links: None,
-            ..*formula_context
-        },
-        budget,
-    )?;
-    pivots::extract_sheet(records, stream, stream_name, cell8, sheet, budget)?;
-    let extracted_comments = comments::extract(records, cell8, stream_name, budget)?;
+    let features = WorksheetRecordFeatures::detect(records, budget)?;
+    if features.validations {
+        sheet_rules::extract(records, stream, stream_name, cell8, sheet, budget)?;
+        sheet_rules::decode_formulas(
+            sheet,
+            &formula::FormulaContext {
+                repeat_names: None,
+                repeat_links: None,
+                ..*formula_context
+            },
+            budget,
+        )?;
+    }
+    if features.pivots {
+        pivots::extract_sheet(records, stream, stream_name, cell8, sheet, budget)?;
+    }
+    let extracted_comments = if features.comments {
+        comments::extract(records, cell8, stream_name, budget)?
+    } else {
+        comments::ExtractedComments::default()
+    };
     let has_repeats = cell8 && records.iter().any(|record| record.id == 0xb002);
     let groups = formula_groups::extract(records, cell8, cell8, budget)?;
     let tables = data_tables::extract(records, cell8, cell8, budget)?;
-    let extracted_links = hyperlinks::extract(records, cell8, stream_name, budget)?;
+    let extracted_links = if features.hyperlinks {
+        hyperlinks::extract(records, cell8, stream_name, budget)?
+    } else {
+        hyperlinks::ExtractedHyperlinks::default()
+    };
     let check_arrays = cell8 && groups.has_incomplete_arrays();
     let check_tables = cell8 && tables.has_incomplete_tables();
     let mut cells = SheetCells::new(
