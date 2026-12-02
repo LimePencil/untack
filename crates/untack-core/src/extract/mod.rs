@@ -81,6 +81,7 @@ struct Budget<'a> {
     unavailable_optional_parts: BTreeSet<String>,
     observed_xml_parts: inventory::ObservedXmlParts,
     styled_blanks: StyledBlankRetention,
+    merge_counts: Option<BTreeMap<u32, usize>>,
     canonical_numbers_remaining: Option<u64>,
     canonical_compact_numbers: bool,
 }
@@ -101,6 +102,7 @@ impl<'a> Budget<'a> {
             unavailable_optional_parts: BTreeSet::new(),
             observed_xml_parts: inventory::ObservedXmlParts::default(),
             styled_blanks: StyledBlankRetention::All,
+            merge_counts: None,
             canonical_numbers_remaining: None,
             canonical_compact_numbers: false,
         }

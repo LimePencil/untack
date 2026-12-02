@@ -1264,8 +1264,8 @@ pub(super) fn parse_sheet(
     }
     .map_err(|error| global_time_error(error, budget));
     // Finish interpreting the worksheet itself before reading any related part.
-    let document = match parsed.and_then(|document| {
-        parse_worksheet_metadata(
+    let (document, merge_count) = match parsed.and_then(|document| {
+        let merge_count = parse_worksheet_metadata(
             &document.root,
             sheet,
             &cell_inputs,
@@ -1278,7 +1278,7 @@ pub(super) fn parse_sheet(
             &plain_merges,
         )?;
         singleton(&document.root, "hyperlinks")?;
-        Ok(document)
+        Ok((document, merge_count))
     }) {
         Err(
             cause @ (PackageError::Xml(XmlError::Malformed(_)) | PackageError::MalformedPackage(_)),
@@ -1437,6 +1437,11 @@ pub(super) fn parse_sheet(
         }
         _ => {}
     }
+    if merge_count != 0
+        && let Some(counts) = &mut budget.merge_counts
+    {
+        counts.insert(sheet.order, merge_count);
+    }
     Ok(SheetRead::Available(comment_parts, observed))
 }
 
@@ -1451,7 +1456,7 @@ fn parse_worksheet_metadata(
     prepared: Option<&crate::content::PreparedSheet>,
     blank_retention: &mut SheetBlankRetention,
     plain_merges: &PlainMergeRun,
-) -> Result<(), PackageError> {
+) -> Result<usize, PackageError> {
     budget.check_time()?;
     if root.local_name() != "worksheet" || !spreadsheet(root) {
         return Err(malformed(format!(
@@ -1548,31 +1553,35 @@ fn parse_worksheet_metadata(
         }
     }
     resolve_inherited_formats(sheet, inputs.styles, inputs.formats, budget, features)?;
+    let mut merge_count = 0;
     if let Some(merges) = singleton(root, "mergeCells")? {
+        let retain_merges = budget.merge_counts.is_none();
         let mut count = 0;
         for node in children(merges, "mergeCell") {
             budget.metadata_item()?;
             count += 1;
             if let Some(range) = worksheet_merge(required_attr(node, "ref")?, sheet, budget)? {
-                sheet.merges.push(MergedRange::new(range));
+                if retain_merges {
+                    sheet.merges.push(MergedRange::new(range));
+                }
+                merge_count += 1;
             }
             for &range in plain_merges.after(node) {
                 budget.metadata_item()?;
                 count += 1;
-                sheet.merges.push(MergedRange::new(range));
+                if retain_merges {
+                    sheet.merges.push(MergedRange::new(range));
+                }
+                merge_count += 1;
             }
         }
         count_hint(merges, count, &sheet.part, budget, &mut sheet.diagnostics)?;
         if count != 0 {
-            mark(
-                features,
-                "merged_ranges",
-                &sheet.part,
-                count != sheet.merges.len(),
-            );
+            mark(features, "merged_ranges", &sheet.part, count != merge_count);
         }
     }
-    sheet_rules::extract(root, sheet, budget, features)
+    sheet_rules::extract(root, sheet, budget, features)?;
+    Ok(merge_count)
 }
 
 fn parse_comments(

@@ -353,6 +353,77 @@ fn sheet_inventory_counts_styled_blanks_and_preserves_late_validation() {
 }
 
 #[test]
+fn sheet_inventory_counts_retained_merges_and_preserves_coverage() {
+    let bytes = bytes(parts(
+        r#"<sheetData/>
+        <mergeCells count="1">
+          <mergeCell ref="A1:B1"/>
+          <mergeCell ref="XFC2:XFE2"/>
+          <mergeCell ref="XFE3:XFF3"/>
+        </mergeCells>"#,
+    ));
+    let limits = Limits::default();
+    let canonical = extract_bytes(bytes.clone(), &limits).unwrap();
+    assert_eq!(
+        canonical.sheets[0]
+            .merges
+            .iter()
+            .map(|merge| merge.range.to_string())
+            .collect::<Vec<_>>(),
+        ["A1:B1", "XFC2:XFD2"],
+    );
+    for code in [
+        "clipped_merge_range",
+        "out_of_bounds_merge",
+        "declared_count_mismatch",
+    ] {
+        assert!(
+            canonical.sheets[0]
+                .diagnostics
+                .iter()
+                .any(|d| d.code == code)
+        );
+    }
+    assert_eq!(
+        status(&canonical, "merged_ranges"),
+        CoverageStatus::PresentButUnsupported
+    );
+    let inventory = inventory_from_bytes(&bytes, &limits).unwrap();
+    assert_eq!(inventory.sheets[0].merged_range_count, 2);
+    assert_eq!(inventory, SheetInventory::from(&canonical));
+
+    let mut limits = limits;
+    limits.max_metadata_items = 2;
+    let expected = extract_bytes(bytes.clone(), &limits)
+        .unwrap_err()
+        .to_string();
+    assert_eq!(
+        inventory_from_bytes(&bytes, &limits)
+            .unwrap_err()
+            .to_string(),
+        expected,
+    );
+}
+
+#[test]
+fn sheet_inventory_rejects_missing_and_malformed_merge_references() {
+    for merge in [r#"<mergeCell/>"#, r#"<mergeCell ref="A1:wrong"/>"#] {
+        let bytes = bytes(parts(&format!(
+            "<sheetData/><mergeCells>{merge}</mergeCells>"
+        )));
+        let limits = Limits::default();
+        let expected = extract_bytes(bytes.clone(), &limits).unwrap_err();
+        assert!(matches!(expected, PackageError::MalformedPackage(_)));
+        assert_eq!(
+            inventory_from_bytes(&bytes, &limits)
+                .unwrap_err()
+                .to_string(),
+            expected.to_string(),
+        );
+    }
+}
+
+#[test]
 fn sheet_inventory_counts_styled_numbers_and_matches_extraction_limits() {
     let mut parts = parts(
         r#"<dimension ref="A3"/>
