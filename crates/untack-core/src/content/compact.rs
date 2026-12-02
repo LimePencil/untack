@@ -97,7 +97,8 @@ pub(super) fn compact_sheet(
     let mut row_format = false;
     loop {
         check_time(limits, started)?;
-        let event_start = reader.buffer_position() as usize;
+        // The unread slice gives original byte offsets even when the reader consumed a BOM.
+        let event_start = bytes.len() - reader.get_ref().len();
         let (namespace, event) = reader
             .read_resolved_event()
             .map_err(|error| malformed(error.to_string()))?;
@@ -301,7 +302,7 @@ pub(super) fn compact_sheet(
                             )?;
                         }
                         output.extend_from_slice(&bytes[copied_to..event_start]);
-                        copied_to = reader.buffer_position() as usize;
+                        copied_to = bytes.len() - reader.get_ref().len();
                         omitted += 1;
                     }
                     // This bounded sample only selects the performance path.
