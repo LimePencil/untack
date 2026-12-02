@@ -10,6 +10,93 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 
 #[test]
+fn cached_extension_spans_preserve_sheet_visibility_and_page_boundaries() {
+    let limits = Limits::default();
+    let leaf = ExtensionElement {
+        name: ExtensionName {
+            namespace: Some("urn:test".into()),
+            local_name: "note".into(),
+        },
+        attributes: vec![],
+        text_segments: vec![ExtensionTextSegment {
+            before_child: 0,
+            text: "saved".into(),
+        }],
+        children: vec![],
+    };
+    for fragmented in [false, true] {
+        let mut book = workbook();
+        let mut hidden = Sheet::new("sheet:2", "Other", 1, "other.xml");
+        hidden.visibility = SheetVisibility::Hidden;
+        book.sheets.push(hidden);
+        let parts = ["workbook.xml", "other.xml", &book.sheets[0].part];
+        for index in 0..384 {
+            let mut element = leaf.clone();
+            if index % 37 == 0 {
+                element.children.push(leaf.clone());
+            }
+            let part = if fragmented {
+                index % 3
+            } else {
+                (index / 24) % 3
+            };
+            book.extension_content.push(ExtensionContent {
+                source_part: parts[part].to_string(),
+                source_element_index: index as u64 + 1,
+                ancestors: vec![],
+                namespace_bindings: Default::default(),
+                kind: ExtensionContentKind::Element,
+                element,
+            });
+        }
+        let mut reader = RangeReader::new(&book);
+        let mut previous_token = None;
+        for (sheet, include_hidden, range, size, text_limit, budget) in [
+            ("sheet:1", true, "A1:B1", 37, 256, 65_536),
+            ("sheet:1", true, "A1:A3", 11, 3, 5_600),
+            ("sheet:2", true, "A1:B1", 37, 256, 5_600),
+            ("sheet:1", false, "A1", 37, 256, 8_192),
+        ] {
+            let mut req = ReadRequest {
+                sheet: sheet.into(),
+                range: range.parse().unwrap(),
+                cells_only: false,
+                options: QueryOptions {
+                    include_hidden,
+                    page_size: size,
+                    text_limit,
+                    max_output_bytes: budget,
+                    ..Default::default()
+                },
+            };
+            if let Some(token) = previous_token.take() {
+                req.options.continuation = Some(token);
+                assert_eq!(
+                    reader.read_by_sheet_id(&req, &limits).unwrap_err().code,
+                    "changed_request"
+                );
+                req.options.continuation = None;
+            }
+            for page in 0..7 {
+                let expected = read_by_sheet_id(&book, &req, &limits).unwrap();
+                let cached = reader.read_by_sheet_id(&req, &limits).unwrap();
+                assert_eq!(
+                    serde_json::to_vec(&cached).unwrap(),
+                    serde_json::to_vec(&expected).unwrap()
+                );
+                if page == 0 {
+                    previous_token = expected.continuation.clone();
+                }
+                req.options.continuation = expected.continuation;
+                if req.options.continuation.is_none() {
+                    break;
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn shallow_projection_skips_collections_before_serializing_their_values() {
     struct Unserializable;
     impl Serialize for Unserializable {
@@ -128,8 +215,17 @@ fn extension_evidence_tracks_visible_and_selected_sheet_owners() {
                     namespace: Some("urn:test".into()),
                     local_name: "note".into(),
                 },
-                attributes: Vec::new(),
-                text_segments: Vec::new(),
+                attributes: vec![ExtensionAttribute {
+                    name: ExtensionName {
+                        namespace: None,
+                        local_name: "value".into(),
+                    },
+                    value: part.into(),
+                }],
+                text_segments: vec![ExtensionTextSegment {
+                    before_child: 0,
+                    text: "saved text".into(),
+                }],
                 children: Vec::new(),
             },
         })
@@ -159,9 +255,29 @@ fn extension_evidence_tracks_visible_and_selected_sheet_owners() {
         cells_only: false,
         options: QueryOptions::default(),
     };
+    let expected = read(&workbook, &read_request, &limits).unwrap();
     assert_eq!(
-        listed_parts(read(&workbook, &read_request, &limits).unwrap()),
+        listed_parts(expected.clone()),
         ["workbook.xml", "hidden.xml", "shared-comments.xml"]
+    );
+    // Single-item pages split each selected leaf's header, element, attribute
+    // and text. The hidden/visible ownership filter still determines the total.
+    let mut paged = read_request;
+    paged.options.page_size = 1;
+    let mut recovered = Vec::new();
+    loop {
+        let response = read(&workbook, &paged, &limits).unwrap();
+        assert_eq!(response.start_index, recovered.len() as u64);
+        assert_eq!(response.total_items, expected.total_items);
+        recovered.extend(response.items);
+        let Some(token) = response.continuation else {
+            break;
+        };
+        paged.options.continuation = Some(token);
+    }
+    assert_eq!(
+        serde_json::to_value(recovered).unwrap(),
+        serde_json::to_value(expected.items).unwrap()
     );
 }
 

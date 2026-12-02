@@ -130,7 +130,7 @@ fn inspect_workbook(
     if include_charts {
         page.coverage_details_operation = CHART_COVERAGE_OPERATION;
     }
-    add_workbook_metadata(&mut page, None, None)?;
+    add_workbook_metadata(&mut page, None, ExtensionRecords::Full)?;
     for part in &workbook.package_parts {
         page.add("package_part", document_source(workbook), part)?;
     }
@@ -646,7 +646,7 @@ pub fn read(
         SheetSelector::NameOrId(&request.sheet),
         None,
         None,
-        None,
+        ExtensionRecords::Full,
     )
 }
 
@@ -663,14 +663,16 @@ pub fn read_by_sheet_id(
         SheetSelector::Id(&request.sheet),
         None,
         None,
-        None,
+        ExtensionRecords::Full,
     )
 }
 
-/// Read ranges repeatedly from an immutable workbook, reusing cell order and visibility lookups.
+/// Read ranges repeatedly from an immutable workbook, reusing cell order,
+/// visibility lookups, and extension ownership for the selected sheet.
 pub struct RangeReader<'a> {
     workbook: &'a Workbook,
     cache: SheetQueryCache<'a>,
+    extension_index: ExtensionIndex,
 }
 
 impl<'a> RangeReader<'a> {
@@ -679,6 +681,7 @@ impl<'a> RangeReader<'a> {
         Self {
             workbook,
             cache: SheetQueryCache::default(),
+            extension_index: ExtensionIndex::default(),
         }
     }
 
@@ -713,7 +716,7 @@ impl<'a> RangeReader<'a> {
             selector,
             Some(&mut self.cache),
             None,
-            None,
+            ExtensionRecords::Cached(&mut self.extension_index),
         )
     }
 }
@@ -733,7 +736,7 @@ pub(crate) fn read_range_snapshot(
         selector,
         None,
         Some(omitted),
-        Some(repeated_rows),
+        ExtensionRecords::Range(repeated_rows),
     )
 }
 
@@ -744,7 +747,7 @@ fn read_selected<'a>(
     selector: SheetSelector<'_>,
     cache: Option<&mut SheetQueryCache<'a>>,
     omitted: Option<&BTreeMap<u32, u64>>,
-    repeated_rows: Option<&BTreeMap<usize, Vec<u64>>>,
+    extension_records: ExtensionRecords<'_>,
 ) -> Result<QueryResponse, QueryError> {
     let selected = selector.resolve(workbook);
     // OOXML cells always have explicit rows, so only metadata can change item offsets.
@@ -806,7 +809,7 @@ fn read_selected<'a>(
             metadata_operation: "read without --cells-only, or inspect".into(),
         });
     } else {
-        add_workbook_metadata(&mut page, Some(sheet), repeated_rows)?;
+        add_workbook_metadata(&mut page, Some(sheet), extension_records)?;
         let omitted_cells = omitted
             .and_then(|counts| counts.get(&sheet.order))
             .copied()
