@@ -213,6 +213,7 @@ struct CellInputs<'a> {
     strings: &'a [SharedString],
     styles: &'a Styles,
     formats: &'a NumberFormatIndex<'a>,
+    omit_default_shared_strings: bool,
 }
 
 fn escaped_formula_expression(
@@ -883,7 +884,13 @@ fn parse_row_cells<'a, T: Into<RowCell<'a>>>(
                     && !canonical
                     && blank_retention.may_omit(cell_address) =>
             {
-                charge_omitted_scalar(node, inputs, budget, omitted_unresolved_style)?
+                charge_omitted_scalar(
+                    node,
+                    inputs,
+                    inherited_row_style,
+                    budget,
+                    omitted_unresolved_style,
+                )?
             }
             _ => false,
         };
@@ -1047,6 +1054,7 @@ fn compact_style(lexical: &str, inputs: &CellInputs<'_>) -> Option<u32> {
 fn charge_omitted_scalar(
     node: &XmlNode,
     inputs: &CellInputs<'_>,
+    inherited_row_style: bool,
     budget: &mut Budget<'_>,
     omitted_unresolved_style: &mut bool,
 ) -> Result<bool, PackageError> {
@@ -1067,8 +1075,12 @@ fn charge_omitted_scalar(
     {
         return Ok(false);
     }
-    let Some(lexical_style) = node.attr("s").filter(|style| style.len() <= 16) else {
-        return Ok(false);
+    let lexical_style = match node.attr("s") {
+        Some(style) if style.len() <= 16 => style,
+        None if kind == Some("s") && inputs.omit_default_shared_strings && !inherited_row_style => {
+            "0"
+        }
+        _ => return Ok(false),
     };
     let Some(index) = super::parse_uint(lexical_style) else {
         return Ok(false);
@@ -1227,11 +1239,6 @@ pub(super) fn parse_sheet(
         .map_or(bytes.as_ref(), |prepared| prepared.bytes.as_slice());
     let mut remaining = remaining_xml_limits(budget)?;
     let mut row_ids = SeenIds::default();
-    let cell_inputs = CellInputs {
-        strings,
-        styles,
-        formats: workbook_styles.number_formats(),
-    };
     // A comments part can attach a comment to a cell that would otherwise be omitted.
     let mut blank_retention = if !matches!(budget.styled_blanks, StyledBlankRetention::All)
         && !package
@@ -1256,16 +1263,36 @@ pub(super) fn parse_sheet(
     } else {
         SheetBlankRetention::All
     };
+    let mut omit_default_shared_strings = false;
     let project_blanks = if prepared.is_none()
         && !matches!(blank_retention, SheetBlankRetention::All)
         && bytes.len() as u64 <= remaining.max_xml_part_bytes
     {
         budget.check_time()?;
         let present = crate::xml::has_adjacent_styled_blanks(bytes);
+        // Column definitions can follow sheetData. A UTF-8 document without
+        // the literal XML name "style" cannot contain a column style.
+        omit_default_shared_strings = !matches!(blank_retention, SheetBlankRetention::Canonical(_))
+            && !strings.is_empty()
+            && styles.cell_formats.first().is_some_and(|format| {
+                format.number_format_id.unwrap_or(0) == 0
+                    && matches!(
+                        base_number_format(format, &styles.cell_style_formats),
+                        BaseNumberFormat::Direct
+                    )
+            })
+            && workbook_styles.number_formats().definition(0).is_none()
+            && std::str::from_utf8(bytes).is_ok_and(|xml| !xml.contains("style"));
         remaining = remaining_xml_limits(budget)?;
         present
     } else {
         false
+    };
+    let cell_inputs = CellInputs {
+        strings,
+        styles,
+        formats: workbook_styles.number_formats(),
+        omit_default_shared_strings,
     };
     let mut omitted_unresolved_style = false;
     let mut on_row = |row: &XmlNode, trailing_blanks: &[ProjectedBlank<'_>]| {

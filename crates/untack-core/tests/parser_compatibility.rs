@@ -527,7 +527,7 @@ fn shared_string_workbook(last_cell: &str) -> Vec<u8> {
 
 #[test]
 fn shared_string_omission_preserves_inventory_range_and_text_limits() {
-    let bytes = shared_string_workbook("");
+    let bytes = shared_string_workbook(r#"<c r="G1" t="s"><v>0</v></c>"#);
     let limits = Limits::default();
     let canonical = extract_bytes(bytes.clone(), &limits).unwrap();
     assert_eq!(
@@ -609,6 +609,11 @@ fn invalid_shared_string_references_and_duplicates_survive_omission() {
             r#"<c r="F1" t="s" s="2"><v>bad</v></c>"#,
             "invalid shared string index bad",
         ),
+        (
+            r#"<c r="F1" t="s"><v>bad</v></c>"#,
+            "invalid shared string index bad",
+        ),
+        (r#"<c r="F1" t="s"><v>429</v></c>"#, "outside 3 records"),
         (r#"<c r="A1" t="s" s="2"><v>0</v></c>"#, "duplicate cell A1"),
     ] {
         let bytes = shared_string_workbook(cell);
@@ -631,6 +636,90 @@ fn invalid_shared_string_references_and_duplicates_survive_omission() {
                         .unwrap()
                         .to_string(),
                     expected,
+                );
+            }
+        });
+    }
+}
+
+#[test]
+fn unstyled_shared_strings_preserve_late_column_and_row_inheritance() {
+    for (default_xf, row_attributes, tail, unresolved) in [
+        ("<xf/>", "", "", false),
+        ("<xf/>", r#"s="2" customFormat="0""#, "", false),
+        ("<xf/>", r#"s="2" customFormat="true""#, "", true),
+        (
+            "<xf/>",
+            "",
+            r#"<cols><col min="1" max="1" style="2"/></cols>"#,
+            true,
+        ),
+        (r#"<xf xfId="999"/>"#, "", "", true),
+        (r#"<xf numFmtId="164"/>"#, "", "", false),
+        ("", "", "", false),
+    ] {
+        let mut parts = parts(&format!(
+            r#"<sheetData><row r="2"><c r="B2" s="1"><v>7</v></c></row>
+            <row r="8" {row_attributes}><c r="A8" t="s"><v>0</v></c></row></sheetData>{tail}"#
+        ));
+        if !default_xf.is_empty() {
+            inventory_styles(&mut parts);
+            let styles = parts.get_mut("xl/styles.xml").unwrap();
+            *styles = styles.replace("<xf/>", default_xf).replace(
+                "</styleSheet>",
+                r#"<numFmts><numFmt numFmtId="164" formatCode="0.000"/></numFmts></styleSheet>"#,
+            );
+        } else {
+            let sheet = parts.get_mut("xl/worksheets/sheet1.xml").unwrap();
+            *sheet = sheet.replace(r#" s="1""#, "");
+        }
+        append(
+            &mut parts,
+            "xl/_rels/workbook.xml.rels",
+            "</Relationships>",
+            &format!(
+                r#"<Relationship Id="strings" Type="{REL}/sharedStrings" Target="sharedStrings.xml"/>"#
+            ),
+        );
+        parts.insert(
+            "xl/sharedStrings.xml".into(),
+            format!(r#"<sst xmlns="{MAIN}"><si><t>saved 표</t></si></sst>"#),
+        );
+        with_workbook_file(&bytes(parts), |path| {
+            let limits = Limits::default();
+            let book = extract_path_with_options(path, &limits, ExtractOptions::default()).unwrap();
+            assert_eq!(
+                book.sheets[0]
+                    .diagnostics
+                    .iter()
+                    .any(|d| d.code == "base_style_inheritance"),
+                unresolved
+            );
+            assert_eq!(
+                extract_sheet_inventory_path(path, &limits)
+                    .unwrap()
+                    .summary(),
+                SheetInventory::from(&book)
+            );
+            for cells_only in [false, true] {
+                let request = ReadRequest {
+                    options: QueryOptions::default(),
+                    sheet: "Evidence".into(),
+                    range: "B2".parse().unwrap(),
+                    cells_only,
+                };
+                let actual = extract_range_read_path(path, "B2", cells_only, &limits)
+                    .unwrap()
+                    .read(
+                        SheetSelector::NameOrId("Evidence"),
+                        request.options.clone(),
+                        &limits,
+                    )
+                    .unwrap();
+                let expected = query::read(&book, &request, &limits).unwrap();
+                assert_eq!(
+                    query::bounded_json(&actual, limits.max_output_bytes).unwrap(),
+                    query::bounded_json(&expected, limits.max_output_bytes).unwrap()
                 );
             }
         });
