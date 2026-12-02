@@ -2012,6 +2012,53 @@ fn ooxml_style_records_consume_the_exact_metadata_allowance() {
 }
 
 #[test]
+fn consecutive_worksheet_merges_keep_record_order_and_recovery() {
+    let body = r#"<sheetData/><mergeCells count="6"><mergeCell ref="A1:B1"/><mergeCell ref="B2:C2"/><mergeCell ref="$c$3:$d$3"/><mergeCell ref="XFD4:XFE4"/><mergeCell ref="XFE5:XFF5"/><mergeCell ref="&#69;6:F6"/></mergeCells>"#;
+    let source = bytes(parts(body));
+    let book = extract_bytes(source.clone(), &Limits::default()).unwrap();
+    let sheet = &book.sheets[0];
+    let actual: Vec<_> = sheet
+        .merges
+        .iter()
+        .map(|merge| merge.range.to_string())
+        .collect();
+    assert_eq!(actual, ["A1:B1", "B2:C2", "C3:D3", "XFD4", "E6:F6"]);
+    assert!(
+        sheet
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "clipped_merge_range")
+    );
+    assert!(
+        sheet
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "out_of_bounds_merge")
+    );
+    assert_eq!(
+        inventory_from_bytes(&source, &Limits::default()).unwrap(),
+        SheetInventory::from(&book)
+    );
+
+    let source = bytes(parts(
+        r#"<sheetData/><mergeCells><mergeCell ref="A1:B1"/><mergeCell ref="A2:B2"/><mergeCell ref="A3:B3"/><mergeCell ref="bad"/></mergeCells>"#,
+    ));
+    let limits = Limits {
+        max_metadata_items: 2,
+        ..Limits::default()
+    };
+    assert!(matches!(
+        extract_bytes(source.clone(), &limits),
+        Err(PackageError::Limit(limit)) if limit.resource == "metadata items" && limit.actual == 3
+    ));
+    let error = extract_bytes(source, &Limits::default()).unwrap_err();
+    assert!(
+        error.to_string().contains("invalid cell range: bad"),
+        "{error}"
+    );
+}
+
+#[test]
 fn ooxml_retained_worksheet_records_consume_the_exact_metadata_allowance() {
     let mut package = parts(
         r#"<cols><col min="2" max="3" width="12"/></cols>

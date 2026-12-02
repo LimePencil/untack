@@ -4,7 +4,7 @@
 //! Markup Compatibility Choice, or its Fallback. Raw inventory observers see
 //! original extension trees before compatibility selection or record discard.
 
-use crate::address::CellAddress;
+use crate::address::{CellAddress, CellRange};
 use crate::limits::{LimitError, Limits};
 use quick_xml::{
     XmlVersion,
@@ -607,7 +607,7 @@ fn append_text(
 /// Parse one bounded XML part. DTDs and user-defined entities are rejected;
 /// neither local files nor remote entities are read.
 pub fn parse_xml(bytes: &[u8], limits: &Limits) -> Result<XmlDocument, XmlError> {
-    parse_xml_impl::<false>(bytes, limits, false, StreamTarget::None, None, None)
+    parse_xml_impl::<false>(bytes, limits, false, StreamTarget::None, None, None, None)
         .map(|(document, _)| document)
 }
 
@@ -615,7 +615,7 @@ pub(crate) fn parse_xml_with_charts(
     bytes: &[u8],
     limits: &Limits,
 ) -> Result<XmlDocument, XmlError> {
-    parse_xml_impl::<false>(bytes, limits, true, StreamTarget::None, None, None)
+    parse_xml_impl::<false>(bytes, limits, true, StreamTarget::None, None, None, None)
         .map(|(document, _)| document)
 }
 
@@ -634,6 +634,7 @@ pub(crate) fn parse_xml_with_observer(
             on_node(node, ancestors);
             Ok(())
         }),
+        None,
     )
 }
 
@@ -709,6 +710,7 @@ pub fn parse_xml_inventory_with_observer<E: From<XmlError>>(
             StreamTarget::Inventory,
             Some(&mut visitor),
             Some(&mut observer),
+            None,
         )
     };
     if let Some(error) = callback_error {
@@ -723,29 +725,49 @@ pub fn parse_xml_inventory_with_observer<E: From<XmlError>>(
 /// pass yields the row callbacks and the raw-node observations that would
 /// otherwise require parsing the part twice. The observer runs for each node
 /// before any row containing it reaches `on_row`.
-pub(crate) fn parse_xml_rows_with_observer<E: From<XmlError>>(
+#[cfg(test)]
+fn parse_xml_rows_with_observer<E: From<XmlError>>(
     bytes: &[u8],
     limits: &Limits,
     mut on_row: impl FnMut(&XmlNode) -> Result<(), E>,
     on_node: impl FnMut(&XmlNode, &[XmlNode]) -> Result<(), E>,
 ) -> Result<XmlDocument, E> {
-    parse_observed_rows::<false, E>(bytes, limits, |row, _| on_row(row), on_node)
+    parse_observed_rows::<false, E>(bytes, limits, None, |row, _| on_row(row), on_node)
 }
 
 /// The worksheet observer must have no observation for an empty standard
 /// worksheet cell with only unqualified reference and style attributes.
-pub(crate) fn parse_worksheet_rows<E: From<XmlError>>(
+#[cfg(test)]
+fn parse_worksheet_rows<E: From<XmlError>>(
     bytes: &[u8],
     limits: &Limits,
     on_row: impl FnMut(&XmlNode, &[ProjectedBlank<'_>]) -> Result<(), E>,
     on_node: impl FnMut(&XmlNode, &[XmlNode]) -> Result<(), E>,
 ) -> Result<XmlDocument, E> {
-    parse_observed_rows::<true, E>(bytes, limits, on_row, on_node)
+    parse_observed_rows::<true, E>(bytes, limits, None, on_row, on_node)
+}
+
+/// The worksheet interpreter reads plain merge references separately from the
+/// remaining metadata. Its extension observer ignores these unqualified leaves.
+pub(crate) fn parse_worksheet_with_observer<E: From<XmlError>>(
+    bytes: &[u8],
+    limits: &Limits,
+    project_blanks: bool,
+    merges: &mut PlainMergeRun,
+    on_row: impl FnMut(&XmlNode, &[ProjectedBlank<'_>]) -> Result<(), E>,
+    on_node: impl FnMut(&XmlNode, &[XmlNode]) -> Result<(), E>,
+) -> Result<XmlDocument, E> {
+    if project_blanks {
+        parse_observed_rows::<true, E>(bytes, limits, Some(merges), on_row, on_node)
+    } else {
+        parse_observed_rows::<false, E>(bytes, limits, Some(merges), on_row, on_node)
+    }
 }
 
 fn parse_observed_rows<const PROJECT: bool, E: From<XmlError>>(
     bytes: &[u8],
     limits: &Limits,
+    merges: Option<&mut PlainMergeRun>,
     mut on_row: impl FnMut(&XmlNode, &[ProjectedBlank<'_>]) -> Result<(), E>,
     mut on_node: impl FnMut(&XmlNode, &[XmlNode]) -> Result<(), E>,
 ) -> Result<XmlDocument, E> {
@@ -772,6 +794,7 @@ fn parse_observed_rows<const PROJECT: bool, E: From<XmlError>>(
             StreamTarget::Rows,
             Some(&mut visitor),
             Some(&mut observer),
+            merges,
         )
     };
     if let Some(error) = callback_error.into_inner() {
@@ -795,7 +818,7 @@ fn parse_xml_stream<E: From<XmlError>>(
                 Err(XmlError::Malformed("row consumer stopped parsing".into()))
             }
         };
-        parse_xml_impl::<false>(bytes, limits, false, target, Some(&mut visitor), None)
+        parse_xml_impl::<false>(bytes, limits, false, target, Some(&mut visitor), None, None)
     };
     if let Some(error) = callback_error {
         return Err(error);
@@ -1488,6 +1511,94 @@ fn consume_plain_blank_run<'i>(
     Ok(())
 }
 
+/// A consecutive run of valid, empty merge elements following a retained
+/// sibling. The sibling identity preserves the order of ordinary metadata,
+/// including errors before or after the run.
+#[derive(Default)]
+pub(crate) struct PlainMergeRun {
+    after: u64,
+    ranges: Vec<CellRange>,
+}
+
+impl PlainMergeRun {
+    pub(crate) fn after(&self, node: &XmlNode) -> &[CellRange] {
+        if node.source_element_index == self.after {
+            &self.ranges
+        } else {
+            &[]
+        }
+    }
+}
+
+fn plain_merge(input: &str) -> Option<(&str, CellRange, &str)> {
+    let input = input.strip_prefix("<mergeCell ref=\"")?;
+    // Two absolute A1 addresses can occupy at most 25 bytes in the grid.
+    let end = input.bytes().take(26).position(|byte| byte == b'"')?;
+    let (reference, suffix) = input.split_at(end);
+    let rest = suffix.strip_prefix("\"/>")?;
+    Some((reference, reference.parse().ok()?, rest))
+}
+
+fn consume_plain_merge_run(
+    reader: &mut Reader<&[u8]>,
+    input: &str,
+    stack: &mut [XmlNode],
+    run: &mut PlainMergeRun,
+    budget: &mut Budget<'_>,
+    events: &mut u32,
+) -> Result<(), XmlError> {
+    let [worksheet, container] = stack else {
+        return Ok(());
+    };
+    let Some(anchor) = container.children.last() else {
+        return Ok(());
+    };
+    let Some(namespace) = anchor.namespace() else {
+        return Ok(());
+    };
+    if !is_spreadsheet_namespace(Some(namespace))
+        || !worksheet.is(namespace, "worksheet")
+        || !container.is(namespace, "mergeCells")
+    {
+        return Ok(());
+    }
+    let namespace_len = namespace.len();
+    let anchor_index = anchor.source_element_index;
+    let mut tail = &input[input.len() - reader.get_ref().len()..];
+    let original_len = tail.len();
+    while let Some((reference, range, rest)) = plain_merge(tail) {
+        start_event(events, budget)?;
+        let retained_start = budget.start_element(3, "mergeCell".len())?;
+        Limits::check(
+            "XML namespace bytes",
+            namespace_len as u64,
+            budget.limits.max_xml_name_bytes,
+        )?;
+        budget.add(("mergeCell".len() + namespace_len) * 2)?;
+        Limits::check(
+            "XML attribute name bytes",
+            3,
+            budget.limits.max_xml_name_bytes,
+        )?;
+        Limits::check(
+            "XML attribute bytes",
+            reference.len() as u64,
+            budget.limits.max_string_bytes,
+        )?;
+        budget.add_attribute("ref", None, reference)?;
+        container.retained_bytes = container
+            .retained_bytes
+            .saturating_add(budget.retained - retained_start);
+        run.ranges.push(range);
+        tail = rest;
+    }
+    if original_len != tail.len() {
+        run.after = anchor_index;
+        std::io::BufRead::consume(&mut reader.stream(), original_len - tail.len());
+    }
+    Ok(())
+}
+
 fn parse_xml_impl<'a, const PROJECT: bool>(
     bytes: &[u8],
     limits: &Limits,
@@ -1495,6 +1606,7 @@ fn parse_xml_impl<'a, const PROJECT: bool>(
     target: StreamTarget<'a>,
     visitor: RowVisitor<'a>,
     observer: NodeObserver<'a>,
+    mut merges: Option<&mut PlainMergeRun>,
 ) -> Result<(XmlDocument, u64), XmlError> {
     let started = Instant::now();
     if limits.max_processing_millis == 0 {
@@ -1901,6 +2013,23 @@ fn parse_xml_impl<'a, const PROJECT: bool>(
                         &mut alternates,
                         &[],
                     )?;
+                    // The ordinary sibling entered the raw inventory and resolved
+                    // its default namespace. Plain siblings inherit that scope.
+                    if event.name().as_ref() == "mergeCell"
+                        && !declares_namespaces
+                        && let Some(run) = merges.as_deref_mut()
+                        && run.ranges.is_empty()
+                        && reader.get_ref().starts_with(b"<mergeCell ref=\"")
+                    {
+                        consume_plain_merge_run(
+                            &mut reader,
+                            input,
+                            &mut stack,
+                            run,
+                            &mut budget,
+                            &mut events,
+                        )?;
+                    }
                     if declares_namespaces {
                         resolver.pop();
                     }
@@ -2701,6 +2830,81 @@ mod tests {
             )
             .unwrap();
             assert_eq!(projected, ordinary);
+        }
+    }
+
+    #[test]
+    fn plain_merge_run_preserves_xml_accounting_and_later_element_ordinals() {
+        let xml = format!(
+            r#"<worksheet xmlns="{SPREADSHEET_NS}" xmlns:v="urn:vendor"><mergeCells><mergeCell ref="A1:B1"/><mergeCell ref="A2:B2"/><mergeCell ref="$a$3:$b$3"/><mergeCell ref="&#65;4:B4"/><v:marker/></mergeCells></worksheet>"#
+        );
+        let mut limit = 0;
+        loop {
+            let limits = Limits {
+                max_xml_retained_bytes: limit,
+                ..Limits::default()
+            };
+            let ordinary = parse_xml_rows::<XmlError>(xml.as_bytes(), &limits, |_| Ok(()));
+            let mut merges = PlainMergeRun::default();
+            let compact = parse_worksheet_with_observer::<XmlError>(
+                xml.as_bytes(),
+                &limits,
+                false,
+                &mut merges,
+                |_, _| Ok(()),
+                |_, _| Ok(()),
+            );
+            match (ordinary, compact) {
+                (Err(XmlError::Limit(expected)), Err(XmlError::Limit(actual))) => {
+                    assert_eq!(actual, expected);
+                    assert!(expected.actual > limit);
+                    limit = expected.actual;
+                }
+                (Ok(ordinary), Ok(compact)) => {
+                    assert_eq!(compact.namespace_uris, ordinary.namespace_uris);
+                    assert_eq!(compact.raw_elements, ordinary.raw_elements);
+                    assert_eq!(compact.root.retained_bytes, ordinary.root.retained_bytes);
+                    let children = &compact.root.child("mergeCells").unwrap().children;
+                    assert_eq!(children.len(), 3);
+                    assert_eq!(
+                        merges.after(&children[0]),
+                        &["A2:B2".parse().unwrap(), "A3:B3".parse().unwrap()]
+                    );
+                    assert_eq!(children[1].attr("ref"), Some("A4:B4"));
+                    let marker = ordinary
+                        .root
+                        .child("mergeCells")
+                        .unwrap()
+                        .child("marker")
+                        .unwrap();
+                    assert_eq!(
+                        children[2].source_element_index(),
+                        marker.source_element_index()
+                    );
+                    break;
+                }
+                (ordinary, compact) => {
+                    panic!("unexpected XML results at {limit}: {ordinary:?}, {compact:?}")
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn plain_merges_require_the_sentinels_inherited_namespace_and_direct_parent() {
+        for body in [
+            format!(r#"<s:mergeCells xmlns:s="{SPREADSHEET_NS}" xmlns="urn:foreign"><mergeCell xmlns="{SPREADSHEET_NS}" ref="A1:B1"/><mergeCell ref="A2:B2"/><mergeCell ref="A3:B3"/></s:mergeCells>"#),
+            r#"<extLst><mergeCells><mergeCell ref="A1:B1"/><mergeCell ref="A2:B2"/></mergeCells></extLst>"#.to_owned(),
+        ] {
+            let xml = format!(r#"<worksheet xmlns="{SPREADSHEET_NS}">{body}</worksheet>"#);
+            let mut merges = PlainMergeRun::default();
+            let compact = parse_worksheet_with_observer::<XmlError>(
+                xml.as_bytes(), &Limits::default(), false, &mut merges,
+                |_, _| Ok(()), |_, _| Ok(()),
+            ).unwrap();
+            let ordinary = parse_xml(xml.as_bytes(), &Limits::default()).unwrap();
+            assert!(merges.ranges.is_empty());
+            assert_eq!(format!("{compact:?}"), format!("{ordinary:?}"));
         }
     }
 
