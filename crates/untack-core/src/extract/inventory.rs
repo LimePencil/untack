@@ -1,9 +1,9 @@
 //! Coverage inventory for OOXML parts and raw XML features.
 
 use super::{
-    Budget, Features, REL_NS, SPREADSHEET_NS, STRICT_REL_NS, STRICT_SPREADSHEET_NS, cell_metadata,
-    copied, copied_option, core_properties, extensions, malformed, mark, spreadsheet,
-    standard_relationship, vendor_extensions,
+    Budget, Features, REL_NS, SPREADSHEET_NS, STRICT_REL_NS, STRICT_SPREADSHEET_NS,
+    StyledBlankRetention, cell_metadata, copied, copied_option, core_properties, extensions,
+    malformed, mark, spreadsheet, standard_relationship, vendor_extensions,
 };
 use crate::limits::Limits;
 use crate::model::{CoverageStatus, OpaqueExtensionContent, PackagePart, Workbook};
@@ -611,7 +611,16 @@ pub(super) fn inventory_package(
             // bytes. Its extraction inventory and support status make the
             // reparsed document's remaining uses below inapplicable.
             debug_assert!(inventoried_worksheets.contains(part) && supported.contains(part));
-            extensions::replay(observed, part, extension_content, budget, features)?;
+            // These private snapshots expose coverage but do not return raw
+            // extension records. Replay still validates and charges each record.
+            if matches!(
+                budget.styled_blanks,
+                StyledBlankRetention::Inventory(_) | StyledBlankRetention::Range(_)
+            ) {
+                extensions::replay::<false>(observed, part, extension_content, budget, features)?;
+            } else {
+                extensions::replay::<true>(observed, part, extension_content, budget, features)?;
+            }
             budget.check_time()?;
         } else if unavailable_sheet_parts.contains(part) && !supported.contains(part) {
             mark(features, "cells", part, true);
@@ -628,7 +637,13 @@ pub(super) fn inventory_package(
                 .style_observations
                 .take_if(|(style_part, _)| style_part == part)
             {
-                extensions::replay(observations, part, extension_content, budget, features)?;
+                extensions::replay::<true>(
+                    observations,
+                    part,
+                    extension_content,
+                    budget,
+                    features,
+                )?;
             } else {
                 super::remaining_xml_limits(budget)?;
             }
@@ -1004,6 +1019,69 @@ mod tests {
     }
 
     #[test]
+    fn charge_only_replay_matches_materialized_budget_and_coverage() {
+        let bytes = format!(
+            r#"<worksheet xmlns="{SPREADSHEET_NS}" xmlns:v="urn:outer"><sheetData><row v:flag="row"><v:foreign xmlns:v="urn:inner">before<v:child/>after</v:foreign><c cm="1" v:ref="saved"/></row></sheetData></worksheet>"#,
+        );
+        let part = "xl/worksheets/sheet1.xml";
+        let observe = || {
+            let mut observed = extensions::ObservedPart::default();
+            crate::xml::parse_xml_inventory_with_observer::<XmlError>(
+                bytes.as_bytes(),
+                &Limits::default(),
+                |node, ancestors| {
+                    observed.observe(node, ancestors);
+                    Ok(())
+                },
+            )
+            .unwrap();
+            observed
+        };
+        for (metadata, text) in [(1024, 4096), (8, 4096), (1024, 100), (8, 100)] {
+            let limits = Limits {
+                max_metadata_items: metadata,
+                max_decoded_text_bytes: text,
+                ..Limits::default()
+            };
+            let mut full_budget = Budget::new(&limits, Instant::now());
+            let mut full_features = Features::new();
+            let mut full_records = Vec::new();
+            let full = extensions::replay::<true>(
+                observe(),
+                part,
+                &mut full_records,
+                &mut full_budget,
+                &mut full_features,
+            );
+            let mut charge_budget = Budget::new(&limits, Instant::now());
+            let mut charge_features = Features::new();
+            let mut charge_records = Vec::new();
+            let charged = extensions::replay::<false>(
+                observe(),
+                part,
+                &mut charge_records,
+                &mut charge_budget,
+                &mut charge_features,
+            );
+            assert_eq!(
+                full.err().map(|error| error.to_string()),
+                charged.err().map(|error| error.to_string()),
+            );
+            assert_eq!(charge_budget.metadata_items, full_budget.metadata_items);
+            assert_eq!(charge_budget.decoded_text, full_budget.decoded_text);
+            assert_eq!(charge_features, full_features);
+            assert!(charge_records.is_empty());
+            if metadata == 1024 && text == 4096 {
+                assert_eq!(full_records.len(), 3);
+                assert!(full_records.windows(2).all(
+                    |records| records[0].source_element_index < records[1].source_element_index
+                ));
+                assert_eq!(full_records[1].namespace_bindings["v"], "urn:inner");
+            }
+        }
+    }
+
+    #[test]
     fn replay_preserves_styles_observation_error_and_model_charges() {
         let styles = format!(
             r#"<styleSheet xmlns="{SPREADSHEET_NS}" xmlns:v="urn:vendor"><v:element>saved</v:element><c cm="1" v:ref="saved"/></styleSheet>"#,
@@ -1022,7 +1100,7 @@ mod tests {
         let mut replay_records = Vec::new();
         let mut replay_features = Features::new();
         let mut replay_budget = Budget::new(&limits, Instant::now());
-        let replay_error = extensions::replay(
+        let replay_error = extensions::replay::<true>(
             observations,
             part,
             &mut replay_records,
