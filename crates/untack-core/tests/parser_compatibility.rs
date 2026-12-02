@@ -496,6 +496,147 @@ fn sheet_inventory_counts_styled_numbers_and_matches_extraction_limits() {
     }
 }
 
+fn shared_string_workbook(last_cell: &str) -> Vec<u8> {
+    let mut parts = parts(&format!(
+        r#"<sheetData><row r="1">
+          <c r="A1" t="s" s="1"><v> +0 </v></c>
+          <c r="B1" t="s" s="2"><v>0</v></c>
+          <c r="C1" t="s"><v>0</v></c>
+          <c r="D1" t="s" s="1"><v>1</v></c>
+          <c r="E1" t="s" s="1"><v>2</v></c>
+          {last_cell}
+        </row></sheetData>"#,
+    ));
+    inventory_styles(&mut parts);
+    append(
+        &mut parts,
+        "xl/_rels/workbook.xml.rels",
+        "</Relationships>",
+        &format!(
+            r#"<Relationship Id="strings" Type="{REL}/sharedStrings" Target="sharedStrings.xml"/>"#
+        ),
+    );
+    parts.insert(
+        "xl/sharedStrings.xml".into(),
+        format!(
+            r#"<sst xmlns="{MAIN}"><si><t>plain shared text</t></si><si><t>_x0041_</t></si><si><r><rPr><b/></rPr><t>rich</t></r></si></sst>"#,
+        ),
+    );
+    bytes(parts)
+}
+
+#[test]
+fn shared_string_omission_preserves_inventory_range_and_text_limits() {
+    let bytes = shared_string_workbook("");
+    let limits = Limits::default();
+    let canonical = extract_bytes(bytes.clone(), &limits).unwrap();
+    assert_eq!(
+        status(&canonical, "style_inheritance"),
+        CoverageStatus::PresentButUnsupported,
+    );
+    assert_eq!(
+        inventory_from_bytes(&bytes, &limits).unwrap(),
+        SheetInventory::from(&canonical),
+    );
+    with_workbook_file(&bytes, |path| {
+        let canonical =
+            extract_path_with_options(path, &limits, ExtractOptions::default()).unwrap();
+        for cells_only in [false, true] {
+            let snapshot = extract_range_read_path(path, "C1", cells_only, &limits).unwrap();
+            let request = ReadRequest {
+                options: QueryOptions::default(),
+                sheet: "Evidence".into(),
+                range: "C1".parse().unwrap(),
+                cells_only,
+            };
+            let actual = snapshot
+                .read(
+                    SheetSelector::NameOrId("Evidence"),
+                    request.options.clone(),
+                    &limits,
+                )
+                .unwrap();
+            let expected = query::read(&canonical, &request, &limits).unwrap();
+            assert_eq!(
+                query::bounded_json(&actual, limits.max_output_bytes).unwrap(),
+                query::bounded_json(&expected, limits.max_output_bytes).unwrap(),
+            );
+        }
+        let mut limits = limits;
+        let (mut rejected, mut accepted) = (0, 8192);
+        while accepted - rejected > 1 {
+            let candidate = (rejected + accepted) / 2;
+            limits.max_decoded_text_bytes = candidate;
+            if extract_bytes(bytes.clone(), &limits).is_ok() {
+                accepted = candidate;
+            } else {
+                rejected = candidate;
+            }
+        }
+        limits.max_decoded_text_bytes = rejected;
+        let expected = extract_bytes(bytes.clone(), &limits)
+            .unwrap_err()
+            .to_string();
+        assert_eq!(
+            inventory_from_bytes(&bytes, &limits)
+                .unwrap_err()
+                .to_string(),
+            expected,
+        );
+        for cells_only in [false, true] {
+            assert_eq!(
+                extract_range_read_path(path, "C1", cells_only, &limits)
+                    .err()
+                    .unwrap()
+                    .to_string(),
+                expected,
+            );
+        }
+        limits.max_decoded_text_bytes = accepted;
+        inventory_from_bytes(&bytes, &limits).unwrap();
+        extract_range_read_path(path, "C1", false, &limits).unwrap();
+    });
+}
+
+#[test]
+fn invalid_shared_string_references_and_duplicates_survive_omission() {
+    for (cell, message) in [
+        (
+            r#"<c r="F1" t="s" s="1"><v>429</v></c>"#,
+            "outside 3 records",
+        ),
+        (
+            r#"<c r="F1" t="s" s="2"><v>bad</v></c>"#,
+            "invalid shared string index bad",
+        ),
+        (r#"<c r="A1" t="s" s="2"><v>0</v></c>"#, "duplicate cell A1"),
+    ] {
+        let bytes = shared_string_workbook(cell);
+        let limits = Limits::default();
+        let expected = extract_bytes(bytes.clone(), &limits)
+            .unwrap_err()
+            .to_string();
+        assert!(expected.contains(message), "{expected}");
+        assert_eq!(
+            inventory_from_bytes(&bytes, &limits)
+                .unwrap_err()
+                .to_string(),
+            expected,
+        );
+        with_workbook_file(&bytes, |path| {
+            for cells_only in [false, true] {
+                assert_eq!(
+                    extract_range_read_path(path, "C1", cells_only, &limits)
+                        .err()
+                        .unwrap()
+                        .to_string(),
+                    expected,
+                );
+            }
+        });
+    }
+}
+
 #[test]
 fn duplicate_cell_errors_include_preceding_off_range_numbers() {
     let mut parts = parts(
