@@ -1267,12 +1267,6 @@ pub(super) fn parse_sheet(
     } else {
         false
     };
-    let compact_repeated_rows = matches!(
-        budget.styled_blanks,
-        StyledBlankRetention::Inventory(_)
-            | StyledBlankRetention::Range(_)
-            | StyledBlankRetention::RangeWithCounts { .. }
-    );
     let mut omitted_unresolved_style = false;
     let mut on_row = |row: &XmlNode, trailing_blanks: &[ProjectedBlank<'_>]| {
         parse_row(
@@ -1295,11 +1289,7 @@ pub(super) fn parse_sheet(
     let parsed = match observed.as_mut() {
         Some(observed) => {
             let on_node = |node: &XmlNode, ancestors: &[XmlNode]| {
-                if compact_repeated_rows {
-                    observed.observe_repeated_rows(node, ancestors);
-                } else {
-                    observed.observe(node, ancestors);
-                }
+                observed.observe_repeated_rows(node, ancestors);
                 Ok(())
             };
             parse_worksheet_with_observer::<PackageError>(

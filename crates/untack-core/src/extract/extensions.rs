@@ -581,6 +581,7 @@ impl ObservedPart {
         self.metadata_alternatives.is_none() && self.extensions.is_empty()
     }
 
+    #[cfg(test)]
     pub(super) fn observe(&mut self, node: &XmlNode, ancestors: &[XmlNode]) {
         let (alternatives, kind) = observation(node, ancestors);
         self.save(node, ancestors, alternatives, kind);
@@ -715,16 +716,18 @@ fn charge_complete_rows(
     count: u64,
     items_per_row: u64,
     bytes_per_row: u64,
+    mut accept: impl FnMut(usize),
 ) -> Result<u64, PackageError> {
     // A successful template charged at least the row item and its nonempty name.
     // Its strings already passed the individual limit. Both totals grow monotonically.
     let admitted = count
         .min((budget.limits.max_metadata_items - budget.metadata_items) / items_per_row)
         .min((budget.limits.max_decoded_text_bytes - budget.decoded_text) / bytes_per_row);
-    for _ in 0..admitted {
+    for index in 0..admitted {
         budget.metadata_item()?;
         budget.metadata_items += items_per_row - 1;
         budget.decoded_text += bytes_per_row;
+        accept(index as usize);
     }
     Ok(admitted)
 }
@@ -765,11 +768,34 @@ pub(super) fn replay(
             let count = extension.repeated_ordinals.len() as u64;
             let items_per_row = budget.metadata_items - items_before;
             let bytes_per_row = budget.decoded_text - bytes_before;
-            let admitted = charge_complete_rows(budget, count, items_per_row, bytes_per_row)
-                .map_err(|error| global_time_error(error, budget))?;
-            // Re-enter the original record on a boundary to preserve the first
-            // failing field, counter, and limit across both retention modes.
-            for _ in admitted..count {
+            let sidecar = matches!(
+                budget.styled_blanks,
+                StyledBlankRetention::RangeWithCounts { .. }
+            );
+            let full_template =
+                (matches!(retention, Retention::Materialize) && !sidecar).then(|| output.len() - 1);
+            // Cloning one bounded record between deadline checks is cheap. Large
+            // attribute lists or strings retain the ordinary per-field checkpoints.
+            let admitted = if full_template.is_none()
+                || (items_per_row <= TIME_CHECK_INTERVAL && bytes_per_row <= 16 * 1024)
+            {
+                charge_complete_rows(budget, count, items_per_row, bytes_per_row, |index| {
+                    if let Some(template) = full_template {
+                        let mut row = output[template].clone();
+                        row.source_element_index = extension.repeated_ordinals[index];
+                        output.push(row);
+                    }
+                })
+                .map_err(|error| global_time_error(error, budget))?
+            } else {
+                0
+            };
+            for &ordinal in &extension.repeated_ordinals[admitted as usize..] {
+                let copy = if full_template.is_some() {
+                    Retention::Materialize
+                } else {
+                    Retention::ChargeOnly
+                };
                 record(
                     &extension.node,
                     &extension.ancestors,
@@ -777,11 +803,17 @@ pub(super) fn replay(
                     part,
                     output,
                     budget,
-                    Retention::ChargeOnly,
+                    copy,
                 )
                 .map_err(|error| global_time_error(error, budget))?;
+                if full_template.is_some() {
+                    output
+                        .last_mut()
+                        .expect("materialized repeated row")
+                        .source_element_index = ordinal;
+                }
             }
-            if matches!(retention, Retention::Materialize) {
+            if sidecar {
                 repeated.insert(
                     extension.node.source_element_index(),
                     extension.repeated_ordinals,
@@ -896,7 +928,7 @@ mod repeated_row_tests {
                 max_decoded_text_bytes: max_text,
                 ..Limits::default()
             };
-            let replayed = |compact| {
+            let replayed = |compact, retention| {
                 let mut budget = Budget::new(&limits, Instant::now());
                 let mut records = Vec::new();
                 let mut features = Features::new();
@@ -906,10 +938,12 @@ mod repeated_row_tests {
                     &mut records,
                     &mut budget,
                     &mut features,
-                    Retention::ChargeOnly,
+                    retention,
                 )
                 .err();
-                assert!(records.is_empty());
+                if matches!(retention, Retention::ChargeOnly) {
+                    assert!(records.is_empty());
+                }
                 assert_eq!(
                     error.as_ref().map(|error| match error {
                         PackageError::Limit(limit) => limit.resource.as_str(),
@@ -922,9 +956,12 @@ mod repeated_row_tests {
                     budget.metadata_items,
                     budget.decoded_text,
                     features,
+                    records,
                 )
             };
-            assert_eq!(replayed(true), replayed(false));
+            for retention in [Retention::ChargeOnly, Retention::Materialize] {
+                assert_eq!(replayed(true, retention), replayed(false, retention));
+            }
         }
 
         let expired = Limits {
@@ -932,11 +969,121 @@ mod repeated_row_tests {
             ..Limits::default()
         };
         let mut budget = Budget::new(&expired, Instant::now());
-        let err = charge_complete_rows(&mut budget, 5, items, bytes).unwrap_err();
+        let err = charge_complete_rows(&mut budget, 5, items, bytes, |_| {
+            panic!("accepted a repeated row after its deadline")
+        })
+        .unwrap_err();
         assert!(
             matches!(err, PackageError::Limit(limit) if limit.resource == "processing milliseconds")
         );
         assert_eq!(budget.metadata_items, 1);
         assert_eq!(budget.decoded_text, 0);
+    }
+
+    #[test]
+    fn full_replay_preserves_owned_rows_ordinals_bindings_and_scalar_limits() {
+        let large = "λ".repeat(10_000);
+        let wide: String = (0..70).map(|n| format!(r#" v:a{n}="{n}""#)).collect();
+        let xml = format!(
+            r#"<worksheet xmlns="{SPREADSHEET_NS}" xmlns:v="urn:root" v:header="yes">
+            <sheetData v:meta="sort">
+            <row r="1" v:saved="same"><c r="A1" v:child="first"/></row>
+            <row r="2" v:saved="same"/><row r="3" v:saved="same"/><row r="4" v:saved="same"/>
+            <row r="5" xmlns:v="urn:inner" v:saved="new"/><row r="6" xmlns:v="urn:inner" v:saved="new"/>
+            <row r="7" v:saved="{large}"/><row r="8" v:saved="{large}"/>
+            <row r="9"{wide}/><row r="10"{wide}/>
+            <row r="11" v:saved="same"><v:child>before<v:n/>after</v:child></row>
+            </sheetData><v:tail>done</v:tail></worksheet>"#
+        );
+        let part = "xl/worksheets/sheet1.xml";
+        let normal = Limits::default();
+        let mut budget = Budget::new(&normal, Instant::now());
+        let mut reference = Vec::new();
+        inventory(
+            xml.as_bytes(),
+            part,
+            &mut reference,
+            &mut budget,
+            &mut Features::new(),
+        )
+        .unwrap();
+        let items = budget.metadata_items;
+        let bytes = budget.decoded_text;
+        assert!(
+            reference
+                .windows(2)
+                .all(|pair| pair[0].source_element_index < pair[1].source_element_index)
+        );
+        assert_eq!(
+            reference
+                .iter()
+                .filter(|r| r.element.name.local_name == "row")
+                .count(),
+            11
+        );
+        assert!(observe(&xml, true).extensions.len() < observe(&xml, false).extensions.len());
+        for (max_items, max_text) in [
+            (items, bytes),
+            (items - 1, bytes),
+            (items, bytes - 1),
+            (items / 4, bytes / 4),
+            (items / 2, bytes / 2),
+        ] {
+            let limits = Limits {
+                max_metadata_items: max_items,
+                max_decoded_text_bytes: max_text,
+                ..Limits::default()
+            };
+            let mut actual_budget = Budget::new(&limits, Instant::now());
+            let mut expected_budget = Budget::new(&limits, Instant::now());
+            let mut actual_features = Features::new();
+            let mut expected_features = Features::new();
+            let mut actual = Vec::new();
+            let mut expected = Vec::new();
+            let stock_error = inventory(
+                xml.as_bytes(),
+                part,
+                &mut expected,
+                &mut expected_budget,
+                &mut expected_features,
+            )
+            .err();
+            let actual_error = replay(
+                observe(&xml, true),
+                part,
+                &mut actual,
+                &mut actual_budget,
+                &mut actual_features,
+                Retention::Materialize,
+            )
+            .err();
+            assert_eq!(
+                actual_error.map(|e| e.to_string()),
+                stock_error.map(|e| e.to_string())
+            );
+            assert_eq!(actual, expected);
+            assert_eq!(actual_features, expected_features);
+            assert_eq!(actual_budget.decoded_text, expected_budget.decoded_text);
+            assert_eq!(actual_budget.metadata_items, expected_budget.metadata_items);
+            if (max_items, max_text) == (items, bytes) {
+                assert_eq!(actual, reference);
+                let positions: Vec<_> = actual
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, r)| r.element.name.local_name == "row")
+                    .map(|(i, _)| i)
+                    .collect();
+                assert_eq!(actual[positions[1]].namespace_bindings["v"], "urn:root");
+                assert_eq!(actual[positions[4]].namespace_bindings["v"], "urn:inner");
+                actual[positions[1]]
+                    .namespace_bindings
+                    .get_mut("v")
+                    .unwrap()
+                    .push('!');
+                actual[positions[1]].element.attributes[0].value.clear();
+                assert_eq!(actual[positions[2]].namespace_bindings["v"], "urn:root");
+                assert_eq!(actual[positions[2]].element.attributes[0].value, "same");
+            }
+        }
     }
 }

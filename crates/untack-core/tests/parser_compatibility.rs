@@ -1588,6 +1588,92 @@ fn discarded_worksheet_mc_formula_still_appears_in_coverage() {
 }
 
 #[test]
+fn canonical_rows_keep_source_order_around_observed_children_in_serialized_exports() {
+    let mut package = parts(
+        r#"<sheetData xmlns:v="urn:outer" v:parent="saved">
+          <row r="1" v:flag="same"><c r="A1" v:child="yes"><v>7</v></c></row>
+          <row r="2" v:flag="same"/><row r="3" v:flag="same"/>
+          <row r="4" v:flag="same"><v:item>before<v:inner/>after</v:item></row>
+          <row r="5" v:flag="same"/><row r="6" v:flag="same"/>
+          <row r="7" xmlns:v="urn:shadow" v:flag="same"/><row r="8" xmlns:v="urn:shadow" v:flag="same"/>
+          <row r="9" v:flag="same"><c r="B9" s="0"/></row>
+        </sheetData><v:tail xmlns:v="urn:tail"/>"#,
+    );
+    inventory_styles(&mut package);
+    with_workbook_file(&bytes(package), |path| {
+        let limits = Limits::default();
+        let model = extract_path_with_options(path, &limits, ExtractOptions::default()).unwrap();
+        let expected = query::bounded_json(&model, limits.max_output_bytes).unwrap();
+        let mut canonical =
+            extract_canonical_path(path, &limits, ExtractOptions::default()).unwrap();
+        assert!(canonical.workbook().is_none());
+        let mut wire = Vec::new();
+        canonical
+            .prepare(expected.len() as u64)
+            .unwrap()
+            .write(&mut wire)
+            .unwrap();
+        assert_eq!(wire, expected);
+        let body: serde_json::Value = serde_json::from_slice(&wire).unwrap();
+        let records: Vec<_> = body["extension_content"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["source_part"] == "xl/worksheets/sheet1.xml")
+            .collect();
+        let order: Vec<_> = records
+            .iter()
+            .map(|r| {
+                (
+                    r["source_element_index"].as_u64().unwrap(),
+                    r["element"]["name"]["local_name"].as_str().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            order,
+            [
+                (2, "sheetData"),
+                (3, "row"),
+                (4, "c"),
+                (6, "row"),
+                (7, "row"),
+                (8, "row"),
+                (9, "item"),
+                (11, "row"),
+                (12, "row"),
+                (13, "row"),
+                (14, "row"),
+                (15, "row"),
+                (17, "tail"),
+            ]
+        );
+        let item = &records[6]["element"];
+        assert_eq!(item["children"][0]["name"]["local_name"], "inner");
+        assert_eq!(
+            item["text_segments"],
+            serde_json::json!([
+                {"before_child": 0, "text": "before"}, {"before_child": 1, "text": "after"},
+            ])
+        );
+        for (position, binding) in [
+            (7, "urn:outer"),
+            (9, "urn:shadow"),
+            (10, "urn:shadow"),
+            (11, "urn:outer"),
+        ] {
+            let row = records[position];
+            assert_eq!(row["namespace_bindings"]["v"], binding);
+            assert_eq!(
+                row["element"]["attributes"][0]["name"]["namespace"],
+                binding
+            );
+            assert_eq!(row["element"]["attributes"][0]["value"], "same");
+        }
+    });
+}
+
+#[test]
 fn repeated_row_extension_records_keep_ordinals_and_budget_failures() {
     let mut package = parts(
         r#"<sheetData xmlns:v="urn:shared" v:flag="parent">
