@@ -565,6 +565,7 @@ pub(super) struct ObservedPart {
     /// inside a compatibility alternative.
     metadata_alternatives: Option<bool>,
     extensions: Vec<ObservedExtension>,
+    row_runs: Vec<RowRun>,
     // Shallow copies of the currently open ancestors, shared between nodes.
     ancestors: Vec<Rc<XmlNode>>,
 }
@@ -573,7 +574,11 @@ struct ObservedExtension {
     node: XmlNode,
     ancestors: Vec<Rc<XmlNode>>,
     kind: ExtensionContentKind,
-    repeated_ordinals: Vec<u64>,
+}
+
+struct RowRun {
+    first_ordinal: u64,
+    later_ordinals: Vec<u64>,
 }
 
 impl ObservedPart {
@@ -600,7 +605,7 @@ impl ObservedPart {
             && sheet_data.local_name() == "sheetData"
             && root.namespace() == node.namespace()
             && sheet_data.namespace() == node.namespace()
-            && let Some((previous, earlier)) = self.extensions.split_last_mut()
+            && let Some((previous, earlier)) = self.extensions.split_last()
             && earlier.last().is_none_or(|earlier| {
                 earlier.node.source_element_index() < previous.node.source_element_index()
             })
@@ -618,7 +623,20 @@ impl ObservedPart {
             && previous.node.attributes.len() <= node.attributes.len()
             && row_attribute_signature(&previous.node).eq(row_attribute_signature(node))
         {
-            previous.repeated_ordinals.push(node.source_element_index());
+            let first_ordinal = previous.node.source_element_index();
+            let ordinal = node.source_element_index();
+            if let Some(run) = self
+                .row_runs
+                .last_mut()
+                .filter(|run| run.first_ordinal == first_ordinal)
+            {
+                run.later_ordinals.push(ordinal);
+            } else {
+                self.row_runs.push(RowRun {
+                    first_ordinal,
+                    later_ordinals: vec![ordinal],
+                });
+            }
             return;
         }
         self.save(node, ancestors, alternatives, kind);
@@ -697,7 +715,6 @@ impl ObservedPart {
             },
             ancestors: self.ancestors.clone(),
             kind,
-            repeated_ordinals: Vec::new(),
         });
     }
 }
@@ -749,7 +766,15 @@ pub(super) fn replay(
     if let Some(alternatives) = observed.metadata_alternatives {
         cell_metadata::mark_reference(part, alternatives, features);
     }
-    let mut repeated = BTreeMap::new();
+    let mut runs = observed.row_runs.iter().peekable();
+    let repeat_retention = if matches!(
+        budget.styled_blanks,
+        StyledBlankRetention::RangeWithCounts { .. }
+    ) {
+        Retention::ChargeOnly
+    } else {
+        retention
+    };
     let has_extensions = !observed.extensions.is_empty();
     for extension in observed.extensions {
         let items_before = budget.metadata_items;
@@ -764,16 +789,14 @@ pub(super) fn replay(
             retention,
         )
         .map_err(|error| global_time_error(error, budget))?;
-        if !extension.repeated_ordinals.is_empty() {
-            let count = extension.repeated_ordinals.len() as u64;
+        if let Some(run) =
+            runs.next_if(|run| run.first_ordinal == extension.node.source_element_index())
+        {
+            let count = run.later_ordinals.len() as u64;
             let items_per_row = budget.metadata_items - items_before;
             let bytes_per_row = budget.decoded_text - bytes_before;
-            let sidecar = matches!(
-                budget.styled_blanks,
-                StyledBlankRetention::RangeWithCounts { .. }
-            );
             let full_template =
-                (matches!(retention, Retention::Materialize) && !sidecar).then(|| output.len() - 1);
+                matches!(repeat_retention, Retention::Materialize).then(|| output.len() - 1);
             // Cloning one bounded record between deadline checks is cheap. Large
             // attribute lists or strings retain the ordinary per-field checkpoints.
             let admitted = if full_template.is_none()
@@ -782,7 +805,7 @@ pub(super) fn replay(
                 charge_complete_rows(budget, count, items_per_row, bytes_per_row, |index| {
                     if let Some(template) = full_template {
                         let mut row = output[template].clone();
-                        row.source_element_index = extension.repeated_ordinals[index];
+                        row.source_element_index = run.later_ordinals[index];
                         output.push(row);
                     }
                 })
@@ -790,12 +813,7 @@ pub(super) fn replay(
             } else {
                 0
             };
-            for &ordinal in &extension.repeated_ordinals[admitted as usize..] {
-                let copy = if full_template.is_some() {
-                    Retention::Materialize
-                } else {
-                    Retention::ChargeOnly
-                };
+            for &ordinal in &run.later_ordinals[admitted as usize..] {
                 record(
                     &extension.node,
                     &extension.ancestors,
@@ -803,7 +821,7 @@ pub(super) fn replay(
                     part,
                     output,
                     budget,
-                    copy,
+                    repeat_retention,
                 )
                 .map_err(|error| global_time_error(error, budget))?;
                 if full_template.is_some() {
@@ -813,24 +831,23 @@ pub(super) fn replay(
                         .source_element_index = ordinal;
                 }
             }
-            if sidecar {
-                repeated.insert(
-                    extension.node.source_element_index(),
-                    extension.repeated_ordinals,
-                );
-            }
         }
     }
+    debug_assert!(runs.next().is_none());
     if matches!(retention, Retention::Materialize) {
         finish(part, before, output, budget, features)?;
-        if !repeated.is_empty()
+        if !observed.row_runs.is_empty()
             && let StyledBlankRetention::RangeWithCounts { repeated_rows, .. } =
                 &mut budget.styled_blanks
         {
-            for (index, extension) in output.iter().enumerate().skip(before) {
-                if let Some(ordinals) = repeated.remove(&extension.source_element_index) {
-                    repeated_rows.insert(index, ordinals);
-                }
+            // Direct worksheet rows start in the same order as their observations.
+            // Other records can move when finish sorts the part by source ordinal.
+            let mut records = output[before..].iter().enumerate();
+            for run in observed.row_runs {
+                let (offset, _) = records
+                    .find(|(_, record)| record.source_element_index == run.first_ordinal)
+                    .expect("materialized row template");
+                repeated_rows.insert(before + offset, run.later_ordinals);
             }
         }
         Ok(())
@@ -878,11 +895,119 @@ mod repeated_row_tests {
         let compact = observe(&xml, true);
         assert_eq!(expanded.extensions.len(), 3);
         assert_eq!(compact.extensions.len(), 2);
-        assert!(compact.extensions[0].repeated_ordinals.is_empty());
+        let [run] = compact.row_runs.as_slice() else {
+            panic!("expected one repeated row run");
+        };
         assert_eq!(
-            compact.extensions[1].repeated_ordinals,
+            run.first_ordinal,
+            expanded.extensions[1].node.source_element_index()
+        );
+        assert_eq!(
+            run.later_ordinals,
             [expanded.extensions[2].node.source_element_index()]
         );
+    }
+
+    #[test]
+    fn sparse_row_runs_restore_sorted_snapshot_indices_for_unique_paired_and_identical_rows() {
+        let normal = Limits::default();
+        let part = "xl/worksheets/sheet1.xml";
+        let mut prefix = Vec::new();
+        inventory(
+            br#"<v:before xmlns:v="urn:before"/>"#,
+            "aaa.xml",
+            &mut prefix,
+            &mut Budget::new(&normal, Instant::now()),
+            &mut Features::new(),
+        )
+        .unwrap();
+        assert_eq!(prefix.len(), 1);
+
+        for (group_size, run_count, extra_rows) in [(1, 0, 0), (2, 12, 12), (24, 1, 23)] {
+            let rows: String = (0..24)
+                .map(|i| format!(r#"<row r="{}" v:flag="{}"/>"#, i + 1, i / group_size))
+                .collect();
+            let xml = format!(
+                r#"<worksheet xmlns="{SPREADSHEET_NS}" xmlns:v="urn:rows" v:root="sort">
+                <sheetData v:parent="before rows">{rows}</sheetData><v:after/>
+            </worksheet>"#
+            );
+            let compact = observe(&xml, true);
+            assert_eq!(compact.row_runs.len(), run_count);
+            assert_eq!(
+                compact
+                    .row_runs
+                    .iter()
+                    .map(|r| r.later_ordinals.len())
+                    .sum::<usize>(),
+                extra_rows
+            );
+            if run_count == 0 {
+                assert_eq!(compact.row_runs.capacity(), 0);
+            }
+            let full = |compact| {
+                let mut records = prefix.clone();
+                let mut budget = Budget::new(&normal, Instant::now());
+                let mut features = Features::new();
+                replay(
+                    observe(&xml, compact),
+                    part,
+                    &mut records,
+                    &mut budget,
+                    &mut features,
+                    Retention::Materialize,
+                )
+                .unwrap();
+                (
+                    records,
+                    budget.metadata_items,
+                    budget.decoded_text,
+                    features,
+                )
+            };
+            let scalar = full(false);
+            assert_eq!(full(true), scalar);
+            let (expected, expected_items, expected_text, expected_features) = scalar;
+
+            let mut physical = prefix.clone();
+            let mut budget = Budget::new(&normal, Instant::now());
+            budget.styled_blanks = StyledBlankRetention::RangeWithCounts {
+                range: "A1".parse().unwrap(),
+                omitted: BTreeMap::new(),
+                repeated_rows: BTreeMap::new(),
+            };
+            let mut features = Features::new();
+            replay(
+                compact,
+                part,
+                &mut physical,
+                &mut budget,
+                &mut features,
+                Retention::Materialize,
+            )
+            .unwrap();
+            assert_eq!(budget.metadata_items, expected_items);
+            assert_eq!(budget.decoded_text, expected_text);
+            assert_eq!(features, expected_features);
+            let StyledBlankRetention::RangeWithCounts { repeated_rows, .. } = budget.styled_blanks
+            else {
+                unreachable!()
+            };
+            assert_eq!(repeated_rows.len(), run_count);
+            let mut expanded = Vec::new();
+            for (index, record) in physical.into_iter().enumerate() {
+                expanded.push(record.clone());
+                if let Some(ordinals) = repeated_rows.get(&index) {
+                    assert!(index > prefix.len());
+                    for &ordinal in ordinals {
+                        let mut row = record.clone();
+                        row.source_element_index = ordinal;
+                        expanded.push(row);
+                    }
+                }
+            }
+            assert_eq!(expanded, expected);
+        }
     }
 
     #[test]
