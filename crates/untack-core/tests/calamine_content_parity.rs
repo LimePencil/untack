@@ -65,6 +65,21 @@ fn parity(input: Vec<u8>) -> (String, content::ContentWorkbook) {
 }
 
 #[test]
+fn utf8_bom_preserves_values_around_an_omitted_blank() {
+    let mut workbook = parts(
+        r#"<sheetData><row r="1"><c r="A1"><v>17</v></c><c r="B1" /><c r="C1"><v>29</v></c></row></sheetData>"#,
+    );
+    workbook
+        .get_mut("xl/worksheets/sheet1.xml")
+        .unwrap()
+        .insert(0, '\u{feff}');
+    let (markdown, projected) = parity(bytes(workbook));
+    assert_eq!(projected.report().omitted_blank_cells, 1);
+    assert!(markdown.contains("17"));
+    assert!(markdown.contains("29"));
+}
+
+#[test]
 fn successful_synthetic_workbooks_keep_identical_content() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/synthetic");
     for name in [
