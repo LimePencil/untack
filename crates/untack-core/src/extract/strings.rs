@@ -278,7 +278,7 @@ pub(super) fn parse_strings(
 ) -> Result<Option<Vec<SharedString>>, PackageError> {
     let part = resource.part;
     budget.check_time()?;
-    let bytes = package.read_part(part)?;
+    let bytes = package.read_part_bytes(part)?;
     let remaining = remaining_xml_limits(budget)?;
     let mut total = 0u64;
     let mut strings = Vec::new();

@@ -9,6 +9,7 @@ use crate::{
 };
 use sha2::{Digest, Sha256};
 use std::{
+    borrow::Cow,
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
     fs::File,
@@ -30,9 +31,11 @@ const WORKBOOK_PART: &str = "xl/workbook.xml";
 const WORKBOOK_RELS: &str = "xl/_rels/workbook.xml.rels";
 const CONTENT_TYPES_PART: &str = "[Content_Types].xml";
 const ROOT_RELS: &str = "_rels/.rels";
-const MAX_OPENING_CACHE_INPUT_BYTES: u64 = 32 * 1024;
+const MAX_CACHE_INPUT_BYTES: u64 = 32 * 1024;
 const MAX_OPENING_CACHE_BYTES: u64 = 32 * 1024;
 const MAX_OPENING_CACHE_PARTS: usize = 32;
+const MAX_VERIFIED_XML_BYTES: u64 = 64 * 1024;
+const MAX_VERIFIED_XML_PARTS: usize = 32;
 const WORKSHEET_CONTENT_TYPE: &str =
     "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
 const CHARTSHEET_CONTENT_TYPE: &str =
@@ -130,6 +133,7 @@ struct Part {
 
 pub struct Package {
     archive: RefCell<ZipArchive<Cursor<Vec<u8>>>>,
+    verified_xml: BTreeMap<usize, Vec<u8>>,
     parts: BTreeMap<String, Part>,
     canonical_names: BTreeMap<String, String>,
     limits: Limits,
@@ -216,8 +220,14 @@ impl Package {
         let mut declared_compressed = 0u64;
         let mut actual_expanded = 0u64;
         let mut opening_parts = BTreeMap::new();
-        let mut cache_remaining = if input_bytes <= MAX_OPENING_CACHE_INPUT_BYTES {
+        let mut cache_remaining = if input_bytes <= MAX_CACHE_INPUT_BYTES {
             MAX_OPENING_CACHE_BYTES.min(limits.max_xml_retained_bytes)
+        } else {
+            0
+        };
+        let mut verified_xml = BTreeMap::new();
+        let mut verified_remaining = if input_bytes <= MAX_CACHE_INPUT_BYTES {
+            MAX_VERIFIED_XML_BYTES.min(limits.max_xml_retained_bytes)
         } else {
             0
         };
@@ -315,24 +325,52 @@ impl Package {
                 return Err(malformed("duplicate or case-ambiguous ZIP member name"));
             }
             let mut file = archive.by_index(index).map_err(zip_error)?;
-            let mut retained = (!directory
+            let mut retained = None;
+            if (1..=cache_remaining.max(verified_remaining)).contains(&expanded_bytes)
+                && !directory
                 && compression == zip::CompressionMethod::Deflated
-                && (1..=cache_remaining).contains(&expanded_bytes)
-                && opening_parts.len() < MAX_OPENING_CACHE_PARTS
-                && (name.eq_ignore_ascii_case(CONTENT_TYPES_PART) || is_relationship_part(&name)))
-            .then(|| Vec::with_capacity(expanded_bytes as usize));
+            {
+                let opening_part =
+                    name.eq_ignore_ascii_case(CONTENT_TYPES_PART) || is_relationship_part(&name);
+                let (parts, remaining, max_parts) = if opening_part {
+                    (
+                        &mut opening_parts,
+                        &mut cache_remaining,
+                        MAX_OPENING_CACHE_PARTS,
+                    )
+                } else {
+                    (
+                        &mut verified_xml,
+                        &mut verified_remaining,
+                        MAX_VERIFIED_XML_PARTS,
+                    )
+                };
+                if expanded_bytes <= *remaining
+                    && parts.len() < max_parts
+                    && (opening_part
+                        || name
+                            .rsplit_once('.')
+                            .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("xml")))
+                {
+                    retained = Some((
+                        parts,
+                        remaining,
+                        Vec::with_capacity(expanded_bytes as usize),
+                    ));
+                }
+            }
             let actual = stream_member(
                 &mut file,
-                retained.as_mut(),
+                retained.as_mut().map(|(_, _, bytes)| bytes),
                 expanded_bytes,
                 limits.max_part_bytes,
                 limits.max_expanded_bytes.saturating_sub(actual_expanded),
                 started,
                 limits,
             )?;
-            if let Some(bytes) = retained {
-                cache_remaining -= actual;
-                opening_parts.insert(index, bytes);
+            if let Some((parts, remaining, bytes)) = retained {
+                *remaining -= actual;
+                parts.insert(index, bytes);
             }
             actual_expanded = actual_expanded
                 .checked_add(actual)
@@ -355,6 +393,7 @@ impl Package {
         }
         let mut package = Self {
             archive: RefCell::new(archive),
+            verified_xml,
             parts,
             canonical_names,
             limits: limits.clone(),
@@ -563,7 +602,7 @@ impl Package {
                 "ZIP has no OOXML content-types part",
             ));
         }
-        let document = parse_xml(&self.read_part(&workbook)?, &self.limits)?;
+        let document = parse_xml(&self.read_part_bytes(&workbook)?, &self.limits)?;
         let is_workbook = document.root.local_name() == "workbook"
             && xml::is_spreadsheet_namespace(document.root.namespace());
         if missing_root || !has_types {
@@ -840,11 +879,20 @@ impl Package {
     /// Load one part with an actual byte bound. Legitimate rereads do not count
     /// again against the unique package's total expanded-byte budget.
     pub fn read_part(&self, name: &str) -> Result<Vec<u8>, PackageError> {
+        self.read_part_bytes(name).map(Cow::into_owned)
+    }
+
+    pub(crate) fn read_part_bytes(&self, name: &str) -> Result<Cow<'_, [u8]>, PackageError> {
         self.check_elapsed()?;
         let (_, part) = self
             .part(name)
             .ok_or_else(|| PackageError::MissingPart(name.to_owned()))?;
-        self.read_part_data(part)
+        // The archive is immutable after validation. Cached XML can be parsed
+        // directly without decompressing or copying it again.
+        match self.verified_xml.get(&part.index) {
+            Some(bytes) => Ok(Cow::Borrowed(bytes)),
+            None => self.read_part_data(part).map(Cow::Owned),
+        }
     }
 
     fn read_part_data(&self, part: &Part) -> Result<Vec<u8>, PackageError> {
@@ -1288,6 +1336,46 @@ mod tests {
                 Err(PackageError::MalformedPackage(_))
             ));
         }
+    }
+
+    #[test]
+    fn verified_xml_is_borrowed_on_rereads_and_cache_overflow_streams() {
+        let oversized = vec![b'x'; MAX_VERIFIED_XML_BYTES as usize + 1];
+        let package = Package::from_bytes(
+            minimal(&[
+                ("other/oversized.xml", &oversized),
+                ("xl/test.XML", b"<test/>"),
+                ("other/unrelated.bin", b"unrelated"),
+                ("xl/empty.xml", b""),
+            ]),
+            &Limits::default(),
+        )
+        .unwrap();
+
+        for name in ["xl/test.xml", "XL/TEST.XML"] {
+            let bytes = package.read_part_bytes(name).unwrap();
+            assert!(matches!(bytes, Cow::Borrowed(_)));
+            assert_eq!(bytes.as_ref(), b"<test/>");
+            assert_eq!(package.read_part(name).unwrap(), b"<test/>");
+        }
+        for (name, expected) in [
+            ("other/oversized.xml", oversized.as_slice()),
+            ("other/unrelated.bin", b"unrelated".as_slice()),
+            ("xl/empty.xml", b"".as_slice()),
+        ] {
+            let bytes = package.read_part_bytes(name).unwrap();
+            assert!(matches!(bytes, Cow::Owned(_)));
+            assert_eq!(bytes.as_ref(), expected);
+        }
+    }
+
+    #[test]
+    fn verified_xml_does_not_retain_stored_members() {
+        let settlement = include_bytes!("../../../fixtures/synthetic/settlement.cell");
+        let package = Package::from_bytes(settlement.to_vec(), &Limits::default()).unwrap();
+        let bytes = package.read_part_bytes(WORKBOOK_PART).unwrap();
+        assert!(matches!(bytes, Cow::Owned(_)));
+        assert_eq!(bytes.as_ref(), package.read_part(WORKBOOK_PART).unwrap());
     }
 
     #[test]

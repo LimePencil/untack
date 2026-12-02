@@ -525,7 +525,7 @@ fn read_xml_part<T>(
     parse: impl FnOnce(&[u8], &Limits) -> Result<T, XmlError>,
 ) -> Result<T, PackageError> {
     budget.check_time()?;
-    let bytes = package.read_part(part)?;
+    let bytes = package.read_part_bytes(part)?;
     budget.check_time()?;
     let remaining = remaining_xml_limits(budget)?;
     let result =

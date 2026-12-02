@@ -300,7 +300,7 @@ fn parse_records(
 ) -> Result<PivotCacheRecords, PackageError> {
     let part = internal_target(rel)?;
     budget.check_time()?;
-    let bytes = package.read_part(part)?;
+    let bytes = package.read_part_bytes(part)?;
     let remaining = remaining_xml_limits(budget)?;
     let mut rows = Vec::new();
     let mut row_metadata = BTreeMap::new();

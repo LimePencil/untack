@@ -578,7 +578,7 @@ pub(super) fn inventory_package(
             });
             debug_assert!(supported.contains(part) || !spreadsheet(&observed.document.root));
         } else if is_xml && !presentation_part && !extracted_picture {
-            let bytes = package.read_part(part)?;
+            let bytes = package.read_part_bytes(part)?;
             let prior_entries = extension_content.len();
             let document =
                 match extensions::inventory(&bytes, part, extension_content, budget, features) {
