@@ -661,6 +661,14 @@ pub(super) fn inventory_package(
                 observed.has_normalized_text_escape
             });
             debug_assert!(supported.contains(part) || !spreadsheet(&observed.document.root));
+        } else if is_xml
+            && !presentation_part
+            && !extracted_picture
+            && !is_core_properties
+            && package.opening_xml_has_empty_inventory(part)
+        {
+            super::remaining_xml_limits(budget)?;
+            budget.check_time()?;
         } else if is_xml && !presentation_part && !extracted_picture {
             let bytes = package.read_part_bytes(part)?;
             let prior_entries = extension_content.len();
