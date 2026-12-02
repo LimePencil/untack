@@ -7,7 +7,7 @@ use crate::{
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-fn workbook_summary(workbook: &Workbook) -> Value {
+fn workbook_summary(workbook: &Workbook, extra_extension_count: usize) -> Value {
     let mut summary = json!({
         "schema_version": workbook.schema_version,
         "source": workbook.source,
@@ -22,7 +22,7 @@ fn workbook_summary(workbook: &Workbook) -> Value {
         "formula_results": "saved_only_freshness_unknown",
         "pivot_cache_count": workbook.pivot_caches.len(),
         "binary_pivot_cache_count": workbook.binary_pivot_caches.len(),
-        "person_count": workbook.people.len(), "extension_content_count": workbook.extension_content.len(),
+        "person_count": workbook.people.len(), "extension_content_count": workbook.extension_content.len() + extra_extension_count,
         "opaque_extension_count": workbook.opaque_extensions.len(),
         "xml_map_info_count": workbook.xml_maps.len(),
         "cell_metadata_part_count": workbook.cell_metadata.len(),
@@ -66,10 +66,13 @@ fn sheet_summary(sheet: &Sheet, stored_cell_count: u64) -> Value {
 pub(super) fn add_workbook_metadata(
     page: &mut Page<'_>,
     sheet: Option<&Sheet>,
+    repeated_rows: Option<&BTreeMap<usize, Vec<u64>>>,
 ) -> Result<(), QueryError> {
     let workbook = page.workbook;
     page.add_lazy("workbook", document_source(workbook), || {
-        Ok(workbook_summary(workbook))
+        let extra_extension_count =
+            repeated_rows.map_or(0, |runs| runs.values().map(Vec::len).sum());
+        Ok(workbook_summary(workbook, extra_extension_count))
     })?;
     for coverage in &workbook.coverage {
         if sheet.is_none_or(|sheet| {
@@ -127,7 +130,7 @@ pub(super) fn add_workbook_metadata(
             &person.properties,
         )?;
     }
-    add_extension_content(page, sheet)?;
+    add_extension_content(page, sheet, repeated_rows)?;
     add_opaque_extensions(page)?;
     add_pivot_caches(page)?;
     add_binary_pivot_caches(page)?;
@@ -195,7 +198,11 @@ fn extension_part_owners(
     Ok(owners)
 }
 
-fn add_extension_content(page: &mut Page<'_>, selected: Option<&Sheet>) -> Result<(), QueryError> {
+fn add_extension_content(
+    page: &mut Page<'_>,
+    selected: Option<&Sheet>,
+    repeated_rows: Option<&BTreeMap<usize, Vec<u64>>>,
+) -> Result<(), QueryError> {
     let workbook = page.workbook;
     if workbook.extension_content.is_empty() {
         return Ok(());
@@ -211,54 +218,87 @@ fn add_extension_content(page: &mut Page<'_>, selected: Option<&Sheet>) -> Resul
     } else {
         extension_part_owners(workbook, || page.check_time())?
     };
-    for (index, extension) in workbook.extension_content.iter().enumerate() {
-        page.check_time()?;
-        if owners
+    let mut index = 0;
+    for (physical_index, extension) in workbook.extension_content.iter().enumerate() {
+        let repeats = repeated_rows
+            .and_then(|runs| runs.get(&physical_index))
+            .map_or(&[][..], Vec::as_slice);
+        let excluded = owners
             .get(extension.source_part.as_str())
             .is_some_and(|owners| {
                 !owners.iter().any(|owner| {
                     sheet_visible(owner, page.options)
                         && selected.is_none_or(|selected| selected.id == owner.id)
                 })
-            })
-        {
+            });
+        if excluded {
+            page.check_time()?;
+            index += 1 + repeats.len();
             continue;
         }
-        page.add_lazy("extension_content", document_source(workbook), || {
-            let mut data = project_fields(extension, &["element"])?;
-            data["extension_index"] = json!(index);
-            Ok(data)
-        })?;
-        visit_elements(std::slice::from_ref(&extension.element), |node, path| {
-            let source = document_source(workbook);
-            page.add_lazy("extension_element", source, || {
-                let mut data = project_fields(node, &["children", "attributes", "text_segments"])?;
+
+        let record_count = 1 + repeats.len();
+        let mut record_offset = 0;
+        while record_offset < record_count {
+            if !repeats.is_empty() {
+                // Repeated rows are attributes-only leaves. Incomplete first
+                // or last records still use the ordinary item path below.
+                let skipped = page.skip_unrequested_records(
+                    record_count - record_offset,
+                    2 + extension.element.attributes.len() as u64,
+                )?;
+                index += skipped;
+                record_offset += skipped;
+                if record_offset == record_count {
+                    break;
+                }
+            }
+            let ordinal = if record_offset == 0 {
+                extension.source_element_index
+            } else {
+                repeats[record_offset - 1]
+            };
+            page.check_time()?;
+            page.add_lazy("extension_content", document_source(workbook), || {
+                let mut data = project_fields(extension, &["element"])?;
                 data["extension_index"] = json!(index);
-                data["source_part"] = json!(extension.source_part);
-                data["source_element_index"] = json!(extension.source_element_index);
-                data["node_path"] = json!(path);
-                data["child_count"] = json!(node.children.len());
-                data["attribute_count"] = json!(node.attributes.len());
-                data["text_segment_count"] = json!(node.text_segments.len());
+                data["source_element_index"] = json!(ordinal);
                 Ok(data)
             })?;
-            for (attribute_index, attribute) in node.attributes.iter().enumerate() {
-                page.add_lazy("extension_attribute", source, || {
-                    Ok(json!({ "extension_index": index, "node_path": path,
-                        "attribute_index": attribute_index, "attribute": attribute }))
-                })?;
-            }
-            for (segment_index, segment) in node.text_segments.iter().enumerate() {
-                page.add_lazy("extension_text_segment", source, || {
-                    let mut data = project_fields(segment, &[])?;
+            visit_elements(std::slice::from_ref(&extension.element), |node, path| {
+                let source = document_source(workbook);
+                page.add_lazy("extension_element", source, || {
+                    let mut data =
+                        project_fields(node, &["children", "attributes", "text_segments"])?;
                     data["extension_index"] = json!(index);
+                    data["source_part"] = json!(extension.source_part);
+                    data["source_element_index"] = json!(ordinal);
                     data["node_path"] = json!(path);
-                    data["segment_index"] = json!(segment_index);
+                    data["child_count"] = json!(node.children.len());
+                    data["attribute_count"] = json!(node.attributes.len());
+                    data["text_segment_count"] = json!(node.text_segments.len());
                     Ok(data)
                 })?;
-            }
-            Ok(())
-        })?;
+                for (attribute_index, attribute) in node.attributes.iter().enumerate() {
+                    page.add_lazy("extension_attribute", source, || {
+                        Ok(json!({ "extension_index": index, "node_path": path,
+                            "attribute_index": attribute_index, "attribute": attribute }))
+                    })?;
+                }
+                for (segment_index, segment) in node.text_segments.iter().enumerate() {
+                    page.add_lazy("extension_text_segment", source, || {
+                        let mut data = project_fields(segment, &[])?;
+                        data["extension_index"] = json!(index);
+                        data["node_path"] = json!(path);
+                        data["segment_index"] = json!(segment_index);
+                        Ok(data)
+                    })?;
+                }
+                Ok(())
+            })?;
+            index += 1;
+            record_offset += 1;
+        }
     }
     Ok(())
 }

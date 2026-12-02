@@ -721,6 +721,89 @@ fn cell_range_read_preserves_explicit_blanks_and_outside_formula_dependencies() 
 }
 
 #[test]
+fn bounded_reads_preserve_visible_row_attributes_and_off_range_row_styles() {
+    let mut parts = parts(
+        r#"<sheetFormatPr zeroHeight="1"/><sheetData xmlns:f="urn:foreign">
+        <row r="8" s="2" customFormat=" true " f:customFormat="other"><c r="A8"><f>1+1</f><v>2</v></c></row>
+        <row r="2" hidden="0" spans="1:8" f:flag="표"><c r="A2"><v>4</v></c></row>
+        <row hidden="1"><c r="A3"><v>9</v></c></row></sheetData>"#,
+    );
+    inventory_styles(&mut parts);
+    with_workbook_file(&bytes(parts), |path| {
+        let limits = Limits::default();
+        let book = extract_path_with_options(path, &limits, ExtractOptions::default()).unwrap();
+        assert_eq!(
+            status(&book, "style_inheritance"),
+            CoverageStatus::PresentButUnsupported
+        );
+        assert_eq!(book.sheets[0].rows[0].attributes["{urn:foreign}flag"], "표");
+        assert_eq!(
+            extract_sheet_inventory_path(path, &limits)
+                .unwrap()
+                .summary(),
+            SheetInventory::from(&book),
+        );
+        for cells_only in [false, true] {
+            let request = ReadRequest {
+                sheet: "Evidence".into(),
+                range: "A2".parse().unwrap(),
+                options: QueryOptions::default(),
+                cells_only,
+            };
+            let actual = extract_range_read_path(path, "A2", cells_only, &limits)
+                .unwrap()
+                .read(
+                    SheetSelector::NameOrId("Evidence"),
+                    request.options.clone(),
+                    &limits,
+                )
+                .unwrap();
+            let expected = query::read(&book, &request, &limits).unwrap();
+            assert_eq!(
+                query::bounded_json(&actual, limits.max_output_bytes).unwrap(),
+                query::bounded_json(&expected, limits.max_output_bytes).unwrap(),
+            );
+        }
+    });
+}
+
+#[test]
+fn off_range_expanded_attribute_keys_are_charged_before_row_style_validation() {
+    let namespace = "n".repeat(120);
+    let local_name = "k".repeat(120);
+    let bytes = bytes(parts(&format!(
+        r#"<sheetData><row r="8" xmlns:f="urn:{namespace}" f:{local_name}="표" customFormat="invalid"/></sheetData>"#
+    )));
+    with_workbook_file(&bytes, |path| {
+        for (string_limit, message) in [(200, "individual string bytes"), (8192, "customFormat")] {
+            let limits = Limits {
+                max_string_bytes: string_limit,
+                ..Limits::default()
+            };
+            let expected = extract_bytes(bytes.clone(), &limits)
+                .unwrap_err()
+                .to_string();
+            assert!(expected.contains(message), "{expected}");
+            assert_eq!(
+                inventory_from_bytes(&bytes, &limits)
+                    .unwrap_err()
+                    .to_string(),
+                expected
+            );
+            for cells_only in [false, true] {
+                assert_eq!(
+                    extract_range_read_path(path, "A2", cells_only, &limits)
+                        .err()
+                        .unwrap()
+                        .to_string(),
+                    expected,
+                );
+            }
+        }
+    });
+}
+
+#[test]
 fn fixed_range_read_preserves_metadata_and_every_continuation() {
     let mut parts = parts(
         r#"<dimension ref="A2:B3"/>
@@ -1502,6 +1585,231 @@ fn discarded_worksheet_mc_formula_still_appears_in_coverage() {
         status(&workbook, "formulas"),
         CoverageStatus::PresentButUnsupported
     );
+}
+
+#[test]
+fn repeated_row_extension_records_keep_ordinals_and_budget_failures() {
+    let mut package = parts(
+        r#"<sheetData xmlns:v="urn:shared" v:flag="parent">
+          <row r="1" v:flag="same"><c r="A1"><v>3</v></c></row>
+          <row r="2" v:flag="same"/>
+          <row r="3" v:flag="same"/>
+          <row r="4" xmlns:p="urn:shadow" v:flag="same"/>
+          <row r="5" v:flag="same"><v:extra/></row>
+          <row r="6" v:flag="same"/>
+          <row r="7" v:flag="different"/>
+          <row r="8" v:flag="different"/>
+        </sheetData>"#,
+    );
+    append(
+        &mut package,
+        "xl/workbook.xml",
+        "</sheets>",
+        r#"<sheet name="Hidden" sheetId="2" r:id="hidden" state="hidden"/>"#,
+    );
+    append(
+        &mut package,
+        "xl/_rels/workbook.xml.rels",
+        "</Relationships>",
+        &format!(
+            r#"<Relationship Id="hidden" Type="{REL}/worksheet" Target="worksheets/sheet2.xml"/>"#
+        ),
+    );
+    package.insert(
+        "xl/worksheets/sheet2.xml".into(),
+        format!(r#"<worksheet xmlns="{MAIN}"><sheetData xmlns:v="urn:hidden"><row r="1" v:flag="repeat"/><row r="2" v:flag="repeat"/></sheetData></worksheet>"#),
+    );
+    package.insert(
+        "zzz.xml".into(),
+        r#"<v:after xmlns:v="urn:other">last</v:after>"#.into(),
+    );
+    let bytes = bytes(package);
+    with_workbook_file(&bytes, |path| {
+        let limits = Limits::default();
+        let canonical =
+            extract_path_with_options(path, &limits, ExtractOptions::default()).unwrap();
+        let records = canonical
+            .extension_content
+            .iter()
+            .filter(|record| record.source_part == "xl/worksheets/sheet1.xml")
+            .map(|record| {
+                (
+                    record.source_element_index,
+                    record.element.name.local_name.as_str(),
+                )
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            records,
+            [
+                (2, "sheetData"),
+                (3, "row"),
+                (6, "row"),
+                (7, "row"),
+                (8, "row"),
+                (9, "row"),
+                (10, "extra"),
+                (11, "row"),
+                (12, "row"),
+                (13, "row")
+            ],
+        );
+        let range = "A1";
+        let snapshot = extract_range_read_path(path, range, false, &limits).unwrap();
+        for (name, include_hidden, page_size, max_output_bytes) in [
+            ("Evidence", false, 1, limits.max_output_bytes),
+            ("Evidence", true, 100, 8192),
+            ("Hidden", true, 7, limits.max_output_bytes),
+        ] {
+            let mut request = ReadRequest {
+                options: QueryOptions {
+                    include_hidden,
+                    page_size,
+                    max_output_bytes,
+                    ..QueryOptions::default()
+                },
+                sheet: name.into(),
+                range: range.parse().unwrap(),
+                cells_only: false,
+            };
+            loop {
+                let expected = query::read(&canonical, &request, &limits).unwrap();
+                let actual = snapshot
+                    .read(
+                        SheetSelector::NameOrId(name),
+                        request.options.clone(),
+                        &limits,
+                    )
+                    .unwrap();
+                assert_eq!(
+                    query::bounded_json(&actual, max_output_bytes).unwrap(),
+                    query::bounded_json(&expected, max_output_bytes).unwrap(),
+                );
+                let Some(continuation) = expected.continuation else {
+                    break;
+                };
+                request.options.continuation = Some(continuation);
+            }
+        }
+
+        let set_limit: [fn(&mut Limits, u64); 2] = [
+            |limits, value| limits.max_metadata_items = value,
+            |limits, value| limits.max_decoded_text_bytes = value,
+        ];
+        for set_limit in set_limit {
+            let mut limits = Limits::default();
+            let (mut rejected, mut accepted) = (0, 8192);
+            while accepted - rejected > 1 {
+                let candidate = (rejected + accepted) / 2;
+                set_limit(&mut limits, candidate);
+                if extract_path_with_options(path, &limits, ExtractOptions::default()).is_ok() {
+                    accepted = candidate;
+                } else {
+                    rejected = candidate;
+                }
+            }
+            set_limit(&mut limits, rejected);
+            let expected =
+                extract_path_with_options(path, &limits, ExtractOptions::default()).unwrap_err();
+            let actual = extract_range_read_path(path, range, false, &limits)
+                .err()
+                .unwrap();
+            assert_eq!(actual.to_string(), expected.to_string());
+            set_limit(&mut limits, accepted);
+            extract_range_read_path(path, range, false, &limits).unwrap();
+        }
+    });
+}
+
+#[test]
+fn private_snapshots_match_repeated_extension_rows_and_joint_resource_boundaries() {
+    let package = parts(
+        r#"<sheetData xmlns:v="urn:vendor">
+        <row r="1" v:saved="α"><c r="A1"><v>3</v></c></row><row r="2" v:saved="α"/>
+        <row r="3" v:saved="α"/><row r="4" v:saved="α"/><row r="5" v:saved="α"/>
+        <row r="6" xmlns:v="urn:other" v:saved="β"/><row r="7" v:saved="α"/>
+    </sheetData><extLst><ext uri="later"/></extLst>"#,
+    );
+    with_workbook_file(&bytes(package), |path| {
+        let limits = Limits::default();
+        let full = extract_path_with_options(path, &limits, ExtractOptions::default()).unwrap();
+        let row_count = full
+            .extension_content
+            .iter()
+            .filter(|record| record.element.name.local_name == "row")
+            .count();
+        assert_eq!(row_count, 7);
+        assert_eq!(
+            extract_sheet_inventory_path(path, &limits)
+                .unwrap()
+                .summary(),
+            SheetInventory::from(&full)
+        );
+        let request = ReadRequest {
+            sheet: "Evidence".into(),
+            range: "A1".parse().unwrap(),
+            cells_only: true,
+            options: QueryOptions::default(),
+        };
+        let actual = extract_cells_read_path(path, "A1", &limits)
+            .unwrap()
+            .read(
+                SheetSelector::NameOrId("Evidence"),
+                request.options.clone(),
+                &limits,
+            )
+            .unwrap();
+        let expected = query::read(&full, &request, &limits).unwrap();
+        assert_eq!(
+            query::bounded_json(&actual, limits.max_output_bytes).unwrap(),
+            query::bounded_json(&expected, limits.max_output_bytes).unwrap()
+        );
+
+        let threshold = |assign: fn(&mut Limits, u64)| {
+            let (mut low, mut high) = (0, 65536);
+            while high - low > 1 {
+                let middle = (low + high) / 2;
+                let mut limits = Limits::default();
+                assign(&mut limits, middle);
+                if extract_path_with_options(path, &limits, ExtractOptions::default()).is_ok() {
+                    high = middle;
+                } else {
+                    low = middle;
+                }
+            }
+            high
+        };
+        let metadata = threshold(|limits, value| limits.max_metadata_items = value);
+        let text = threshold(|limits, value| limits.max_decoded_text_bytes = value);
+        for (items, bytes) in [
+            (metadata, text),
+            (metadata - 1, text),
+            (metadata, text - 1),
+            (metadata - 1, text - 1),
+        ] {
+            let limits = Limits {
+                max_metadata_items: items,
+                max_decoded_text_bytes: bytes,
+                ..Limits::default()
+            };
+            let expected = extract_path_with_options(path, &limits, ExtractOptions::default())
+                .err()
+                .map(|e| e.to_string());
+            assert_eq!(expected.is_none(), items == metadata && bytes == text);
+            assert_eq!(
+                extract_sheet_inventory_path(path, &limits)
+                    .err()
+                    .map(|e| e.to_string()),
+                expected
+            );
+            assert_eq!(
+                extract_cells_read_path(path, "A1", &limits)
+                    .err()
+                    .map(|e| e.to_string()),
+                expected
+            );
+        }
+    });
 }
 
 #[test]

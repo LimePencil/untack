@@ -130,7 +130,7 @@ fn inspect_workbook(
     if include_charts {
         page.coverage_details_operation = CHART_COVERAGE_OPERATION;
     }
-    add_workbook_metadata(&mut page, None)?;
+    add_workbook_metadata(&mut page, None, None)?;
     for part in &workbook.package_parts {
         page.add("package_part", document_source(workbook), part)?;
     }
@@ -646,6 +646,7 @@ pub fn read(
         SheetSelector::NameOrId(&request.sheet),
         None,
         None,
+        None,
     )
 }
 
@@ -660,6 +661,7 @@ pub fn read_by_sheet_id(
         request,
         limits,
         SheetSelector::Id(&request.sheet),
+        None,
         None,
         None,
     )
@@ -711,6 +713,7 @@ impl<'a> RangeReader<'a> {
             selector,
             Some(&mut self.cache),
             None,
+            None,
         )
     }
 }
@@ -721,8 +724,17 @@ pub(crate) fn read_range_snapshot(
     limits: &Limits,
     selector: SheetSelector<'_>,
     omitted: &BTreeMap<u32, u64>,
+    repeated_rows: &BTreeMap<usize, Vec<u64>>,
 ) -> Result<QueryResponse, QueryError> {
-    read_selected(workbook, request, limits, selector, None, Some(omitted))
+    read_selected(
+        workbook,
+        request,
+        limits,
+        selector,
+        None,
+        Some(omitted),
+        Some(repeated_rows),
+    )
 }
 
 fn read_selected<'a>(
@@ -732,6 +744,7 @@ fn read_selected<'a>(
     selector: SheetSelector<'_>,
     cache: Option<&mut SheetQueryCache<'a>>,
     omitted: Option<&BTreeMap<u32, u64>>,
+    repeated_rows: Option<&BTreeMap<usize, Vec<u64>>>,
 ) -> Result<QueryResponse, QueryError> {
     let selected = selector.resolve(workbook);
     // OOXML cells always have explicit rows, so only metadata can change item offsets.
@@ -793,7 +806,7 @@ fn read_selected<'a>(
             metadata_operation: "read without --cells-only, or inspect".into(),
         });
     } else {
-        add_workbook_metadata(&mut page, Some(sheet))?;
+        add_workbook_metadata(&mut page, Some(sheet), repeated_rows)?;
         let omitted_cells = omitted
             .and_then(|counts| counts.get(&sheet.order))
             .copied()

@@ -14,6 +14,7 @@ pub struct RangeReadSnapshot {
     range: Result<CellRange, AddressError>,
     cells_only: bool,
     omitted: BTreeMap<u32, u64>,
+    repeated_rows: BTreeMap<usize, Vec<u64>>,
 }
 
 /// Snapshot returned by the cells-only extraction entry point.
@@ -40,7 +41,14 @@ impl RangeReadSnapshot {
             range,
             cells_only: self.cells_only,
         };
-        query::read_range_snapshot(&self.workbook, &request, limits, selector, &self.omitted)
+        query::read_range_snapshot(
+            &self.workbook,
+            &request,
+            limits,
+            selector,
+            &self.omitted,
+            &self.repeated_rows,
+        )
     }
 }
 
@@ -73,18 +81,24 @@ pub fn extract_range_read_path(
             StyledBlankRetention::RangeWithCounts {
                 range,
                 omitted: BTreeMap::new(),
+                repeated_rows: BTreeMap::new(),
             }
         };
     }
     let workbook = extract_path_with_budget(path.as_ref(), &mut budget)?;
-    let omitted = match budget.styled_blanks {
-        StyledBlankRetention::RangeWithCounts { omitted, .. } => omitted,
-        _ => BTreeMap::new(),
+    let (omitted, repeated_rows) = match budget.styled_blanks {
+        StyledBlankRetention::RangeWithCounts {
+            omitted,
+            repeated_rows,
+            ..
+        } => (omitted, repeated_rows),
+        _ => Default::default(),
     };
     Ok(RangeReadSnapshot {
         workbook,
         range,
         cells_only,
         omitted,
+        repeated_rows,
     })
 }

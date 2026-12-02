@@ -360,6 +360,27 @@ impl<'a> Page<'a> {
         })
     }
 
+    /// Advance over complete records whose items cannot be emitted on this page.
+    pub(super) fn skip_unrequested_records(
+        &mut self,
+        records: usize,
+        items_per_record: u64,
+    ) -> Result<usize, QueryError> {
+        let skipped = if self.stopped || self.items.len() as u64 >= self.options.page_size {
+            records as u64
+        } else {
+            (records as u64).min(self.start.saturating_sub(self.count) / items_per_record)
+        };
+        if skipped != 0 {
+            self.check_time()?;
+            self.count = skipped
+                .checked_mul(items_per_record)
+                .and_then(|items| self.count.checked_add(items))
+                .ok_or_else(|| QueryError::new("invalid_offset", "item count overflow"))?;
+        }
+        Ok(skipped as usize)
+    }
+
     pub(super) fn add_lazy<F>(
         &mut self,
         kind: &str,

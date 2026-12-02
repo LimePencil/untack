@@ -11,11 +11,11 @@ use super::styles::{
 use super::{
     Budget, Features, StyledBlankRetention, TIME_CHECK_INTERVAL, boolean, can_recover_part,
     cell_metadata, children, clone_raw, copied, copied_option, count_hint, counted_attributes,
-    diagnostic, drawing_text, extended_metadata, extensions, global_time_error, internal_target,
-    malformed, mark, optional_bool, optional_uint, range, recover_optional_part, relationship,
-    relationship_id, remaining_xml_limits, required_attr, scalar_text, shared_formulas,
-    sheet_rules, simple_text, singleton, source, spreadsheet, standard_relationship, uint,
-    vendor_extensions, xml_part,
+    counted_attributes_if, diagnostic, drawing_text, extended_metadata, extensions,
+    global_time_error, internal_target, malformed, mark, optional_bool, optional_uint, range,
+    recover_optional_part, relationship, relationship_id, remaining_xml_limits, required_attr,
+    scalar_text, shared_formulas, sheet_rules, simple_text, singleton, source, spreadsheet,
+    standard_relationship, uint, vendor_extensions, xml_part,
 };
 use super::{canonical_runs::DeferredCells, inventory::inventory_xml};
 use crate::address::{AddressError, CellAddress, CellRange, MAX_COLUMNS};
@@ -675,11 +675,21 @@ fn parse_row(
             sheet.part
         )));
     }
+    let retain_attributes = match &budget.styled_blanks {
+        StyledBlankRetention::All | StyledBlankRetention::Canonical(_) => true,
+        StyledBlankRetention::RangeWithCounts { range, .. } => {
+            range.start().row() <= index && index <= range.end().row()
+        }
+        StyledBlankRetention::Inventory(_) | StyledBlankRetention::Range(_) => false,
+    };
     let metadata = RowMetadata {
         row: index,
         hidden: optional_bool(row, "hidden")?.unwrap_or(false),
         style_index: optional_uint(row, "s")?,
-        attributes: counted_attributes(row, budget)?,
+        // Style inheritance consults customFormat even outside the requested range.
+        attributes: counted_attributes_if(row, budget, |name| {
+            retain_attributes || (name.namespace.is_none() && name.local_name == "customFormat")
+        })?,
     };
     let inherited_row_style = optional_bool(row, "customFormat")? == Some(true);
     budget.metadata_item()?;
@@ -1257,6 +1267,12 @@ pub(super) fn parse_sheet(
     } else {
         false
     };
+    let compact_repeated_rows = matches!(
+        budget.styled_blanks,
+        StyledBlankRetention::Inventory(_)
+            | StyledBlankRetention::Range(_)
+            | StyledBlankRetention::RangeWithCounts { .. }
+    );
     let mut omitted_unresolved_style = false;
     let mut on_row = |row: &XmlNode, trailing_blanks: &[ProjectedBlank<'_>]| {
         parse_row(
@@ -1279,7 +1295,11 @@ pub(super) fn parse_sheet(
     let parsed = match observed.as_mut() {
         Some(observed) => {
             let on_node = |node: &XmlNode, ancestors: &[XmlNode]| {
-                observed.observe(node, ancestors);
+                if compact_repeated_rows {
+                    observed.observe_repeated_rows(node, ancestors);
+                } else {
+                    observed.observe(node, ancestors);
+                }
                 Ok(())
             };
             parse_worksheet_with_observer::<PackageError>(
