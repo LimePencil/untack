@@ -659,6 +659,7 @@ fn parse_row(
     features: &mut Features,
     row_ids: &mut SeenIds,
     blank_retention: &mut SheetBlankRetention,
+    omitted_unresolved_style: &mut bool,
 ) -> Result<(), PackageError> {
     // The row index is optional. Its default follows the preceding row in
     // document order, including explicit indices and empty rows.
@@ -696,6 +697,7 @@ fn parse_row(
             budget,
             features,
             blank_retention,
+            omitted_unresolved_style,
         );
     }
     let ordinary = ordinary.map(RowCell::Node);
@@ -711,6 +713,7 @@ fn parse_row(
         budget,
         features,
         blank_retention,
+        omitted_unresolved_style,
     )
 }
 
@@ -725,6 +728,7 @@ fn parse_row_cells<'a, T: Into<RowCell<'a>>>(
     budget: &mut Budget<'_>,
     features: &mut Features,
     blank_retention: &mut SheetBlankRetention,
+    omitted_unresolved_style: &mut bool,
 ) -> Result<(), PackageError> {
     let mut cell_ids = SeenIds::default();
     // Duplicate detection includes addresses whose records are omitted.
@@ -863,13 +867,13 @@ fn parse_row_cells<'a, T: Into<RowCell<'a>>>(
             None
         };
         let canonical = matches!(blank_retention, SheetBlankRetention::Canonical(_));
-        let omit_number = match input {
+        let omit_scalar = match input {
             RowCell::Node(node)
                 if blank_style.is_none()
                     && !canonical
                     && blank_retention.may_omit(cell_address) =>
             {
-                charge_omitted_number(node, inputs, budget)?
+                charge_omitted_scalar(node, inputs, budget, omitted_unresolved_style)?
             }
             _ => false,
         };
@@ -915,11 +919,11 @@ fn parse_row_cells<'a, T: Into<RowCell<'a>>>(
                 _,
                 SheetBlankRetention::Inventory(count)
                 | SheetBlankRetention::RangeWithCounts { omitted: count, .. },
-            ) if blank_style.is_some() || omit_number => {
+            ) if blank_style.is_some() || omit_scalar => {
                 *count += 1;
                 None
             }
-            (_, SheetBlankRetention::Range(_)) if blank_style.is_some() || omit_number => None,
+            (_, SheetBlankRetention::Range(_)) if blank_style.is_some() || omit_scalar => None,
             _ => Some(parse()?),
         };
         if cell_address.row() != index {
@@ -1030,10 +1034,11 @@ fn compact_style(lexical: &str, inputs: &CellInputs<'_>) -> Option<u32> {
     .then_some(index)
 }
 
-fn charge_omitted_number(
+fn charge_omitted_scalar(
     node: &XmlNode,
     inputs: &CellInputs<'_>,
     budget: &mut Budget<'_>,
+    omitted_unresolved_style: &mut bool,
 ) -> Result<bool, PackageError> {
     let [value] = node.children.as_slice() else {
         return Ok(false);
@@ -1046,7 +1051,10 @@ fn charge_omitted_number(
         return Ok(false);
     }
     let kind = node.attr("t");
-    if !matches!(kind, None | Some("n")) || node.attr("cm").is_some() || node.attr("vm").is_some() {
+    if !matches!(kind, None | Some("n" | "s"))
+        || node.attr("cm").is_some()
+        || node.attr("vm").is_some()
+    {
         return Ok(false);
     }
     let Some(lexical_style) = node.attr("s").filter(|style| style.len() <= 16) else {
@@ -1058,13 +1066,29 @@ fn charge_omitted_number(
     let Some(format) = inputs.styles.cell_formats.get(index as usize) else {
         return Ok(false);
     };
-    if !matches!(
-        base_number_format(format, &inputs.styles.cell_style_formats),
-        BaseNumberFormat::Direct
-    ) || !matches!(scalar_text(&value.text).parse::<f64>(), Ok(number) if number.is_finite())
-    {
-        return Ok(false);
-    }
+    let base = base_number_format(format, &inputs.styles.cell_style_formats);
+    let unresolved = matches!(base, BaseNumberFormat::Unresolved);
+    let shared_text = if kind == Some("s") {
+        if matches!(base, BaseNumberFormat::Inherited(_)) {
+            return Ok(false);
+        }
+        let Some(entry) = scalar_text(&value.text)
+            .parse::<usize>()
+            .ok()
+            .and_then(|index| inputs.strings.get(index))
+            .filter(|entry| entry.rich_text.is_none() && entry.decoded_text.is_none())
+        else {
+            return Ok(false);
+        };
+        Some(entry.lexical_text.as_str())
+    } else {
+        if !matches!(base, BaseNumberFormat::Direct)
+            || !matches!(scalar_text(&value.text).parse::<f64>(), Ok(number) if number.is_finite())
+        {
+            return Ok(false);
+        }
+        None
+    };
     let definition = format
         .number_format_id
         .and_then(|id| inputs.formats.definition(id));
@@ -1074,6 +1098,10 @@ fn charge_omitted_number(
     // Match parse_cell's accounting, including the lexical unsigned zero
     // spelling and custom format text. Only the unneeded allocations differ.
     budget.text(&value.text)?;
+    if let Some(text) = shared_text {
+        budget.text(text)?; // Typed value.
+        budget.text(text)?; // Source spelling.
+    }
     if let Some(kind) = kind {
         budget.text(kind)?;
     }
@@ -1083,6 +1111,7 @@ fn charge_omitted_number(
     if let Some(definition) = definition {
         budget.text(&definition.format_code)?;
     }
+    *omitted_unresolved_style |= unresolved;
     Ok(true)
 }
 
@@ -1228,6 +1257,7 @@ pub(super) fn parse_sheet(
     } else {
         false
     };
+    let mut omitted_unresolved_style = false;
     let mut on_row = |row: &XmlNode, trailing_blanks: &[ProjectedBlank<'_>]| {
         parse_row(
             row,
@@ -1239,6 +1269,7 @@ pub(super) fn parse_sheet(
             features,
             &mut row_ids,
             &mut blank_retention,
+            &mut omitted_unresolved_style,
         )
     };
     // Unchanged original bytes are observed for the package inventory in this
@@ -1276,6 +1307,7 @@ pub(super) fn parse_sheet(
             prepared.as_ref(),
             &mut blank_retention,
             &plain_merges,
+            &mut omitted_unresolved_style,
         )?;
         singleton(&document.root, "hyperlinks")?;
         Ok((document, merge_count))
@@ -1456,6 +1488,7 @@ fn parse_worksheet_metadata(
     prepared: Option<&crate::content::PreparedSheet>,
     blank_retention: &mut SheetBlankRetention,
     plain_merges: &PlainMergeRun,
+    omitted_unresolved_style: &mut bool,
 ) -> Result<usize, PackageError> {
     budget.check_time()?;
     if root.local_name() != "worksheet" || !spreadsheet(root) {
@@ -1498,6 +1531,7 @@ fn parse_worksheet_metadata(
                 features,
                 row_ids,
                 blank_retention,
+                omitted_unresolved_style,
             )?;
         }
     }
@@ -1552,7 +1586,14 @@ fn parse_worksheet_metadata(
             sheet.columns.push(metadata);
         }
     }
-    resolve_inherited_formats(sheet, inputs.styles, inputs.formats, budget, features)?;
+    resolve_inherited_formats(
+        sheet,
+        inputs.styles,
+        inputs.formats,
+        budget,
+        features,
+        *omitted_unresolved_style,
+    )?;
     let mut merge_count = 0;
     if let Some(merges) = singleton(root, "mergeCells")? {
         let retain_merges = budget.merge_counts.is_none();

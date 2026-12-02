@@ -194,6 +194,7 @@ pub(super) fn resolve_inherited_formats(
     formats: &NumberFormatIndex<'_>,
     budget: &mut Budget<'_>,
     features: &mut Features,
+    mut unresolved: bool,
 ) -> Result<(), PackageError> {
     let mut columns = vec![ColumnStyle::Unspecified; crate::address::MAX_COLUMNS as usize + 1];
     for col in &sheet.columns {
@@ -213,7 +214,6 @@ pub(super) fn resolve_inherited_formats(
             }
         }
     }
-    let mut unresolved = false;
     let mut inherited = false;
     for (position, cell) in sheet.cells.iter_mut().enumerate() {
         if position as u64 % TIME_CHECK_INTERVAL == 0 {
