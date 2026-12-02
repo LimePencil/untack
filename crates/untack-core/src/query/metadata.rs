@@ -2,7 +2,10 @@ use super::*;
 use crate::model::sheet_rule_counts;
 use crate::{
     address::CellRange,
-    model::{NameScope, RichValueContent, Sheet, SheetVisibility, Workbook},
+    model::{
+        ExtensionContent, ExtensionElement, NameScope, RichValueContent, Sheet, SheetVisibility,
+        Workbook,
+    },
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -66,12 +69,14 @@ fn sheet_summary(sheet: &Sheet, stored_cell_count: u64) -> Value {
 pub(super) fn add_workbook_metadata(
     page: &mut Page<'_>,
     sheet: Option<&Sheet>,
-    repeated_rows: Option<&BTreeMap<usize, Vec<u64>>>,
+    records: ExtensionRecords<'_>,
 ) -> Result<(), QueryError> {
     let workbook = page.workbook;
     page.add_lazy("workbook", document_source(workbook), || {
-        let extra_extension_count =
-            repeated_rows.map_or(0, |runs| runs.values().map(Vec::len).sum());
+        let extra_extension_count = match &records {
+            ExtensionRecords::Range(rows) => rows.values().map(Vec::len).sum(),
+            _ => 0,
+        };
         Ok(workbook_summary(workbook, extra_extension_count))
     })?;
     for coverage in &workbook.coverage {
@@ -130,7 +135,7 @@ pub(super) fn add_workbook_metadata(
             &person.properties,
         )?;
     }
-    add_extension_content(page, sheet, repeated_rows)?;
+    add_extension_content(page, sheet, records)?;
     add_opaque_extensions(page)?;
     add_pivot_caches(page)?;
     add_binary_pivot_caches(page)?;
@@ -198,14 +203,129 @@ fn extension_part_owners(
     Ok(owners)
 }
 
+pub(super) enum ExtensionRecords<'a> {
+    Full,
+    Range(&'a BTreeMap<usize, Vec<u64>>),
+    Cached(&'a mut ExtensionIndex),
+}
+
+fn leaf_items(root: &ExtensionElement) -> Option<u64> {
+    root.children
+        .is_empty()
+        .then(|| 2 + root.attributes.len() as u64 + root.text_segments.len() as u64)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ExtensionSpanKind {
+    Excluded,
+    Leaf(u64),
+    Tree,
+}
+
+struct ExtensionSpan {
+    end: usize,
+    kind: ExtensionSpanKind,
+}
+
+#[derive(Default)]
+pub(super) struct ExtensionIndex {
+    // A RangeReader borrows one immutable workbook. Source ownership can
+    // depend on the selected sheet and visibility, but not on the A1 range.
+    selection: Option<(usize, bool)>,
+    spans: Vec<ExtensionSpan>,
+}
+
+impl ExtensionIndex {
+    fn build(
+        &mut self,
+        key: (usize, bool),
+        page: &Page<'_>,
+        included: impl Fn(&str) -> bool,
+    ) -> Result<(), QueryError> {
+        const MAX_SPANS: usize = 128;
+        let mut spans = Vec::<ExtensionSpan>::new();
+        for (index, extension) in page.workbook.extension_content.iter().enumerate() {
+            page.check_time()?;
+            let root = &extension.element;
+            let kind = if !included(&extension.source_part) {
+                ExtensionSpanKind::Excluded
+            } else if let Some(width) = leaf_items(root) {
+                ExtensionSpanKind::Leaf(width)
+            } else {
+                ExtensionSpanKind::Tree
+            };
+            if let Some(last) = spans.last_mut()
+                && last.kind == kind
+            {
+                last.end = index + 1;
+            } else if spans.len() == MAX_SPANS {
+                // Remember that this view is fragmented and keep using its ordinary traversal.
+                spans = Vec::new();
+                break;
+            } else {
+                spans.push(ExtensionSpan {
+                    end: index + 1,
+                    kind,
+                });
+            }
+        }
+        self.selection = Some(key);
+        self.spans = spans;
+        Ok(())
+    }
+
+    fn add(&self, page: &mut Page<'_>) -> Result<(), QueryError> {
+        let workbook = page.workbook;
+        let mut index = 0;
+        for span in &self.spans {
+            page.check_time()?;
+            if span.kind == ExtensionSpanKind::Excluded {
+                index = span.end;
+                continue;
+            }
+            while index < span.end {
+                if let ExtensionSpanKind::Leaf(width) = span.kind {
+                    index += page.skip_unrequested_records(span.end - index, width)?;
+                    if index == span.end {
+                        break;
+                    }
+                }
+                let extension = &workbook.extension_content[index];
+                add_extension_record(page, extension, index, extension.source_element_index)?;
+                index += 1;
+            }
+        }
+        Ok(())
+    }
+}
+
 fn add_extension_content(
     page: &mut Page<'_>,
     selected: Option<&Sheet>,
-    repeated_rows: Option<&BTreeMap<usize, Vec<u64>>>,
+    records: ExtensionRecords<'_>,
 ) -> Result<(), QueryError> {
     let workbook = page.workbook;
     if workbook.extension_content.is_empty() {
         return Ok(());
+    }
+    let (repeated_rows, extension_index) = match records {
+        ExtensionRecords::Full => (None, None),
+        ExtensionRecords::Range(rows) => (Some(rows), None),
+        ExtensionRecords::Cached(index) => (None, Some(index)),
+    };
+    let mut index_to_build = None;
+    if workbook.extension_content.len() >= 256
+        && let (Some(sheet), Some(cache)) = (selected, extension_index)
+    {
+        let key = (
+            std::ptr::from_ref(sheet).addr(),
+            page.options.include_hidden,
+        );
+        if cache.selection != Some(key) {
+            index_to_build = Some((cache, key));
+        } else if !cache.spans.is_empty() {
+            return cache.add(page);
+        }
     }
     let all_sheets = selected.is_none()
         && (page.options.include_hidden
@@ -218,35 +338,37 @@ fn add_extension_content(
     } else {
         extension_part_owners(workbook, || page.check_time())?
     };
+    let options = page.options;
+    let included = |part: &str| {
+        owners.get(part).is_none_or(|owners| {
+            owners.iter().any(|owner| {
+                sheet_visible(owner, options)
+                    && selected.is_none_or(|selected| selected.id == owner.id)
+            })
+        })
+    };
+    if let Some((cache, key)) = index_to_build {
+        cache.build(key, page, &included)?;
+        if !cache.spans.is_empty() {
+            return cache.add(page);
+        }
+    }
     let mut index = 0;
     for (physical_index, extension) in workbook.extension_content.iter().enumerate() {
         let repeats = repeated_rows
             .and_then(|runs| runs.get(&physical_index))
             .map_or(&[][..], Vec::as_slice);
-        let excluded = owners
-            .get(extension.source_part.as_str())
-            .is_some_and(|owners| {
-                !owners.iter().any(|owner| {
-                    sheet_visible(owner, page.options)
-                        && selected.is_none_or(|selected| selected.id == owner.id)
-                })
-            });
-        if excluded {
+        if !included(&extension.source_part) {
             page.check_time()?;
             index += 1 + repeats.len();
             continue;
         }
-
         let record_count = 1 + repeats.len();
+        let width = leaf_items(&extension.element);
         let mut record_offset = 0;
         while record_offset < record_count {
-            if !repeats.is_empty() {
-                // Repeated rows are attributes-only leaves. Incomplete first
-                // or last records still use the ordinary item path below.
-                let skipped = page.skip_unrequested_records(
-                    record_count - record_offset,
-                    2 + extension.element.attributes.len() as u64,
-                )?;
+            if let Some(width) = width {
+                let skipped = page.skip_unrequested_records(record_count - record_offset, width)?;
                 index += skipped;
                 record_offset += skipped;
                 if record_offset == record_count {
@@ -259,48 +381,57 @@ fn add_extension_content(
                 repeats[record_offset - 1]
             };
             page.check_time()?;
-            page.add_lazy("extension_content", document_source(workbook), || {
-                let mut data = project_fields(extension, &["element"])?;
-                data["extension_index"] = json!(index);
-                data["source_element_index"] = json!(ordinal);
-                Ok(data)
-            })?;
-            visit_elements(std::slice::from_ref(&extension.element), |node, path| {
-                let source = document_source(workbook);
-                page.add_lazy("extension_element", source, || {
-                    let mut data =
-                        project_fields(node, &["children", "attributes", "text_segments"])?;
-                    data["extension_index"] = json!(index);
-                    data["source_part"] = json!(extension.source_part);
-                    data["source_element_index"] = json!(ordinal);
-                    data["node_path"] = json!(path);
-                    data["child_count"] = json!(node.children.len());
-                    data["attribute_count"] = json!(node.attributes.len());
-                    data["text_segment_count"] = json!(node.text_segments.len());
-                    Ok(data)
-                })?;
-                for (attribute_index, attribute) in node.attributes.iter().enumerate() {
-                    page.add_lazy("extension_attribute", source, || {
-                        Ok(json!({ "extension_index": index, "node_path": path,
-                            "attribute_index": attribute_index, "attribute": attribute }))
-                    })?;
-                }
-                for (segment_index, segment) in node.text_segments.iter().enumerate() {
-                    page.add_lazy("extension_text_segment", source, || {
-                        let mut data = project_fields(segment, &[])?;
-                        data["extension_index"] = json!(index);
-                        data["node_path"] = json!(path);
-                        data["segment_index"] = json!(segment_index);
-                        Ok(data)
-                    })?;
-                }
-                Ok(())
-            })?;
+            add_extension_record(page, extension, index, ordinal)?;
             index += 1;
             record_offset += 1;
         }
     }
     Ok(())
+}
+
+fn add_extension_record(
+    page: &mut Page<'_>,
+    extension: &ExtensionContent,
+    index: usize,
+    ordinal: u64,
+) -> Result<(), QueryError> {
+    let workbook = page.workbook;
+    page.add_lazy("extension_content", document_source(workbook), || {
+        let mut data = project_fields(extension, &["element"])?;
+        data["extension_index"] = json!(index);
+        data["source_element_index"] = json!(ordinal);
+        Ok(data)
+    })?;
+    visit_elements(std::slice::from_ref(&extension.element), |node, path| {
+        let source = document_source(workbook);
+        page.add_lazy("extension_element", source, || {
+            let mut data = project_fields(node, &["children", "attributes", "text_segments"])?;
+            data["extension_index"] = json!(index);
+            data["source_part"] = json!(extension.source_part);
+            data["source_element_index"] = json!(ordinal);
+            data["node_path"] = json!(path);
+            data["child_count"] = json!(node.children.len());
+            data["attribute_count"] = json!(node.attributes.len());
+            data["text_segment_count"] = json!(node.text_segments.len());
+            Ok(data)
+        })?;
+        for (attribute_index, attribute) in node.attributes.iter().enumerate() {
+            page.add_lazy("extension_attribute", source, || {
+                Ok(json!({ "extension_index": index, "node_path": path,
+                    "attribute_index": attribute_index, "attribute": attribute }))
+            })?;
+        }
+        for (segment_index, segment) in node.text_segments.iter().enumerate() {
+            page.add_lazy("extension_text_segment", source, || {
+                let mut data = project_fields(segment, &[])?;
+                data["extension_index"] = json!(index);
+                data["node_path"] = json!(path);
+                data["segment_index"] = json!(segment_index);
+                Ok(data)
+            })?;
+        }
+        Ok(())
+    })
 }
 
 fn add_opaque_extensions(page: &mut Page<'_>) -> Result<(), QueryError> {
