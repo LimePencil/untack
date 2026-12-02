@@ -5,7 +5,7 @@ use crate::limits::Limits;
 use crate::model::*;
 use crate::package::{Package, PackageError, Relationship, TargetMode, read_input_bytes};
 use crate::spreadsheet::{OpenOptions, includes_sheet};
-use crate::xml::{XmlDocument, XmlError, XmlNode, parse_xml, parse_xml_with_charts};
+use crate::xml::{XmlDocument, XmlError, XmlName, XmlNode, parse_xml, parse_xml_with_charts};
 use canonical_runs::DeferredCells;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -62,6 +62,7 @@ enum StyledBlankRetention {
     RangeWithCounts {
         range: CellRange,
         omitted: BTreeMap<u32, u64>,
+        repeated_rows: BTreeMap<usize, Vec<u64>>,
     },
     Canonical(BTreeMap<u32, DeferredCells>),
 }
@@ -126,14 +127,18 @@ impl<'a> Budget<'a> {
     }
 
     fn text(&mut self, value: &str) -> Result<(), PackageError> {
+        self.text_bytes(value.len())
+    }
+
+    fn text_bytes(&mut self, bytes: usize) -> Result<(), PackageError> {
         Limits::check(
             "individual string bytes",
-            value.len() as u64,
+            bytes as u64,
             self.limits.max_string_bytes,
         )?;
         self.decoded_text = self
             .decoded_text
-            .checked_add(value.len() as u64)
+            .checked_add(bytes as u64)
             .ok_or_else(|| malformed("decoded text counter overflow"))?;
         Limits::check(
             "decoded model text bytes",
@@ -609,9 +614,28 @@ fn counted_attributes(
     node: &XmlNode,
     budget: &mut Budget<'_>,
 ) -> Result<BTreeMap<String, String>, PackageError> {
+    counted_attributes_if(node, budget, |_| true)
+}
+
+fn counted_attributes_if(
+    node: &XmlNode,
+    budget: &mut Budget<'_>,
+    retain: impl Fn(&XmlName) -> bool,
+) -> Result<BTreeMap<String, String>, PackageError> {
     let mut result = BTreeMap::new();
     for attribute in &node.attributes {
         if extensions::formatting_attribute(node, &attribute.name) {
+            continue;
+        }
+        if !retain(&attribute.name) {
+            // The expanded key includes the braces around its namespace.
+            let prefix = attribute
+                .name
+                .namespace
+                .as_ref()
+                .map_or(0, |ns| ns.len() + 2);
+            budget.text_bytes(prefix + attribute.name.local_name.len())?;
+            budget.text(&attribute.value)?;
             continue;
         }
         let key = match &attribute.name.namespace {
@@ -871,7 +895,7 @@ fn extract_input(
                 (Some(CellRetention::Inventory), Some(omitted))
             }
             StyledBlankRetention::Range(range) => (Some(CellRetention::Range(*range)), None),
-            StyledBlankRetention::RangeWithCounts { range, omitted } => {
+            StyledBlankRetention::RangeWithCounts { range, omitted, .. } => {
                 (Some(CellRetention::Range(*range)), Some(omitted))
             }
             _ => (None, None),
