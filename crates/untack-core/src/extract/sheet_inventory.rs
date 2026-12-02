@@ -12,6 +12,7 @@ use std::{collections::BTreeMap, path::Path, time::Instant};
 pub struct SheetInventorySnapshot {
     workbook: Workbook,
     omitted_counts: BTreeMap<u32, u64>,
+    merge_counts: BTreeMap<u32, usize>,
 }
 
 impl SheetInventorySnapshot {
@@ -21,6 +22,9 @@ impl SheetInventorySnapshot {
         for sheet in &mut inventory.sheets {
             if let Some(&omitted) = self.omitted_counts.get(&sheet.order) {
                 sheet.stored_cell_count += omitted;
+            }
+            if let Some(&count) = self.merge_counts.get(&sheet.order) {
+                sheet.merged_range_count = count;
             }
         }
         inventory
@@ -36,6 +40,7 @@ pub fn extract_sheet_inventory_path(
     limits.validate()?;
     let mut budget = Budget::new(limits, started);
     budget.styled_blanks = StyledBlankRetention::Inventory(BTreeMap::new());
+    budget.merge_counts = Some(BTreeMap::new());
     let workbook = extract_path_with_budget(path.as_ref(), &mut budget)?;
     let StyledBlankRetention::Inventory(omitted_counts) = budget.styled_blanks else {
         unreachable!("sheet inventory retention was configured")
@@ -43,6 +48,9 @@ pub fn extract_sheet_inventory_path(
     Ok(SheetInventorySnapshot {
         workbook,
         omitted_counts,
+        merge_counts: budget
+            .merge_counts
+            .expect("sheet inventory retention was configured"),
     })
 }
 
