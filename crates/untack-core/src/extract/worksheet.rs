@@ -1177,7 +1177,7 @@ pub(super) fn parse_sheet(
     let styles = workbook_styles.source;
     budget.check_time()?;
     let recover = budget.snapshot_options.recover_sheets;
-    let bytes = match package.read_part(&sheet.part) {
+    let bytes = match package.read_part_bytes(&sheet.part) {
         Err(cause @ PackageError::MissingPart(_)) if recover => {
             return Ok(SheetRead::Unavailable {
                 code: "missing_worksheet_part",
@@ -1214,7 +1214,7 @@ pub(super) fn parse_sheet(
     }
     let bytes = prepared
         .as_ref()
-        .map_or(bytes.as_slice(), |prepared| prepared.bytes.as_slice());
+        .map_or(bytes.as_ref(), |prepared| prepared.bytes.as_slice());
     let mut remaining = remaining_xml_limits(budget)?;
     let mut row_ids = SeenIds::default();
     let cell_inputs = CellInputs {
