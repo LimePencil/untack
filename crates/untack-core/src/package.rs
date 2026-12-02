@@ -72,9 +72,26 @@ pub enum PackageError {
 
 pub(crate) fn read_input_bytes(path: &Path, max_input_bytes: u64) -> Result<Vec<u8>, PackageError> {
     let file = File::open(path)?;
-    Limits::check("input bytes", file.metadata()?.len(), max_input_bytes)?;
-    let mut bytes = Vec::new();
-    file.take(max_input_bytes.saturating_add(1))
+    let metadata = file.metadata()?;
+    read_input_with_size(file, metadata.len(), metadata.is_file(), max_input_bytes)
+}
+
+fn read_input_with_size(
+    reader: impl Read,
+    declared_bytes: u64,
+    regular_file: bool,
+    max_input_bytes: u64,
+) -> Result<Vec<u8>, PackageError> {
+    const MAX_INITIAL_CAPACITY: u64 = 64 * 1024;
+    Limits::check("input bytes", declared_bytes, max_input_bytes)?;
+    // Leave one byte to detect EOF without growing an exactly filled buffer.
+    let mut bytes = if regular_file && (1..MAX_INITIAL_CAPACITY).contains(&declared_bytes) {
+        Vec::with_capacity(declared_bytes as usize + 1)
+    } else {
+        Vec::new()
+    };
+    reader
+        .take(max_input_bytes.saturating_add(1))
         .read_to_end(&mut bytes)?;
     Limits::check("input bytes", bytes.len() as u64, max_input_bytes)?;
     Ok(bytes)
@@ -1393,6 +1410,34 @@ mod tests {
         ];
         parts.extend_from_slice(extra);
         zip_parts(&parts)
+    }
+
+    #[test]
+    fn input_reads_use_actual_bytes_when_file_size_changes_after_metadata() {
+        let data = b"file contents";
+        for declared_bytes in [0, 4, 20] {
+            let bytes = read_input_with_size(Cursor::new(data), declared_bytes, true, 20).unwrap();
+            assert_eq!(bytes.as_slice(), data);
+        }
+    }
+
+    #[test]
+    fn input_rejects_declared_and_actual_limits_in_the_original_order() {
+        let data = b"file contents";
+        for (declared, limit, actual) in [(15, 10, 15), (4, 10, 11)] {
+            let error = read_input_with_size(Cursor::new(data), declared, true, limit).unwrap_err();
+            let PackageError::Limit(error) = error else {
+                panic!("expected input limit error");
+            };
+            assert_eq!(error, LimitError::new("input bytes", limit, actual));
+        }
+    }
+
+    #[test]
+    fn large_declared_sizes_and_unbounded_limits_do_not_overflow_capacity() {
+        let data = b"file contents";
+        let bytes = read_input_with_size(Cursor::new(data), u64::MAX, true, u64::MAX).unwrap();
+        assert_eq!(bytes.as_slice(), data);
     }
 
     #[test]
