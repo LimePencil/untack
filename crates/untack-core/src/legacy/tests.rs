@@ -97,6 +97,24 @@ fn numeric(row: u16, xf: u16, value: f64) -> Vec<u8> {
 }
 
 #[test]
+fn biff8_formula_headers_without_formulas_still_fail_association() {
+    for (id, message) in [
+        (
+            0x0221,
+            "formula group is not immediately preceded by FORMULA",
+        ),
+        (
+            0x04bc,
+            "formula group is not immediately preceded by FORMULA",
+        ),
+        (0x0236, "TABLE is not immediately preceded by FORMULA"),
+    ] {
+        let stream = biff8_stream(Vec::new(), vec![record(id, &[])], 0);
+        assert!(parse_error(&stream).contains(message), "record {id:#06x}");
+    }
+}
+
+#[test]
 fn cell8_column_alias_matches_colinfo_without_reinterpreting_other_dialects() {
     let payload = [1u16, 16383, 2304, 16, 1, 70]
         .into_iter()

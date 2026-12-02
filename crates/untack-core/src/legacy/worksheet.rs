@@ -39,6 +39,7 @@ struct WorksheetRecordFeatures {
     pivots: bool,
     comments: bool,
     hyperlinks: bool,
+    formula_records_possible: bool,
 }
 
 impl WorksheetRecordFeatures {
@@ -51,9 +52,13 @@ impl WorksheetRecordFeatures {
                 0x00b0 => features.pivots = true,
                 0x001c | 0x005d | 0x01b6 => features.comments = true,
                 0x01b8 | 0x0800 => features.hyperlinks = true,
+                0x0006 | 0x0221 | 0x04bc | 0x0236 => features.formula_records_possible = true,
                 _ => continue,
             }
             if features.validations && features.pivots && features.comments && features.hyperlinks {
+                // The remaining records were not inspected for formula
+                // headers, which must be checked even without a FORMULA.
+                features.formula_records_possible = true;
                 break;
             }
         }
@@ -227,8 +232,14 @@ pub(super) fn parse_sheet(
         comments::ExtractedComments::default()
     };
     let has_repeats = cell8 && records.iter().any(|record| record.id == 0xb002);
-    let groups = formula_groups::extract(records, cell8, cell8, budget)?;
-    let tables = data_tables::extract(records, cell8, cell8, budget)?;
+    let (groups, tables) = if cell8 || features.formula_records_possible {
+        (
+            formula_groups::extract(records, cell8, cell8, budget)?,
+            data_tables::extract(records, cell8, cell8, budget)?,
+        )
+    } else {
+        Default::default()
+    };
     let extracted_links = if features.hyperlinks {
         hyperlinks::extract(records, cell8, stream_name, budget)?
     } else {
@@ -1237,4 +1248,43 @@ fn attach_formula_string(
         );
     }
     Ok(end)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formula_preflight_treats_early_exit_as_unknown() {
+        let limits = Limits::default();
+        let budget = Budget {
+            limits: &limits,
+            started: std::time::Instant::now(),
+            text_bytes: 0,
+            cells: 0,
+            metadata_items: 0,
+        };
+        let may_have_formulas = |ids: &[u16]| {
+            let records: Vec<_> = ids
+                .iter()
+                .enumerate()
+                .map(|(index, &id)| Record {
+                    id,
+                    offset: index * 4,
+                    header_size: 4,
+                    data: &[],
+                })
+                .collect();
+            WorksheetRecordFeatures::detect(&records, &budget)
+                .unwrap()
+                .formula_records_possible
+        };
+        assert!(!may_have_formulas(&[0x00be, 0x0203, 0x0208]));
+        for id in [0x0006, 0x0221, 0x04bc, 0x0236] {
+            assert!(may_have_formulas(&[0x0208, id, 0x00be]), "record {id:#06x}");
+        }
+        // These optional feature records finish the original scan early.
+        // Even though the FORMULA lies after it, keep both formula passes.
+        assert!(may_have_formulas(&[0x01b2, 0x00b0, 0x001c, 0x01b8, 0x0006]));
+    }
 }
