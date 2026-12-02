@@ -43,10 +43,17 @@ struct WorksheetRecordFeatures {
 }
 
 impl WorksheetRecordFeatures {
-    fn detect(records: &[Record<'_>], budget: &Budget<'_>) -> Result<Self, PackageError> {
+    fn detect(
+        records: &[Record<'_>],
+        mut check_time: impl FnMut() -> Result<(), PackageError>,
+    ) -> Result<Self, PackageError> {
         let mut features = Self::default();
-        for record in records {
-            budget.time()?;
+        // This scan reads only record IDs and sets flags. Check before the
+        // first record, then bound uninterrupted scan work to 1024 records.
+        for (index, record) in records.iter().enumerate() {
+            if index % 1024 == 0 {
+                check_time()?;
+            }
             match record.id {
                 0x01b2 | 0x01be => features.validations = true,
                 0x00b0 => features.pivots = true,
@@ -61,6 +68,9 @@ impl WorksheetRecordFeatures {
                 features.formula_records_possible = true;
                 break;
             }
+        }
+        if !records.is_empty() {
+            check_time()?;
         }
         Ok(features)
     }
@@ -210,7 +220,7 @@ pub(super) fn parse_sheet(
         cell_retention,
     } = sources;
     let cell8 = formula_context.cell8;
-    let features = WorksheetRecordFeatures::detect(records, budget)?;
+    let features = WorksheetRecordFeatures::detect(records, || budget.time())?;
     if features.validations {
         sheet_rules::extract(records, stream, stream_name, cell8, sheet, budget)?;
         sheet_rules::decode_formulas(
@@ -1255,6 +1265,51 @@ mod tests {
     use super::*;
 
     #[test]
+    fn feature_scan_checks_the_periodic_checkpoint_and_short_tail() {
+        let record = Record {
+            id: 0x0208,
+            offset: 0,
+            header_size: 4,
+            data: &[],
+        };
+        let records = vec![record; 1025];
+        for (len, expected_checks) in [(0, 0), (1, 2), (1024, 2), (1025, 3)] {
+            let mut checks = 0;
+            WorksheetRecordFeatures::detect(&records[..len], || {
+                checks += 1;
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(checks, expected_checks, "scan with {len} records");
+        }
+
+        let mut checks = 0;
+        let result = WorksheetRecordFeatures::detect(&records, || {
+            checks += 1;
+            Limits::check("processing milliseconds", checks, 1).map_err(PackageError::from)
+        });
+        assert!(matches!(result, Err(PackageError::Limit(error)) if error.actual == 2));
+        assert_eq!(checks, 2);
+    }
+
+    #[test]
+    fn feature_scan_checks_before_returning_after_early_exit() {
+        let records = [0x01b2, 0x00b0, 0x001c, 0x01b8].map(|id| Record {
+            id,
+            offset: 0,
+            header_size: 4,
+            data: &[],
+        });
+        let mut checks = 0;
+        let result = WorksheetRecordFeatures::detect(&records, || {
+            checks += 1;
+            Limits::check("processing milliseconds", checks, 1).map_err(PackageError::from)
+        });
+        assert!(matches!(result, Err(PackageError::Limit(error)) if error.actual == 2));
+        assert_eq!(checks, 2);
+    }
+
+    #[test]
     fn formula_preflight_treats_early_exit_as_unknown() {
         let limits = Limits::default();
         let budget = Budget {
@@ -1275,7 +1330,7 @@ mod tests {
                     data: &[],
                 })
                 .collect();
-            WorksheetRecordFeatures::detect(&records, &budget)
+            WorksheetRecordFeatures::detect(&records, || budget.time())
                 .unwrap()
                 .formula_records_possible
         };
