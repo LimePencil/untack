@@ -1505,6 +1505,75 @@ fn discarded_worksheet_mc_formula_still_appears_in_coverage() {
 }
 
 #[test]
+fn private_snapshots_preserve_extension_coverage_and_ordinary_read_order() {
+    let mut package = parts(
+        r#"<sheetData><row r="1" xmlns:v="urn:row" v:flag="qualified"><c r="A1"><v>3</v></c></row></sheetData>
+        <extLst><ext uri="after-row"><v:child xmlns:v="urn:private">saved</v:child></ext></extLst>"#,
+    );
+    package.insert(
+        "aaa.xml".into(),
+        r#"<v:first xmlns:v="urn:first">before</v:first>"#.into(),
+    );
+    package.insert(
+        "zzz.xml".into(),
+        r#"<v:last xmlns:v="urn:last">after</v:last>"#.into(),
+    );
+    let bytes = bytes(package);
+    let limits = Limits::default();
+    let canonical = extract_bytes(bytes.clone(), &limits).unwrap();
+    assert_eq!(
+        canonical
+            .extension_content
+            .iter()
+            .map(|entry| entry.source_part.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "aaa.xml",
+            "xl/worksheets/sheet1.xml",
+            "xl/worksheets/sheet1.xml",
+            "zzz.xml"
+        ],
+    );
+    assert_eq!(
+        status(&canonical, "extensions"),
+        CoverageStatus::PresentButUnsupported
+    );
+    assert_eq!(
+        status(&canonical, "extension_content"),
+        CoverageStatus::Extracted
+    );
+    assert_eq!(
+        inventory_from_bytes(&bytes, &limits).unwrap(),
+        SheetInventory::from(&canonical),
+    );
+    with_workbook_file(&bytes, |path| {
+        let canonical =
+            extract_path_with_options(path, &limits, ExtractOptions::default()).unwrap();
+        for cells_only in [false, true] {
+            let snapshot = extract_range_read_path(path, "A1", cells_only, &limits).unwrap();
+            let request = ReadRequest {
+                options: QueryOptions::default(),
+                sheet: "Evidence".into(),
+                range: "A1".parse().unwrap(),
+                cells_only,
+            };
+            let actual = snapshot
+                .read(
+                    SheetSelector::NameOrId("Evidence"),
+                    request.options.clone(),
+                    &limits,
+                )
+                .unwrap();
+            let expected = query::read(&canonical, &request, &limits).unwrap();
+            assert_eq!(
+                query::bounded_json(&actual, limits.max_output_bytes).unwrap(),
+                query::bounded_json(&expected, limits.max_output_bytes).unwrap(),
+            );
+        }
+    });
+}
+
+#[test]
 fn worksheet_inventory_preserves_streamed_and_discarded_feature_evidence() {
     let workbook = extract(parts(
         r#"<sheetData><row r="1" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:future="urn:future"><mc:AlternateContent><mc:Choice Requires="future"><c r="A1" t="inlineStr"><is><r><t>hidden_x0000_</t></r></is></c><conditionalFormatting/><dataValidations/></mc:Choice><mc:Fallback><c r="A1"><f>1+1</f><v>2</v></c></mc:Fallback></mc:AlternateContent></row></sheetData><mergeCells><mergeCell ref="B2:C2"/></mergeCells>"#,

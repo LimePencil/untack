@@ -310,15 +310,34 @@ fn inside_decoration(node: &XmlNode, ancestors: &[XmlNode]) -> bool {
     decoration(node) || ancestors.iter().any(decoration)
 }
 
-fn name(value: &XmlName, budget: &mut Budget<'_>) -> Result<ExtensionName, PackageError> {
+fn model_text<const RETAIN: bool>(
+    value: &str,
+    budget: &mut Budget<'_>,
+) -> Result<String, PackageError> {
+    if RETAIN {
+        copied(value, budget)
+    } else {
+        budget.text(value)?;
+        Ok(String::new())
+    }
+}
+
+fn name<const RETAIN: bool>(
+    value: &XmlName,
+    budget: &mut Budget<'_>,
+) -> Result<ExtensionName, PackageError> {
     budget.metadata_item()?;
     Ok(ExtensionName {
-        namespace: copied_option(value.namespace.as_deref(), budget)?,
-        local_name: copied(&value.local_name, budget)?,
+        namespace: value
+            .namespace
+            .as_deref()
+            .map(|namespace| model_text::<RETAIN>(namespace, budget))
+            .transpose()?,
+        local_name: model_text::<RETAIN>(&value.local_name, budget)?,
     })
 }
 
-fn element(
+fn element<const RETAIN: bool>(
     node: &XmlNode,
     attributes_only: bool,
     in_vml: bool,
@@ -335,10 +354,13 @@ fn element(
             continue;
         }
         budget.metadata_item()?;
-        attributes.push(ExtensionAttribute {
-            name: name(&attribute.name, budget)?,
-            value: copied(&attribute.value, budget)?,
-        });
+        let attribute = ExtensionAttribute {
+            name: name::<RETAIN>(&attribute.name, budget)?,
+            value: model_text::<RETAIN>(&attribute.value, budget)?,
+        };
+        if RETAIN {
+            attributes.push(attribute);
+        }
     }
     let mut text_segments = Vec::new();
     let mut child_elements = Vec::new();
@@ -350,20 +372,26 @@ fn element(
         }
         for (before_child, text) in node.text_segments() {
             budget.metadata_item()?;
-            text_segments.push(ExtensionTextSegment {
+            let segment = ExtensionTextSegment {
                 before_child: u32::try_from(retained_prefix[before_child])
                     .map_err(|_| malformed("extension child index overflow"))?,
-                text: copied(text, budget)?,
-            });
+                text: model_text::<RETAIN>(text, budget)?,
+            };
+            if RETAIN {
+                text_segments.push(segment);
+            }
         }
         for child in &node.children {
             if !decoration(child) {
-                child_elements.push(element(child, false, in_vml, budget)?);
+                let child = element::<RETAIN>(child, false, in_vml, budget)?;
+                if RETAIN {
+                    child_elements.push(child);
+                }
             }
         }
     }
     Ok(ExtensionElement {
-        name: name(&node.name, budget)?,
+        name: name::<RETAIN>(&node.name, budget)?,
         attributes,
         text_segments,
         children: child_elements,
@@ -372,7 +400,7 @@ fn element(
 
 /// Copy one raw extension observation into the model. `ancestors` are the
 /// open elements from the root through the original parent.
-fn record<A: std::borrow::Borrow<XmlNode>>(
+fn record<const RETAIN: bool, A: std::borrow::Borrow<XmlNode>>(
     node: &XmlNode,
     ancestors: &[A],
     kind: ExtensionContentKind,
@@ -403,26 +431,38 @@ fn record<A: std::borrow::Borrow<XmlNode>>(
     let mut bindings = BTreeMap::new();
     for (prefix, value) in namespace_bindings {
         budget.metadata_item()?;
-        bindings.insert(copied(&prefix, budget)?, copied(value, budget)?);
+        let prefix = model_text::<RETAIN>(&prefix, budget)?;
+        let value = model_text::<RETAIN>(value, budget)?;
+        if RETAIN {
+            bindings.insert(prefix, value);
+        }
     }
-    output.push(ExtensionContent {
-        source_part: copied(part, budget)?,
-        source_element_index: node.source_element_index(),
-        ancestors: ancestors
+    let source_part = model_text::<RETAIN>(part, budget)?;
+    let mut ancestor_names = Vec::new();
+    for ancestor in ancestors {
+        let name = name::<RETAIN>(&ancestor.borrow().name, budget)?;
+        if RETAIN {
+            ancestor_names.push(name);
+        }
+    }
+    let element = element::<RETAIN>(
+        node,
+        kind == ExtensionContentKind::Attributes,
+        ancestors
             .iter()
-            .map(|node| name(&node.borrow().name, budget))
-            .collect::<Result<_, _>>()?,
-        namespace_bindings: bindings,
-        kind,
-        element: element(
-            node,
-            kind == ExtensionContentKind::Attributes,
-            ancestors
-                .iter()
-                .any(|node| node.borrow().namespace() == Some(VML)),
-            budget,
-        )?,
-    });
+            .any(|node| node.borrow().namespace() == Some(VML)),
+        budget,
+    )?;
+    if RETAIN {
+        output.push(ExtensionContent {
+            source_part,
+            source_element_index: node.source_element_index(),
+            ancestors: ancestor_names,
+            namespace_bindings: bindings,
+            kind,
+            element,
+        });
+    }
     Ok(())
 }
 
@@ -475,7 +515,7 @@ pub(super) fn inventory(
             cell_metadata::mark_reference(part, alternatives, features);
         }
         match kind {
-            Some(kind) => record(node, ancestors, kind, part, output, budget),
+            Some(kind) => record::<true, _>(node, ancestors, kind, part, output, budget),
             None => Ok(()),
         }
     })
@@ -603,7 +643,7 @@ impl ObservedPart {
 }
 
 /// Apply observations in the order [`inventory`] would have produced them.
-pub(super) fn replay(
+pub(super) fn replay<const RETAIN: bool>(
     observed: ObservedPart,
     part: &str,
     output: &mut Vec<ExtensionContent>,
@@ -618,7 +658,7 @@ pub(super) fn replay(
         cell_metadata::mark_reference(part, alternatives, features);
     }
     for extension in &observed.extensions {
-        record(
+        record::<RETAIN, _>(
             &extension.node,
             &extension.ancestors,
             extension.kind,
@@ -628,5 +668,13 @@ pub(super) fn replay(
         )
         .map_err(|error| global_time_error(error, budget))?;
     }
-    finish(part, before, output, budget, features)
+    if RETAIN {
+        finish(part, before, output, budget, features)
+    } else {
+        budget.check_time()?;
+        if !observed.extensions.is_empty() {
+            mark(features, "extension_content", part, false);
+        }
+        Ok(())
+    }
 }
