@@ -28,8 +28,8 @@ use crate::model::{
 };
 use crate::package::{Package, PackageError};
 use crate::xml::{
-    PlainStyledBlank, PlainStyledBlankSpan, ProjectedBlank, XmlError, XmlNode,
-    parse_worksheet_rows, parse_xml_rows, parse_xml_rows_with_observer,
+    PlainMergeRun, PlainStyledBlank, PlainStyledBlankSpan, ProjectedBlank, XmlError, XmlNode,
+    parse_worksheet_with_observer, parse_xml_rows,
 };
 use std::{borrow::Cow, collections::BTreeSet};
 
@@ -1244,22 +1244,21 @@ pub(super) fn parse_sheet(
     // Unchanged original bytes are observed for the package inventory in this
     // same pass; a content projection's rewritten bytes are inventoried later.
     let mut observed = prepared.is_none().then(extensions::ObservedPart::default);
+    let mut plain_merges = PlainMergeRun::default();
     let parsed = match observed.as_mut() {
         Some(observed) => {
             let on_node = |node: &XmlNode, ancestors: &[XmlNode]| {
                 observed.observe(node, ancestors);
                 Ok(())
             };
-            if project_blanks {
-                parse_worksheet_rows::<PackageError>(bytes, &remaining, &mut on_row, on_node)
-            } else {
-                parse_xml_rows_with_observer::<PackageError>(
-                    bytes,
-                    &remaining,
-                    |row| on_row(row, &[]),
-                    on_node,
-                )
-            }
+            parse_worksheet_with_observer::<PackageError>(
+                bytes,
+                &remaining,
+                project_blanks,
+                &mut plain_merges,
+                &mut on_row,
+                on_node,
+            )
         }
         None => parse_xml_rows::<PackageError>(bytes, &remaining, |row| on_row(row, &[])),
     }
@@ -1276,6 +1275,7 @@ pub(super) fn parse_sheet(
             &mut row_ids,
             prepared.as_ref(),
             &mut blank_retention,
+            &plain_merges,
         )?;
         singleton(&document.root, "hyperlinks")?;
         Ok(document)
@@ -1450,6 +1450,7 @@ fn parse_worksheet_metadata(
     row_ids: &mut SeenIds,
     prepared: Option<&crate::content::PreparedSheet>,
     blank_retention: &mut SheetBlankRetention,
+    plain_merges: &PlainMergeRun,
 ) -> Result<(), PackageError> {
     budget.check_time()?;
     if root.local_name() != "worksheet" || !spreadsheet(root) {
@@ -1553,6 +1554,11 @@ fn parse_worksheet_metadata(
             budget.metadata_item()?;
             count += 1;
             if let Some(range) = worksheet_merge(required_attr(node, "ref")?, sheet, budget)? {
+                sheet.merges.push(MergedRange::new(range));
+            }
+            for &range in plain_merges.after(node) {
+                budget.metadata_item()?;
+                count += 1;
                 sheet.merges.push(MergedRange::new(range));
             }
         }
