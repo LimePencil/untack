@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## [0.1.4] (2026-12-02)
+
+- Listing sheets and reading a small range in large BIFF8 workbooks now use
+  less memory. Canonical JSON extraction also uses less memory for dense
+  numeric OOXML sheets while preserving their saved number text.
+- Paginated cell searches in a session can reuse matches across pages when
+  annotations are disabled and the search finds at most 8,192 cells.
+- OOXML reads process runs of styled blank cells and wide column style ranges
+  in batches. The CLI defers setup for unused subcommands at startup.
+
 ## [0.1.3] (2026-12-01)
 
 - Large spreadsheet reads, sheet inventories, and canonical JSON exports do less
@@ -59,6 +69,7 @@
   x86-64. The WASI archive includes the CLI and a Node.js module for exporting
   workbook bytes to Markdown.
 
+[0.1.4]: https://github.com/LimePencil/untack/releases/tag/v0.1.4
 [0.1.3]: https://github.com/LimePencil/untack/releases/tag/v0.1.3
 [0.1.2]: https://github.com/LimePencil/untack/releases/tag/v0.1.2
 [0.1.1]: https://github.com/LimePencil/untack/releases/tag/v0.1.1
