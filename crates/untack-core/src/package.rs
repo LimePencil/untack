@@ -134,6 +134,7 @@ struct Part {
 pub struct Package {
     archive: RefCell<ZipArchive<Cursor<Vec<u8>>>>,
     verified_xml: BTreeMap<usize, Vec<u8>>,
+    inventoried_opening_xml: BTreeSet<usize>,
     parts: BTreeMap<String, Part>,
     canonical_names: BTreeMap<String, String>,
     limits: Limits,
@@ -394,6 +395,7 @@ impl Package {
         let mut package = Self {
             archive: RefCell::new(archive),
             verified_xml,
+            inventoried_opening_xml: BTreeSet::new(),
             parts,
             canonical_names,
             limits: limits.clone(),
@@ -419,8 +421,12 @@ impl Package {
         };
         let has_types = package.contains(CONTENT_TYPES_PART);
         if has_types {
-            package.content_types =
+            let (types, has_empty_inventory) =
                 parse_content_types(&read_opening_part(&package, CONTENT_TYPES_PART)?, limits)?;
+            package.content_types = types;
+            if has_empty_inventory {
+                package.remember_empty_opening_inventory(CONTENT_TYPES_PART);
+            }
         } else if !package.contains(WORKBOOK_PART) {
             return Err(unsupported(
                 PackageFormat::ZipWithoutWorkbook,
@@ -459,12 +465,16 @@ impl Package {
                 == Some(
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotCacheDefinition+xml",
                 );
-            let (mut relationships, has_unaddressable_external_path) = parse_relationships(
-                &relationship_bytes,
-                &source,
-                allow_unaddressable_external_path,
-                limits,
-            )?;
+            let (mut relationships, has_unaddressable_external_path, has_empty_inventory) =
+                parse_relationships(
+                    &relationship_bytes,
+                    &source,
+                    allow_unaddressable_external_path,
+                    limits,
+                )?;
+            if has_empty_inventory {
+                package.remember_empty_opening_inventory(&part);
+            }
             if has_unaddressable_external_path {
                 // An unsupported pivot cache can contain an external-path
                 // placeholder with neither an ID nor a target. It cannot be
@@ -526,6 +536,22 @@ impl Package {
         package.workbook_part = package.identify_workbook(has_types, &mut warning_bytes)?;
         package.check_elapsed()?;
         Ok(package)
+    }
+
+    fn remember_empty_opening_inventory(&mut self, name: &str) {
+        if self.inventoried_opening_xml.len() < MAX_OPENING_CACHE_PARTS
+            && let Some(index) = self.part(name).map(|(_, part)| part.index)
+        {
+            self.inventoried_opening_xml.insert(index);
+        }
+    }
+
+    pub(crate) fn opening_xml_has_empty_inventory(&self, name: &str) -> bool {
+        (name.eq_ignore_ascii_case(CONTENT_TYPES_PART) || is_relationship_part(name))
+            && self
+                .parts
+                .get(name)
+                .is_some_and(|part| self.inventoried_opening_xml.contains(&part.index))
     }
 
     fn identify_workbook(
@@ -1106,7 +1132,26 @@ fn required_attr<'a>(node: &'a XmlNode, name: &str) -> Result<&'a str, PackageEr
         })
 }
 
-fn parse_content_types(bytes: &[u8], limits: &Limits) -> Result<ContentTypes, PackageError> {
+fn empty_opening_inventory(document: &xml::XmlDocument, namespace: &str) -> bool {
+    // The opening parser validated the root and direct child vocabulary.
+    // For a single standard namespace and whitespace-only leaves, the
+    // generic observer has no extension, cell metadata or text evidence.
+    !document.has_ooxml_text_escapes
+        && document.extension_elements == 0
+        && document.namespace_uris.len() == 1
+        && document.namespace_uris.contains(namespace)
+        && document.root.text.trim().is_empty()
+        && document
+            .root
+            .children
+            .iter()
+            .all(|child| child.children.is_empty() && child.text.trim().is_empty())
+}
+
+fn parse_content_types(
+    bytes: &[u8],
+    limits: &Limits,
+) -> Result<(ContentTypes, bool), PackageError> {
     let doc = parse_xml(bytes, limits)?;
     if !doc.root.is(xml::CONTENT_TYPES_NS, "Types") {
         return Err(malformed("invalid content-types root"));
@@ -1143,7 +1188,7 @@ fn parse_content_types(bytes: &[u8], limits: &Limits) -> Result<ContentTypes, Pa
             return Err(malformed("unexpected content-types child"));
         }
     }
-    Ok(types)
+    Ok((types, empty_opening_inventory(&doc, xml::CONTENT_TYPES_NS)))
 }
 
 fn parse_relationships(
@@ -1151,7 +1196,7 @@ fn parse_relationships(
     source: &str,
     allow_unaddressable_external_path: bool,
     limits: &Limits,
-) -> Result<(Vec<Relationship>, bool), PackageError> {
+) -> Result<(Vec<Relationship>, bool, bool), PackageError> {
     let doc = parse_xml(bytes, limits)?;
     if !doc.root.is(xml::PACKAGE_REL_NS, "Relationships") {
         return Err(malformed("invalid relationships root"));
@@ -1204,7 +1249,11 @@ fn parse_relationships(
             resolved_target,
         });
     }
-    Ok((rels, has_unaddressable_external_path))
+    Ok((
+        rels,
+        has_unaddressable_external_path,
+        empty_opening_inventory(&doc, xml::PACKAGE_REL_NS),
+    ))
 }
 
 fn workbook_content_type(content_type: &str) -> bool {
@@ -1278,6 +1327,37 @@ mod tests {
     use super::*;
     use std::io::Write;
     use zip::{ZipWriter, write::SimpleFileOptions};
+
+    #[test]
+    fn opening_inventory_requires_standard_leaf_xml() {
+        let limits = Limits::default();
+        for (body, safe) in [
+            (
+                r#"<Relationship Id="r" Type="urn:test" Target="part.xml"/>"#,
+                true,
+            ),
+            (
+                r#"<Relationship Id="r" Type="urn:test" Target="part.xml" xmlns:x="urn:foreign" x:flag="saved"/>"#,
+                false,
+            ),
+            (
+                r#"<Relationship Id="r" Type="urn:test" Target="part.xml">_x0041_</Relationship>"#,
+                false,
+            ),
+            (
+                r#"<Relationship Id="r" Type="urn:test" Target="part.xml"><Relationship/></Relationship>"#,
+                false,
+            ),
+        ] {
+            let bytes = format!(
+                r#"<Relationships xmlns="{}">{body}</Relationships>"#,
+                xml::PACKAGE_REL_NS
+            );
+            let (_, _, has_empty_inventory) =
+                parse_relationships(bytes.as_bytes(), "", false, &limits).unwrap();
+            assert_eq!(has_empty_inventory, safe, "{body}");
+        }
+    }
 
     fn zip_parts(parts: &[(&str, &[u8])]) -> Vec<u8> {
         let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
