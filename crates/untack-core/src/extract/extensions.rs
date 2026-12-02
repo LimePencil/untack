@@ -310,11 +310,18 @@ fn inside_decoration(node: &XmlNode, ancestors: &[XmlNode]) -> bool {
     decoration(node) || ancestors.iter().any(decoration)
 }
 
-fn model_text<const RETAIN: bool>(
+#[derive(Clone, Copy)]
+pub(super) enum Retention {
+    Materialize,
+    ChargeOnly,
+}
+
+fn model_text(
     value: &str,
     budget: &mut Budget<'_>,
+    retention: Retention,
 ) -> Result<String, PackageError> {
-    if RETAIN {
+    if matches!(retention, Retention::Materialize) {
         copied(value, budget)
     } else {
         budget.text(value)?;
@@ -322,26 +329,28 @@ fn model_text<const RETAIN: bool>(
     }
 }
 
-fn name<const RETAIN: bool>(
+fn name(
     value: &XmlName,
     budget: &mut Budget<'_>,
+    retention: Retention,
 ) -> Result<ExtensionName, PackageError> {
     budget.metadata_item()?;
     Ok(ExtensionName {
         namespace: value
             .namespace
             .as_deref()
-            .map(|namespace| model_text::<RETAIN>(namespace, budget))
+            .map(|namespace| model_text(namespace, budget, retention))
             .transpose()?,
-        local_name: model_text::<RETAIN>(&value.local_name, budget)?,
+        local_name: model_text(&value.local_name, budget, retention)?,
     })
 }
 
-fn element<const RETAIN: bool>(
+fn element(
     node: &XmlNode,
     attributes_only: bool,
     in_vml: bool,
     budget: &mut Budget<'_>,
+    retention: Retention,
 ) -> Result<ExtensionElement, PackageError> {
     let in_vml = in_vml || node.namespace() == Some(VML);
     budget.metadata_item()?;
@@ -355,10 +364,10 @@ fn element<const RETAIN: bool>(
         }
         budget.metadata_item()?;
         let attribute = ExtensionAttribute {
-            name: name::<RETAIN>(&attribute.name, budget)?,
-            value: model_text::<RETAIN>(&attribute.value, budget)?,
+            name: name(&attribute.name, budget, retention)?,
+            value: model_text(&attribute.value, budget, retention)?,
         };
-        if RETAIN {
+        if matches!(retention, Retention::Materialize) {
             attributes.push(attribute);
         }
     }
@@ -375,23 +384,23 @@ fn element<const RETAIN: bool>(
             let segment = ExtensionTextSegment {
                 before_child: u32::try_from(retained_prefix[before_child])
                     .map_err(|_| malformed("extension child index overflow"))?,
-                text: model_text::<RETAIN>(text, budget)?,
+                text: model_text(text, budget, retention)?,
             };
-            if RETAIN {
+            if matches!(retention, Retention::Materialize) {
                 text_segments.push(segment);
             }
         }
         for child in &node.children {
             if !decoration(child) {
-                let child = element::<RETAIN>(child, false, in_vml, budget)?;
-                if RETAIN {
+                let child = element(child, false, in_vml, budget, retention)?;
+                if matches!(retention, Retention::Materialize) {
                     child_elements.push(child);
                 }
             }
         }
     }
     Ok(ExtensionElement {
-        name: name::<RETAIN>(&node.name, budget)?,
+        name: name(&node.name, budget, retention)?,
         attributes,
         text_segments,
         children: child_elements,
@@ -400,13 +409,15 @@ fn element<const RETAIN: bool>(
 
 /// Copy one raw extension observation into the model. `ancestors` are the
 /// open elements from the root through the original parent.
-fn record<const RETAIN: bool, A: std::borrow::Borrow<XmlNode>>(
+#[inline(never)]
+fn record<A: std::borrow::Borrow<XmlNode>>(
     node: &XmlNode,
     ancestors: &[A],
     kind: ExtensionContentKind,
     part: &str,
     output: &mut Vec<ExtensionContent>,
     budget: &mut Budget<'_>,
+    retention: Retention,
 ) -> Result<(), PackageError> {
     budget.metadata_item()?;
     let mut namespace_bindings = BTreeMap::<String, &str>::new();
@@ -431,29 +442,30 @@ fn record<const RETAIN: bool, A: std::borrow::Borrow<XmlNode>>(
     let mut bindings = BTreeMap::new();
     for (prefix, value) in namespace_bindings {
         budget.metadata_item()?;
-        let prefix = model_text::<RETAIN>(&prefix, budget)?;
-        let value = model_text::<RETAIN>(value, budget)?;
-        if RETAIN {
+        let prefix = model_text(&prefix, budget, retention)?;
+        let value = model_text(value, budget, retention)?;
+        if matches!(retention, Retention::Materialize) {
             bindings.insert(prefix, value);
         }
     }
-    let source_part = model_text::<RETAIN>(part, budget)?;
+    let source_part = model_text(part, budget, retention)?;
     let mut ancestor_names = Vec::new();
     for ancestor in ancestors {
-        let name = name::<RETAIN>(&ancestor.borrow().name, budget)?;
-        if RETAIN {
+        let name = name(&ancestor.borrow().name, budget, retention)?;
+        if matches!(retention, Retention::Materialize) {
             ancestor_names.push(name);
         }
     }
-    let element = element::<RETAIN>(
+    let element = element(
         node,
         kind == ExtensionContentKind::Attributes,
         ancestors
             .iter()
             .any(|node| node.borrow().namespace() == Some(VML)),
         budget,
+        retention,
     )?;
-    if RETAIN {
+    if matches!(retention, Retention::Materialize) {
         output.push(ExtensionContent {
             source_part,
             source_element_index: node.source_element_index(),
@@ -515,7 +527,15 @@ pub(super) fn inventory(
             cell_metadata::mark_reference(part, alternatives, features);
         }
         match kind {
-            Some(kind) => record::<true, _>(node, ancestors, kind, part, output, budget),
+            Some(kind) => record(
+                node,
+                ancestors,
+                kind,
+                part,
+                output,
+                budget,
+                Retention::Materialize,
+            ),
             None => Ok(()),
         }
     })
@@ -643,12 +663,14 @@ impl ObservedPart {
 }
 
 /// Apply observations in the order [`inventory`] would have produced them.
-pub(super) fn replay<const RETAIN: bool>(
+#[inline(never)]
+pub(super) fn replay(
     observed: ObservedPart,
     part: &str,
     output: &mut Vec<ExtensionContent>,
     budget: &mut Budget<'_>,
     features: &mut Features,
+    retention: Retention,
 ) -> Result<(), PackageError> {
     remaining_xml_limits(budget)?;
     let before = output.len();
@@ -658,17 +680,18 @@ pub(super) fn replay<const RETAIN: bool>(
         cell_metadata::mark_reference(part, alternatives, features);
     }
     for extension in &observed.extensions {
-        record::<RETAIN, _>(
+        record(
             &extension.node,
             &extension.ancestors,
             extension.kind,
             part,
             output,
             budget,
+            retention,
         )
         .map_err(|error| global_time_error(error, budget))?;
     }
-    if RETAIN {
+    if matches!(retention, Retention::Materialize) {
         finish(part, before, output, budget, features)
     } else {
         budget.check_time()?;

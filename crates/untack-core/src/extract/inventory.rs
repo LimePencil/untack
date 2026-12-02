@@ -613,14 +613,22 @@ pub(super) fn inventory_package(
             debug_assert!(inventoried_worksheets.contains(part) && supported.contains(part));
             // These private snapshots expose coverage but do not return raw
             // extension records. Replay still validates and charges each record.
-            if matches!(
+            let retention = if matches!(
                 budget.styled_blanks,
                 StyledBlankRetention::Inventory(_) | StyledBlankRetention::Range(_)
             ) {
-                extensions::replay::<false>(observed, part, extension_content, budget, features)?;
+                extensions::Retention::ChargeOnly
             } else {
-                extensions::replay::<true>(observed, part, extension_content, budget, features)?;
-            }
+                extensions::Retention::Materialize
+            };
+            extensions::replay(
+                observed,
+                part,
+                extension_content,
+                budget,
+                features,
+                retention,
+            )?;
             budget.check_time()?;
         } else if unavailable_sheet_parts.contains(part) && !supported.contains(part) {
             mark(features, "cells", part, true);
@@ -637,12 +645,13 @@ pub(super) fn inventory_package(
                 .style_observations
                 .take_if(|(style_part, _)| style_part == part)
             {
-                extensions::replay::<true>(
+                extensions::replay(
                     observations,
                     part,
                     extension_content,
                     budget,
                     features,
+                    extensions::Retention::Materialize,
                 )?;
             } else {
                 super::remaining_xml_limits(budget)?;
@@ -1046,22 +1055,24 @@ mod tests {
             let mut full_budget = Budget::new(&limits, Instant::now());
             let mut full_features = Features::new();
             let mut full_records = Vec::new();
-            let full = extensions::replay::<true>(
+            let full = extensions::replay(
                 observe(),
                 part,
                 &mut full_records,
                 &mut full_budget,
                 &mut full_features,
+                extensions::Retention::Materialize,
             );
             let mut charge_budget = Budget::new(&limits, Instant::now());
             let mut charge_features = Features::new();
             let mut charge_records = Vec::new();
-            let charged = extensions::replay::<false>(
+            let charged = extensions::replay(
                 observe(),
                 part,
                 &mut charge_records,
                 &mut charge_budget,
                 &mut charge_features,
+                extensions::Retention::ChargeOnly,
             );
             assert_eq!(
                 full.err().map(|error| error.to_string()),
@@ -1100,12 +1111,13 @@ mod tests {
         let mut replay_records = Vec::new();
         let mut replay_features = Features::new();
         let mut replay_budget = Budget::new(&limits, Instant::now());
-        let replay_error = extensions::replay::<true>(
+        let replay_error = extensions::replay(
             observations,
             part,
             &mut replay_records,
             &mut replay_budget,
             &mut replay_features,
+            extensions::Retention::Materialize,
         )
         .unwrap_err();
 
