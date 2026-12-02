@@ -2044,6 +2044,45 @@ fn shared_strings_preserve_source_and_decode_typed_values() {
 }
 
 #[test]
+fn large_shared_strings_preserve_unreferenced_escapes_and_extension_evidence() {
+    let mut package = parts(r#"<sheetData><row r="1"><c t="s"><v>0</v></c></row></sheetData>"#);
+    append(
+        &mut package,
+        "xl/_rels/workbook.xml.rels",
+        "</Relationships>",
+        &format!(
+            r#"<Relationship Id="strings" Type="{REL}/sharedStrings" Target="sharedStrings.xml"/>"#
+        ),
+    );
+    let filler = "<si><t>abcdefghijklmnopqrstuvé</t></si>".repeat(8000);
+    for extra_attribute in [
+        "",
+        r#" xmlns:other="urn:untack:test" other:flag="preserve""#,
+    ] {
+        package.insert(
+            "xl/sharedStrings.xml".into(),
+            format!(
+                r#"<sst xmlns="{MAIN}"><si><t{extra_attribute} xml:space="preserve"> _x0041_ </t></si><si><t>_x0042_</t></si>{filler}</sst>"#,
+            ),
+        );
+        let workbook = extract(package.clone());
+        let cell = &workbook.sheets[0].cells[0].stored;
+        assert_eq!(cell.source_text.as_deref(), Some(" _x0041_ "));
+        assert_eq!(cell.value, Some(CellValue::String(" A ".into())));
+        assert_eq!(
+            status(&workbook, "ooxml_text_escapes"),
+            CoverageStatus::PresentButUnsupported
+        );
+        let sst_evidence = workbook
+            .extension_content
+            .iter()
+            .filter(|entry| entry.source_part == "xl/sharedStrings.xml")
+            .count();
+        assert_eq!(sst_evidence, usize::from(!extra_attribute.is_empty()));
+    }
+}
+
+#[test]
 fn invalid_inherited_references_and_column_conflicts_stay_unresolved() {
     let mut package = parts(
         r#"<cols><col min="1" max="2" style="0"/><col min="2" max="3" style="1"/></cols>

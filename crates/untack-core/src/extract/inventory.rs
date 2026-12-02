@@ -20,6 +20,7 @@ pub(super) struct ObservedXmlParts {
     source_bytes: usize,
     summary_bytes: u64,
     style_observations: Option<(String, extensions::ObservedPart)>,
+    plain_shared_strings: Option<Box<(String, ObservedXml)>>,
     parts: BTreeMap<String, ObservedXml>,
 }
 
@@ -35,6 +36,55 @@ struct ObservedXml {
 }
 
 impl ObservedXmlParts {
+    pub(super) fn remember_plain_shared_strings(
+        &mut self,
+        part: &str,
+        source_bytes: usize,
+        document: XmlDocument,
+    ) {
+        let namespace = document.root.namespace();
+        // The raw sets include streamed records. This vocabulary and these
+        // namespaces cannot contribute extension or cell metadata observations.
+        if source_bytes < 256 * 1024
+            || !matches!(namespace, Some(SPREADSHEET_NS | STRICT_SPREADSHEET_NS))
+            || !document.root.children.is_empty()
+            || !document.root.text.trim().is_empty()
+            || document.namespace_uris.iter().any(|uri| {
+                Some(uri.as_str()) != namespace && uri != "http://www.w3.org/XML/1998/namespace"
+            })
+            || document.raw_elements.iter().any(|(uri, name)| {
+                uri.as_deref() != namespace || !matches!(name.as_str(), "sst" | "si" | "t")
+            })
+        {
+            return;
+        }
+        let namespace_bytes: usize = document
+            .namespace_uris
+            .iter()
+            .map(|uri| 3 * size_of::<String>() + 2 * uri.capacity())
+            .sum();
+        let element_bytes: usize = document
+            .raw_elements
+            .iter()
+            .map(|(uri, name)| {
+                3 * size_of::<(Option<String>, String)>()
+                    + 2 * (name.capacity() + uri.as_ref().map_or(0, String::capacity))
+            })
+            .sum();
+        if let Some(summary) =
+            self.bounded_summary(part, document, (namespace_bytes + element_bytes) as u64)
+        {
+            self.plain_shared_strings = Some(Box::new((part.to_owned(), summary)));
+        }
+    }
+
+    fn take(&mut self, part: &str) -> Option<ObservedXml> {
+        if let Some(entry) = self.plain_shared_strings.take_if(|entry| entry.0 == part) {
+            return Some(entry.1);
+        }
+        self.parts.remove(part)
+    }
+
     fn parse(
         &self,
         bytes: &[u8],
@@ -88,13 +138,29 @@ impl ObservedXmlParts {
     pub(super) fn remember(
         &mut self,
         part: &str,
-        mut document: XmlDocument,
+        document: XmlDocument,
         charge: Option<CacheCharge>,
     ) {
         let Some(charge) = charge else { return };
+        let Some(summary) = self.bounded_summary(part, document, charge.inventory_bytes) else {
+            return;
+        };
+        self.source_bytes = self.source_bytes.saturating_add(charge.source_bytes);
+        if let Some(observations) = charge.observations {
+            self.style_observations = Some((part.to_owned(), observations));
+        }
+        self.parts.insert(part.to_owned(), summary);
+    }
+
+    fn bounded_summary(
+        &mut self,
+        part: &str,
+        mut document: XmlDocument,
+        inventory_bytes: u64,
+    ) -> Option<ObservedXml> {
         let summary_bytes = self
             .summary_bytes
-            .saturating_add(charge.inventory_bytes)
+            .saturating_add(inventory_bytes)
             .saturating_add(part.len() as u64)
             .saturating_add(3 * size_of::<(String, ObservedXml)>() as u64)
             .saturating_add(document.root.name.local_name.capacity() as u64)
@@ -107,7 +173,7 @@ impl ObservedXmlParts {
                     .map_or(0, String::capacity) as u64,
             );
         if summary_bytes > MAX_SUMMARY_BYTES {
-            return;
+            return None;
         }
         // The raw count already sees all original element text. Only a
         // selected compatibility branch can introduce new text contexts.
@@ -115,19 +181,13 @@ impl ObservedXmlParts {
             || document.alternate_choices != 0
             || document.alternate_fallbacks != 0)
             && has_text_escape(&document.root);
+        // Release retained attributes, text and children before caching.
         document.root.discard_content();
-        self.source_bytes = self.source_bytes.saturating_add(charge.source_bytes);
         self.summary_bytes = summary_bytes;
-        if let Some(observations) = charge.observations {
-            self.style_observations = Some((part.to_owned(), observations));
-        }
-        self.parts.insert(
-            part.to_owned(),
-            ObservedXml {
-                document,
-                has_normalized_text_escape,
-            },
-        );
+        Some(ObservedXml {
+            document,
+            has_normalized_text_escape,
+        })
     }
 }
 
@@ -562,7 +622,7 @@ pub(super) fn inventory_package(
             && !presentation_part
             && !extracted_picture
             && !is_core_properties
-            && let Some(observed) = observed_xml_parts.parts.remove(part)
+            && let Some(observed) = observed_xml_parts.take(part)
         {
             if let Some((_, observations)) = observed_xml_parts
                 .style_observations
@@ -708,6 +768,35 @@ mod tests {
         let mut xml = bytes.to_vec();
         xml.resize(2 * 1024, b' ');
         xml
+    }
+
+    #[test]
+    fn plain_shared_string_summary_obeys_the_same_retention_budget() {
+        let xml = format!(
+            r#"<sst xmlns="{SPREADSHEET_NS}" note="{}"/>"#,
+            "x".repeat(MAX_SUMMARY_BYTES as usize),
+        );
+        let limits = Limits::default();
+        let document = || parse_xml(xml.as_bytes(), &limits).unwrap();
+        let mut cache = ObservedXmlParts::default();
+        let long_part = "x".repeat(MAX_SUMMARY_BYTES as usize);
+        cache.remember_plain_shared_strings(&long_part, 256 * 1024, document());
+        assert!(cache.take(&long_part).is_none());
+        assert_eq!(cache.summary_bytes, 0);
+
+        let part = "xl/sharedStrings.xml";
+        cache.summary_bytes = MAX_SUMMARY_BYTES - part.len() as u64;
+        cache.remember_plain_shared_strings(part, 256 * 1024, document());
+        assert!(cache.take(part).is_none());
+
+        cache.summary_bytes = 0;
+        cache.remember_plain_shared_strings(part, 256 * 1024, document());
+        assert!(cache.summary_bytes > part.len() as u64);
+        assert!(cache.summary_bytes < MAX_SUMMARY_BYTES);
+        let summary = cache.take(part).unwrap();
+        assert!(summary.document.root.attributes.is_empty());
+        assert_eq!(summary.document.namespace_uris.len(), 1);
+        assert_eq!(summary.document.raw_elements.len(), 1);
     }
 
     #[test]

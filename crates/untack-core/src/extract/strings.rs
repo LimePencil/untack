@@ -350,7 +350,11 @@ pub(super) fn parse_strings(
     });
     let document = parsed.map_err(|error| global_time_error(error, budget))?;
     budget.check_time()?;
-    Ok(resource
-        .matches_root(&document.root, "sst", "shared string")?
-        .then_some(strings))
+    if !resource.matches_root(&document.root, "sst", "shared string")? {
+        return Ok(None);
+    }
+    budget
+        .observed_xml_parts
+        .remember_plain_shared_strings(part, bytes.len(), document);
+    Ok(Some(strings))
 }
