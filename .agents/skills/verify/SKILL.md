@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Verify Untack CLI behavior against a binary built from the current checkout. Use when checking workbook discovery, cell citations, exports, retrieval passages, or JSON Lines sessions and collecting reproducible evidence.
+description: Verify Untack CLI behavior against a binary built from the current checkout. Use for workbook discovery, cell citations, exports, retrieval passages, JSON Lines sessions, pictures, and saved charts.
 ---
 
 # Verify Untack

@@ -16,7 +16,7 @@ Find embedded pictures by sheet and saved anchor. Save selected picture bytes an
 
 ## Driving it with the command logger
 
-Preconditions. Doctor passes and `fixtures/hancell/pictures-native.cell` is present. [Picture fixture notes](../../../../fixtures/hancell/drawings.md)
+Preconditions. Doctor passes and `fixtures/hancell/pictures-native.cell` is present. [Native picture fixture assertions](../../../../crates/untack-cli/tests/image_workflow.rs#L531)
 
 ```bash
 book=fixtures/hancell/pictures-native.cell
