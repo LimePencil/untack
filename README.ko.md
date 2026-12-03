@@ -4,7 +4,7 @@
 
 Untack은 네이티브 Cell8 형식의 한셀 통합 문서와 Excel 통합 문서에서 셀을 조회하는 읽기 전용 CLI이자 Rust 라이브러리입니다.
 
-[![한셀 네이티브 Cell8 통합 문서에서 저장된 수식 계산 결과를 읽고 셀 출처를 확인하는 시연 영상](docs/media/untack-demo.ko.jpg)](docs/media/untack-demo.ko.mp4?raw=1)
+https://github.com/user-attachments/assets/fb42f772-878a-4208-a2d1-6cf4b943515f
 
 [한셀 네이티브 Cell8 시연 영상 다운로드 (MP4, 22초)](docs/media/untack-demo.ko.mp4?raw=1)
 
