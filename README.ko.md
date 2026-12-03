@@ -6,7 +6,7 @@ Untack은 네이티브 Cell8 형식의 한셀 통합 문서와 Excel 통합 문�
 
 [![한셀 네이티브 Cell8 통합 문서에서 저장된 수식 계산 결과를 읽고 셀 출처를 확인하는 시연 영상](docs/media/untack-demo.ko.jpg)](docs/media/untack-demo.ko.mp4?raw=1)
 
-[한셀 네이티브 Cell8 시연 영상 보기 (MP4, 22초)](docs/media/untack-demo.ko.mp4?raw=1)
+[한셀 네이티브 Cell8 시연 영상 다운로드 (MP4, 22초)](docs/media/untack-demo.ko.mp4?raw=1)
 
 조회 결과에는 저장된 값과 수식 정보가 나옵니다. 각 셀의 출처에는 원본 파일의 SHA-256 해시, 시트 ID, 셀 주소가 포함됩니다.
 
