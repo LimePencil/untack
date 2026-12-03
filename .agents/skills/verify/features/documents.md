@@ -4,9 +4,9 @@ Read a worksheet as Markdown, find a tentative table range, and render a selecte
 
 ## Sub-features
 
-- `markdown` prints or saves the saved-value document for one sheet.
+- `markdown` prints or saves a document for all sheets, including hidden sheets, or for one selected sheet.
 - `table` suggests a table range and renders an explicit selection in Markdown or HTML.
-- `view` opens the selected range as an evidence-bearing HTML document.
+- `view` renders the selected range as HTML with saved formula results and expandable formula evidence.
 
 ## How to get to it (user POV)
 
@@ -20,6 +20,7 @@ Preconditions. Doctor passes and `fixtures/synthetic/settlement.cell` and `fixtu
 
 ```bash
 book=fixtures/synthetic/settlement.cell
+drive doc-all-sheets 0 export "$book"
 drive doc-markdown 0 export "$book" --sheet Summary
 drive doc-save-markdown 0 export "$book" --sheet Summary --output "$verify_dir/outputs/summary.md"
 cmp "$verify_dir/doc-markdown.stdout" "$verify_dir/outputs/summary.md"
@@ -33,8 +34,8 @@ drive doc-view 0 view "$book" --sheet-id sheet:1 --range A1:C5 \
     --output "$verify_dir/outputs/view.html"
 ```
 
-- The Markdown includes `Summary`, `Rate adjustment`, and the saved error `#NAME?`. The save receipt's byte count equals the size of `summary.md`.
-- The table suggestions include `A1:C5` on `sheet:1`. The `read-table` envelope cites that range and its Markdown contains `항목` and `금액`. The saved HTML files contain the same header text and a merge spanning the three columns. Check each receipt against its file and the workbook hash.
+- The workbook export includes `Summary` and hidden `Archive` in that order. The selected-sheet export includes `Rate adjustment` and the saved error `#NAME?`. The save receipt's byte count equals the size of `summary.md`.
+- The table suggestions include `A1:C5` on `sheet:1`. The `read-table` envelope cites that range and its Markdown contains `항목` and `금액`. The saved HTML files contain the same header text and a merge spanning the three columns. Check each HTML receipt's byte count and `source.file_hash`. The `view` receipt reports `formula_view: "saved_values"`.
 
 ## Gotchas
 

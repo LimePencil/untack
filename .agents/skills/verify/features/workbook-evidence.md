@@ -49,6 +49,6 @@ drive evidence-extract 0 extract "$book" --format json
 
 ## Gotchas
 
-- `--cells-only` omits query metadata. Use plain `read` when the proof also needs local merges, names, or other metadata.
-- A complete `sheets` inventory has no cursor. `inspect` can page. For a broader metadata proof, follow its continuation with the same selection and options until the token is null.
+- `--cells-only` returns cell items with coverage and `read_scope`. Use plain `read` when the proof also needs workbook or sheet metadata items such as names or merges.
+- A complete `sheets` inventory has no cursor. `inspect` can page. For a broader metadata proof, follow its continuation with the same workbook and inspection options until the token is null.
 - The fixture uses OOXML in a `.cell` file. For native Cell8 behavior, choose a matching fixture from the [HanCell fixture catalog](../../../../fixtures/hancell/README.md).
