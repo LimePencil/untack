@@ -6,7 +6,7 @@ Untack is a read-only CLI and Rust library for inspecting native HanCell Cell8 a
 
 [![Demo of reading saved formula results and citing cells in a native HanCell Cell8 workbook](docs/media/untack-demo.jpg)](docs/media/untack-demo.mp4?raw=1)
 
-[Watch the native HanCell Cell8 demo (MP4, 22 seconds)](docs/media/untack-demo.mp4?raw=1)
+[Download the native HanCell Cell8 demo (MP4, 22 seconds)](docs/media/untack-demo.mp4?raw=1)
 
 Cell results include saved values, formula evidence, and a citation with the original file's SHA-256 hash, sheet ID, and cell address.
 
