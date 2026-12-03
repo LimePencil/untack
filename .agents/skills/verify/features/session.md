@@ -1,11 +1,12 @@
 # Reuse a workbook snapshot
 
-Run multiple queries through one CLI process. Each request reads the same workbook snapshot and returns a JSON object on stdout.
+Run multiple queries through one CLI process. Requests within the session limits use the same workbook snapshot and receive a JSON reply on stdout.
 
 ## Sub-features
 
 - `request` runs inventory and cell reads in one process and matches one-shot output.
 - `recover` reports an invalid request and continues with the next request.
+- `limit` stops the session when a transport limit is exceeded.
 
 ## How to get to it (user POV)
 
@@ -33,13 +34,16 @@ cat > "$verify_dir/session-errors.jsonl" <<'JSONL'
 {"operation":"sheets"}
 JSONL
 drive session-recover 1 session "$book" < "$verify_dir/session-errors.jsonl"
+drive session-limit 1 session "$book" --max-requests 1 < "$verify_dir/session-requests.jsonl"
+cmp "$verify_dir/session-sheets.stdout" "$verify_dir/session-limit.stdout"
 ```
 
 - The first batch returns exactly two lines, identical to the outputs from the corresponding one-shot commands. Both report the same workbook hash. The read cites hidden `sheet:2`, with saved values `12` and `16`.
 - The second batch writes an `unknown_sheet` error followed by the successful inventory on stdout. Keep both request files with the command transcripts.
+- With `--max-requests 1`, stdout contains the inventory alone. Stderr reports `session_limit` and the process exits.
 
 ## Gotchas
 
-- A request error can appear on stdout. Check each response as well as the process exit.
+- Capture stderr separately to keep the stdout replies parseable as JSON Lines.
 - The batch closes stdin before inspecting responses. To verify response timing or exchange a continuation interactively, run the same `session` command with separate stdin and stdout pipes. Send and flush one request, capture its response while stdin is open, and close stdin after the last response.
 - Start a new session to observe changes to workbook bytes. If the behavior under test requires `--cache-dir`, use an owner-only directory under `scratch/` for that run.

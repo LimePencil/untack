@@ -15,3 +15,4 @@ Use the [verification skill](../SKILL.md) to build the CLI, load `drive`, and ru
 - [Build a cited retrieval index](chunks.md) covers `chunks` streams, file saves, and continuation.
 - [Reuse a workbook snapshot](session.md) covers JSON Lines requests to `session`.
 - [List and save worksheet pictures](pictures.md) covers `images` and picture markers in Markdown.
+- [Read saved chart data](charts.md) covers `charts`, `inspect --charts`, and `extract --charts`.
