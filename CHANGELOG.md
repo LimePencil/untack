@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## [0.1.5] (2026-12-03)
+
+- Export Markdown from UTF-8 BOM worksheets without losing values next to
+  compacted blank cells.
+- Use less memory for adjacent OOXML merges, shared strings outside the
+  requested range, and repeated worksheet extension records.
+- Reuse verified XML and extension indexes during workbook reads and repeated
+  range queries. Skip formula index scans when a BIFF8 sheet is known to have no
+  formula records.
+- Play the English and Korean HanCell demos inline in the READMEs.
+
 ## [0.1.4] (2026-12-02)
 
 - Listing sheets and reading a small range in large BIFF8 workbooks now use
@@ -69,6 +80,7 @@
   x86-64. The WASI archive includes the CLI and a Node.js module for exporting
   workbook bytes to Markdown.
 
+[0.1.5]: https://github.com/LimePencil/untack/releases/tag/v0.1.5
 [0.1.4]: https://github.com/LimePencil/untack/releases/tag/v0.1.4
 [0.1.3]: https://github.com/LimePencil/untack/releases/tag/v0.1.3
 [0.1.2]: https://github.com/LimePencil/untack/releases/tag/v0.1.2
