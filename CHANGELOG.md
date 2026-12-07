@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [0.1.6] (2026-12-07)
+
+- Add a reproducible workbook search evaluation for English and Korean
+  questions, with source-cell verification.
+- Document how sheet names improve lexical retrieval when questions name
+  the target worksheet.
+- Add saved-chart verification recipes for the CLI.
+
 ## [0.1.5] (2026-12-03)
 
 - Export Markdown from UTF-8 BOM worksheets without losing values next to
@@ -80,6 +88,7 @@
   x86-64. The WASI archive includes the CLI and a Node.js module for exporting
   workbook bytes to Markdown.
 
+[0.1.6]: https://github.com/LimePencil/untack/releases/tag/v0.1.6
 [0.1.5]: https://github.com/LimePencil/untack/releases/tag/v0.1.5
 [0.1.4]: https://github.com/LimePencil/untack/releases/tag/v0.1.4
 [0.1.3]: https://github.com/LimePencil/untack/releases/tag/v0.1.3
