@@ -15,12 +15,12 @@ use std::{
 use untack_core::{
     address::CellRange,
     chunks::{ChunkPageRequest, ChunkPager, ChunkSelection},
-    extract::{ExtractOptions, extract_path_with_options},
+    extract::{ExtractOptions, SheetInventory, extract_path_with_options},
     limits::Limits,
     model::{ExtractionStatus, FileHash, Workbook},
     query::{
         self, FindPager, FindRequest, InspectRequest, QueryOptions, RangeReader, ReadRequest,
-        ResponseStatus,
+        ResponseStatus, SheetInventoryPageRequest,
     },
 };
 
@@ -34,6 +34,8 @@ enum Request {
         include_hidden: bool,
         #[serde(default = "inventory_budget")]
         max_output_bytes: u64,
+        page_size: Option<NonZeroU64>,
+        continuation: Option<String>,
     },
     Chunks {
         page_size: NonZeroU64,
@@ -133,6 +135,8 @@ fn response(
         Request::Sheets {
             include_hidden,
             max_output_bytes,
+            page_size,
+            continuation,
         } => {
             if max_output_bytes == 0 || max_output_bytes > limits.max_output_bytes {
                 return Err((
@@ -140,9 +144,32 @@ fn response(
                     "inventory output budget exceeds configured ceiling".into(),
                 ));
             }
-            return crate::sheets::inventory_json(workbook, include_hidden, max_output_bytes)
-                .map(|bytes| (bytes, false))
-                .map_err(|e| (e.code, e.message));
+            if page_size.is_none() && continuation.is_some() {
+                return Err((
+                    "invalid_request".into(),
+                    "sheets continuation requires page_size".into(),
+                ));
+            }
+            let page = page_size.map(|page_size| SheetInventoryPageRequest {
+                page_size,
+                continuation: continuation.as_deref(),
+            });
+            if let Some(page) = &page {
+                Limits::check(
+                    "response items",
+                    page.page_size.get(),
+                    limits.max_response_items,
+                )
+                .map_err(|error| ("invalid_limit".into(), error.to_string()))?;
+            }
+            return query::sheet_inventory_json(
+                SheetInventory::from(workbook),
+                include_hidden,
+                max_output_bytes,
+                page,
+            )
+            .map(|(bytes, status)| (bytes, status == ResponseStatus::Truncated))
+            .map_err(|e| (e.code, e.message));
         }
         Request::Chunks {
             page_size,

@@ -628,9 +628,26 @@ Keep the same selector and normalization mode when resuming a paginated query.
 `inspect`, `find`, `read`, and `charts` accept an `options` object with the documented
 `QueryOptions` fields for pagination, visibility, output budget, and expected file hash.
 `sheets` accepts `include_hidden` and `max_output_bytes` (defaults true and 65,536).
+Add `page_size` to page through the inventory.
 The session rejects unknown top-level fields.
 
 The session is an explicit snapshot: every source reference identifies the bytes read when it started. Subsequent file changes/deletion do not alter that snapshot. Start a new session to observe new bytes. Continuations and expected-hash checks use the same snapshot identity.
+
+### Page sheet inventories in a session
+
+Send a positive `page_size` up to the configured `max_response_items`. Send
+each page request on its own line. The session returns the
+[`untack.sheets.page.v1` envelope](#sheet-discovery).
+
+```json
+{"operation":"sheets","page_size":1}
+{"operation":"sheets","page_size":1,"continuation":"TOKEN"}
+```
+
+Replace `TOKEN` with the first response's `continuation` and repeat until
+the token is null. Keep `page_size` and `include_hidden` the same. You can
+change `max_output_bytes` between pages. One-shot `sheets` and session
+requests can share tokens when the workbook bytes and inventory options match.
 
 ### Read saved charts in a session
 
