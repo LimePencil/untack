@@ -623,6 +623,16 @@ paragraph. `data.text` is the saved text, subject to field windows. The match
 retains the source part and saved address or anchor when available. Unanchored
 annotations have a sheet citation without a cell range.
 
+The `formula-caches` operation emits one `formula_cache` item per selected
+formula cell in worksheet order, then row and column order. Each `source`
+cites the original workbook hash, sheet ID, and exact cell. `data.state`
+classifies the original cache as `missing`, `empty`, `error`, or `value`.
+The item keeps the canonical `CachedResult` fields under `data.cache`.
+Missing and empty raw values determine their state before typed values are
+considered. A nonempty cache is `error` when its typed value is an error and
+`value` otherwise. Ordinary query windows apply to cache fields. Continuations
+bind the state filter and sheet selector.
+
 The `charts` operation emits one `chart` item per extracted chart in workbook
 sheet order and saved chart order within the sheet. Each item's `source` has
 the original file hash and sheet ID. When there is a saved cell anchor,

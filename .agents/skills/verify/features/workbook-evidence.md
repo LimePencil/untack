@@ -6,12 +6,14 @@ Find a label, read the cells next to it, and verify the exact source of the save
 
 - `inventory` lists sheet IDs and visibility and can omit hidden sheets.
 - `cite` finds a label and reads the saved formula values beside it.
+- `formula-caches` lists saved formula results by cache state.
 - `audit` compares query metadata with the canonical workbook model.
 
 ## How to get to it (user POV)
 
 - Run `sheets FILE` when the sheet name or ID is unknown.
 - Run `find FILE --query TEXT` when the address is unknown. Run `read FILE --sheet-id ID --range A1 --cells-only` to cite a known address.
+- Run `formula-caches FILE --state missing` to find formula cells without a saved result.
 - Run `inspect FILE` for paged metadata. Run `extract FILE` for the canonical model.
 
 ## Driving it with the command logger
@@ -46,6 +48,23 @@ drive evidence-extract 0 extract "$book" --format json
 - The full inventory lists visible `Summary` (`sheet:1`) then hidden `Archive` (`sheet:2`). The filtered inventory lists `Summary` and the filtered search returns `items: []`.
 - The read reports hidden `sheet:2`. The two citations point to `B3` and `C3` with the same hash as the match. B3 stores `B4*2` and the saved value `12`. C3 has empty stored formula text, a derived expression `C4*2`, and the saved value `16`. Both caches report unknown freshness.
 - The `workbook` item in `inspect` reports two sheets and one hidden sheet. Match its `source.file_hash` to the top-level `source.sha256` in `extract`. The canonical model includes both sheets in inventory order.
+
+### Check cache state and citations
+
+Use the public cell-semantics fixture. Its extraction status is partial, and
+the requested cache lists are complete.
+
+```bash
+book=fixtures/synthetic/cell-semantics.cell
+drive formula-caches-missing 2 formula-caches "$book" --state missing
+drive formula-caches-empty 2 formula-caches "$book" --state empty
+drive formula-caches-error 2 formula-caches "$book" --state error
+```
+
+- The missing result cites B1 on `sheet:1` and has a null typed value.
+- The empty results cite B2 and B8. B2 has a typed empty string. B8 has a null typed value.
+- The saved error cites B4 and has a typed value of `#DIV/0!`. The same spelling in ordinary cells yields no cache item.
+- Each citation's `file_hash` equals the SHA-256 of the original fixture. Each cache reports `freshness: "unknown"`.
 
 ## Gotchas
 

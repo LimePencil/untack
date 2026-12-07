@@ -2,7 +2,7 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::{num::NonZeroU64, path::PathBuf};
 use untack_core::{
     model::FileHash,
-    query::{QueryOptions, SheetSelector},
+    query::{FormulaCacheState, QueryOptions, SheetSelector},
     tables::FormulaView,
 };
 
@@ -139,6 +139,17 @@ pub(crate) enum Command {
         #[command(flatten)]
         output: OutputArgs,
     },
+    /// List saved formula results and their original cache states.
+    FormulaCaches {
+        file: PathBuf,
+        #[command(flatten)]
+        sheet: SheetArgs,
+        /// Return only formula caches in this state.
+        #[arg(long, value_enum)]
+        state: Option<FormulaCacheStateArg>,
+        #[command(flatten)]
+        output: OutputArgs,
+    },
     /// List every sheet's identity, visibility, bounds, and stored record counts.
     Sheets {
         file: PathBuf,
@@ -266,6 +277,25 @@ pub(crate) enum Format {
 pub(crate) enum TableFormat {
     Markdown,
     Html,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub(crate) enum FormulaCacheStateArg {
+    Missing,
+    Empty,
+    Error,
+    Value,
+}
+
+impl From<FormulaCacheStateArg> for FormulaCacheState {
+    fn from(value: FormulaCacheStateArg) -> Self {
+        match value {
+            FormulaCacheStateArg::Missing => Self::Missing,
+            FormulaCacheStateArg::Empty => Self::Empty,
+            FormulaCacheStateArg::Error => Self::Error,
+            FormulaCacheStateArg::Value => Self::Value,
+        }
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]
