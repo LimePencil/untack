@@ -1016,6 +1016,95 @@ fn cells_only_read_matches_library_and_retains_formula_evidence() {
 }
 
 #[test]
+fn whole_axis_queries_share_sparse_pages_with_expanded_ranges() {
+    let input = fixture("sparse-bounds");
+    let full = "A1:XFD1048576";
+    for operation in ["read", "chunks"] {
+        let run = |range, continuation: Option<&str>| {
+            let mut arguments = vec![
+                "--sheet-id",
+                "sheet:1",
+                "--range",
+                range,
+                "--page-size",
+                "1",
+            ];
+            if operation == "read" {
+                arguments.push("--cells-only");
+            } else {
+                arguments.extend(["--chunk-bytes", "8"]);
+            }
+            if let Some(token) = continuation {
+                arguments.extend(["--continuation", token]);
+            }
+            cli(operation, &input, &arguments)
+        };
+        let expanded = run(full, None);
+        assert_eq!(expanded.status.code(), Some(2), "{operation}");
+        let first = decoded(&expanded);
+        let token = first["continuation"].as_str().unwrap();
+        let last = run(full, Some(token));
+        assert_eq!(last.status.code(), Some(0), "{operation}");
+        for shorthand in ["$a:$XFD", "$1:$1048576"] {
+            assert_eq!(run(shorthand, None).stdout, expanded.stdout);
+            assert_eq!(run(shorthand, Some(token)).stdout, last.stdout);
+        }
+    }
+    for operation in ["view", "read-table"] {
+        let run = |range| {
+            cli(
+                operation,
+                &input,
+                &["--sheet-id", "sheet:1", "--range", range],
+            )
+        };
+        let explicit = run("A1:A1048576");
+        let shorthand = run("A:A");
+        assert_eq!(shorthand.status.code(), Some(1));
+        assert_eq!(shorthand.stdout, explicit.stdout);
+        assert_eq!(shorthand.stderr, explicit.stderr);
+        let error: Value = serde_json::from_slice(&shorthand.stderr).unwrap();
+        assert_eq!(error["error"]["code"], "table_request_failed");
+    }
+}
+
+#[test]
+fn password_read_uses_the_same_whole_axis_selection() {
+    let directory = TestDirectory::new("untack-password-axis-read");
+    let path = directory.path.join("encrypted.xlsx");
+    let password = directory.path.join("password");
+    let secret = "authored-axis-password";
+    let bytes =
+        msoffice_crypto::encrypt_ooxml(&std::fs::read(fixture("sparse-bounds")).unwrap(), secret)
+            .unwrap();
+    let expected_hash = untack_core::images::sha256_hex(&bytes);
+    std::fs::write(&path, bytes).unwrap();
+    std::fs::write(&password, secret).unwrap();
+    let run = |range| {
+        cli(
+            "read",
+            &path,
+            &[
+                "--password-file",
+                password.to_str().unwrap(),
+                "--sheet-id",
+                "sheet:1",
+                "--cells-only",
+                "--range",
+                range,
+            ],
+        )
+    };
+    let expanded = run("XFD1:XFD1048576");
+    assert_eq!(expanded.status.code(), Some(0));
+    let shorthand = run("$XFD:$XFD");
+    assert_eq!(shorthand.stdout, expanded.stdout);
+    let page = decoded(&shorthand);
+    assert_eq!(page["file_hash"], expected_hash);
+    assert_eq!(page["items"][0]["source"]["range"], "XFD1048576");
+}
+
+#[test]
 fn cells_only_read_reports_extraction_failure_before_invalid_range() {
     let directory = TestDirectory::new("untack-cells-only-read");
     let malformed = directory.path.join("invalid.xlsx");
@@ -1024,15 +1113,17 @@ fn cells_only_read_reports_extraction_failure_before_invalid_range() {
         (fixture("agent-report"), "invalid_range"),
         (malformed, "extraction_failed"),
     ] {
-        let output = cli(
-            "read",
-            &input,
-            &["--sheet-id", "sheet:1", "--range", "B1:A1", "--cells-only"],
-        );
-        assert_eq!(output.status.code(), Some(1));
-        assert!(output.stdout.is_empty());
-        let error: Value = serde_json::from_slice(&output.stderr).unwrap();
-        assert_eq!(error["error"]["code"], code);
+        for range in ["B1:A1", "B:A"] {
+            let output = cli(
+                "read",
+                &input,
+                &["--sheet-id", "sheet:1", "--range", range, "--cells-only"],
+            );
+            assert_eq!(output.status.code(), Some(1));
+            assert!(output.stdout.is_empty());
+            let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+            assert_eq!(error["error"]["code"], code);
+        }
     }
 }
 

@@ -63,6 +63,7 @@ pub fn extract_cells_read_path(
 }
 
 /// Validate a supported unencrypted spreadsheet for a fixed range read.
+/// Accepts A1 endpoints and whole-row or whole-column selections.
 /// Range errors are returned by [`RangeReadSnapshot::read`] after extraction.
 pub fn extract_range_read_path(
     path: impl AsRef<Path>,
@@ -73,7 +74,7 @@ pub fn extract_range_read_path(
     let started = Instant::now();
     limits.validate()?;
     let mut budget = Budget::new(limits, started);
-    let range = range.parse();
+    let range = CellRange::parse_selection(range);
     if let Ok(range) = range {
         budget.styled_blanks = if cells_only {
             StyledBlankRetention::Range(range)

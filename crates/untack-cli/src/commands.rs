@@ -6,6 +6,7 @@ use crate::{
 };
 use std::mem::ManuallyDrop;
 use untack_core::{
+    address::CellRange,
     chunks::{self, ChunkError, ChunkPageError, ChunkPageRequest, ChunkSelection},
     export::{self, MarkdownRecoveryError},
     extract::{
@@ -550,11 +551,8 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             range,
             ..
         } => {
-            let range = range
-                .parse()
-                .map_err(|error: untack_core::address::AddressError| {
-                    ("invalid_range".into(), error.to_string())
-                })?;
+            let range = CellRange::parse_selection(&range)
+                .map_err(|error| ("invalid_range".into(), error.to_string()))?;
             let (sheet, exact_id) = sheet.into_query_parts();
             let request = ReadRequest {
                 cells_only,
@@ -625,11 +623,8 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             let formula_view = FormulaView::from(formula_view);
             let sheet_id =
                 sheet_id(&workbook, &sheet)?.expect("read-table requires a sheet selector");
-            let range = range
-                .parse()
-                .map_err(|error: untack_core::address::AddressError| {
-                    ("invalid_range".into(), error.to_string())
-                })?;
+            let range = CellRange::parse_selection(&range)
+                .map_err(|error| ("invalid_range".into(), error.to_string()))?;
             if max_cell_bytes as u64 > limits.max_string_bytes {
                 return Err((
                     "invalid_limit".into(),

@@ -42,20 +42,20 @@ Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-
 
 | Command | Flags (defaults where applicable) |
 | --- | --- |
-| `chunks` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9` (requires a sheet), `--exclude-hidden`, `--include-pictures`, `--chunk-bytes 2048`, `--output PATH`, `--page-size N`, `--continuation TOKEN`, `--expected-file-hash HASH`, `--max-output-bytes 8388608` |
+| `chunks` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range RANGE` (requires a sheet), `--exclude-hidden`, `--include-pictures`, `--chunk-bytes 2048`, `--output PATH`, `--page-size N`, `--continuation TOKEN`, `--expected-file-hash HASH`, `--max-output-bytes 8388608` |
 | `sheets` | `--exclude-hidden`, `--page-size COUNT`, `--continuation TOKEN` (requires `--page-size`), `--max-output-bytes 65536` |
 | `images` | `--sheet NAME_OR_ID` or `--sheet-id ID`, repeatable `--image ID`, `--output-dir DIR`, `--exclude-hidden`, `--max-output-bytes 1048576` |
 | `charts` | Common query flags; optional `--sheet NAME_OR_ID` or `--sheet-id ID` |
 | `links` | Common query flags, optional `--sheet NAME_OR_ID` or `--sheet-id ID`, optional `--query TEXT` |
 | `inspect` | Common query flags below; `--preview-cells 5`, `--charts`, repeatable `--kind KIND` |
 | `find` | Common query flags; required `--query TEXT`; optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--ignore-case`, `--normalize-nfc`, `--formulas`, `--annotations`, `--context 1` |
-| `read` | Common query flags; required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9`; optional `--cells-only` |
+| `read` | Common query flags; required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range RANGE`; optional `--cells-only` |
 | `formula-caches` | Common query flags and optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--state missing\|empty\|error\|value` |
 | `extract` | `--charts`, `--format json` (only format), `--max-output-bytes 8388608` |
 | `export` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--exclude-hidden`, `--recover-sheets`, `--output PATH`, `--expected-file-hash HASH`, `--max-output-bytes 8388608` |
-| `view` | Required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9`; `--output PATH`, `--max-rows 100`, `--max-columns 32`, `--max-cell-bytes 4096`, `--max-output-bytes 131072` |
+| `view` | Required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range RANGE`; `--output PATH`, `--max-rows 100`, `--max-columns 32`, `--max-cell-bytes 4096`, `--max-output-bytes 131072` |
 | `tables` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--max-scanned-cells 100000`, `--max-candidates 100`, `--max-label-bytes 4096`, `--nearby-rows 2`, `--max-output-bytes 262144` |
-| `read-table` | Required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9`; `--format markdown` (`markdown`/`html`), `--formula-view evidence` (`evidence`/`saved-values`), `--output PATH`, `--max-rows 100`, `--max-columns 32`, `--max-cell-bytes 4096`, `--max-output-bytes 131072` |
+| `read-table` | Required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range RANGE`; `--format markdown` (`markdown`/`html`), `--formula-view evidence` (`evidence`/`saved-values`), `--output PATH`, `--max-rows 100`, `--max-columns 32`, `--max-cell-bytes 4096`, `--max-output-bytes 131072` |
 | `session` | `--max-requests 1000`, `--max-request-bytes 65536` |
 
 Use at most one sheet selector per command. `--sheet NAME_OR_ID` matches an exact
@@ -304,7 +304,24 @@ Keep the annotation option the same when following a continuation.
 
 When present, workbook `calculation_properties` appears in canonical `extract` output and the workbook metadata returned by `inspect`/`read`. It retains the source part and the observed `calcPr` attribute map, including calculation mode and requests to recalculate. Absent settings stay absent, and omitted attributes receive no invented defaults. These settings do not prove cache freshness or trigger calculation. Large maps use the existing metadata windows.
 
-`read` requires a sheet selector and an A1 range. It returns explicit stored cells first, followed by relevant workbook/sheet metadata. This keeps a narrow request’s cell evidence on the first page even when the workbook has extensive metadata; continue pagination to recover all metadata. A1 references accept ASCII lowercase and `$` markers and serialize canonically. Sheet-qualified, reversed, multi-area, full-column and full-row ranges fail. Reading `A1:XFD1048576` enumerates stored records without creating a dense rectangle. Absent records remain absent, explicit blanks remain cells, and merges retain their original anchors. Unattached comments are separate sourced items and do not fabricate cells.
+`read` requires a sheet selector and a range. It returns explicit stored cells
+first, followed by relevant workbook and sheet metadata. Continue pagination
+to recover all items. Absent records remain absent, explicit blanks remain
+cells, and merges retain their original anchors. Unattached comments are
+separate sourced items.
+
+Range selections accept A1 references, whole columns such as `B:D`, and whole
+rows such as `4:7`. Use two endpoints even for one row or column, as in `D:D`
+or `7:7`. Lowercase ASCII and `$` markers are accepted. The shorthand expands
+to canonical A1 endpoints. For example, `$B:$D` expands to `B1:D1048576` and
+`$4:$7` expands to `A4:XFD7`. Sheet-qualified, reversed, and multi-area
+selections fail. Specify the sheet with `--sheet` or `--sheet-id`.
+
+`read`, `chunks`, `view`, and `read-table` accept the same range syntax.
+The JSON Lines `read` and `chunks` requests accept it in `range`. Shorthand
+and matching A1 endpoints use the same continuations. `read` and `chunks`
+traverse stored records in sparse selections. `view` and `read-table`
+apply their usual rendering limits to the expanded range.
 
 All three operations include hidden sheets, rows, and columns by default and
 report `include_hidden`. `--exclude-hidden` filters hidden sheets, stored cells,

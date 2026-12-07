@@ -1,6 +1,7 @@
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::{num::NonZeroU64, path::PathBuf};
 use untack_core::{
+    address::CellRange,
     model::FileHash,
     query::{FormulaCacheState, QueryOptions, SheetSelector},
     tables::FormulaView,
@@ -34,9 +35,9 @@ pub(crate) enum Command {
         file: PathBuf,
         #[command(flatten)]
         sheet: SheetArgs,
-        /// Index only this A1 range on the selected sheet.
-        #[arg(long, requires = "sheet_selection")]
-        range: Option<untack_core::address::CellRange>,
+        /// Index this A1, whole-column, or whole-row range on the selected sheet.
+        #[arg(long, requires = "sheet_selection", value_parser = CellRange::parse_selection)]
+        range: Option<CellRange>,
         /// Skip hidden sheets, rows, columns and annotations.
         #[arg(long)]
         exclude_hidden: bool,
@@ -96,6 +97,7 @@ pub(crate) enum Command {
         file: PathBuf,
         #[command(flatten)]
         sheet: SheetArgs,
+        /// Select an A1, whole-column, or whole-row range.
         #[arg(long, requires = "sheet_selection")]
         range: String,
         #[arg(long)]
@@ -215,11 +217,12 @@ pub(crate) enum Command {
         #[command(flatten)]
         output: OutputArgs,
     },
-    /// Read stored cells in an A1 range. Use --cells-only for values, formulas and citations.
+    /// Read stored cells in a range. Use --cells-only for values, formulas and citations.
     Read {
         file: PathBuf,
         #[command(flatten)]
         sheet: SheetArgs,
+        /// Select an A1, whole-column, or whole-row range.
         #[arg(long, requires = "sheet_selection")]
         range: String,
         /// Return cell records only, retaining coverage, date system and sheet visibility.
@@ -266,6 +269,7 @@ pub(crate) enum Command {
         file: PathBuf,
         #[command(flatten)]
         sheet: SheetArgs,
+        /// Select an A1, whole-column, or whole-row range.
         #[arg(long, requires = "sheet_selection")]
         range: String,
         /// Table representation in the JSON envelope; HTML preserves observed merges.

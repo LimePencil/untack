@@ -5,7 +5,7 @@ use crate::{
     commands::{chunk_page_error, chunk_sheet_error},
     input::{check_expected_file_hash, check_output_limit},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer, de};
 use serde_json::json;
 use std::{
     io::{self, BufRead, Read, Write},
@@ -42,6 +42,7 @@ enum Request {
         continuation: Option<String>,
         expected_file_hash: Option<FileHash>,
         sheet_id: Option<String>,
+        #[serde(default, deserialize_with = "deserialize_optional_selection")]
         range: Option<CellRange>,
         #[serde(default = "yes")]
         include_hidden: bool,
@@ -87,6 +88,7 @@ enum Request {
         sheet: Option<String>,
         #[serde(default)]
         sheet_id: Option<String>,
+        #[serde(deserialize_with = "deserialize_selection")]
         range: CellRange,
         #[serde(default)]
         options: QueryOptions,
@@ -94,6 +96,23 @@ enum Request {
         cells_only: bool,
     },
 }
+
+fn deserialize_selection<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<CellRange, D::Error> {
+    CellRange::parse_selection(&String::deserialize(deserializer)?).map_err(de::Error::custom)
+}
+
+fn deserialize_optional_selection<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<CellRange>, D::Error> {
+    Option::<String>::deserialize(deserializer)?
+        .as_deref()
+        .map(CellRange::parse_selection)
+        .transpose()
+        .map_err(de::Error::custom)
+}
+
 fn yes() -> bool {
     true
 }

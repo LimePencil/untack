@@ -168,6 +168,39 @@ fn session_sheet_page_errors_allow_later_inventory_and_cell_requests() {
 }
 
 #[test]
+fn session_axis_ranges_exchange_continuations_with_expanded_ranges() {
+    let path = synthetic("sparse-bounds");
+    let run = |request: &Value| session_at(&path, format!("{request}\n").as_bytes(), &[]);
+    for (mut axis, option_path) in [
+        (
+            json!({"operation":"read","sheet_id":"sheet:1","range":"$a:$XFD","cells_only":true,
+            "options":{"page_size":1}}),
+            "/options",
+        ),
+        (
+            json!({"operation":"chunks","sheet_id":"sheet:1","range":"$1:$1048576",
+                "page_size":1,"chunk_bytes":8}),
+            "",
+        ),
+    ] {
+        let mut explicit = axis.clone();
+        explicit["range"] = json!("A1:XFD1048576");
+        let first = run(&axis);
+        assert_eq!(first.status.code(), Some(2));
+        assert!(first.stderr.is_empty());
+        assert_eq!(first.stdout, run(&explicit).stdout);
+        let page: Value = serde_json::from_slice(&first.stdout).unwrap();
+        let token = &page["continuation"];
+        assert!(token.is_string());
+        axis.pointer_mut(option_path).unwrap()["continuation"] = token.clone();
+        explicit.pointer_mut(option_path).unwrap()["continuation"] = token.clone();
+        let last = run(&axis);
+        assert_eq!(last.status.code(), Some(0));
+        assert_eq!(last.stdout, run(&explicit).stdout);
+    }
+}
+
+#[test]
 fn session_and_one_shot_chunk_pages_exchange_tokens_during_a_live_session() {
     let path = fixture();
     let mut child = Command::new(env!("CARGO_BIN_EXE_untack"))
