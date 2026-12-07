@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import gzip
 from hashlib import sha256
 from pathlib import Path
 import re
@@ -72,11 +73,12 @@ def validate_members(layout, expected, members, open_member):
         seen.add(name)
         if not is_file and not is_directory:
             raise ValueError(f"Expected a regular file or directory at {name!r}")
-        if len(parts) != 2 or parts[1] not in expected:
-            continue
-        if not is_file or size <= 0:
+        required = len(parts) == 2 and parts[1] in expected
+        if required and (not is_file or size <= 0):
             raise ValueError(f"Expected a nonempty regular file at {name!r}")
-        contents = expected[parts[1]]
+        if not is_file:
+            continue
+        contents = expected[parts[1]] if required else None
         if contents is None:
             with open_member(member) as stream:
                 length = sum(len(chunk) for chunk in iter(lambda: stream.read(65536), b""))
@@ -99,7 +101,7 @@ def validate_members(layout, expected, members, open_member):
 
 
 def validate_archive(path: Path, target: str, layout: ReleaseLayout) -> None:
-    expected = {name: (ROOT / name).read_bytes() for name in RELEASE_TEXT}
+    expected = {name: (ROOT / name).read_bytes().replace(b"\r\n", b"\n") for name in RELEASE_TEXT}
     expected[SETTLEMENT_FIXTURE.name] = SETTLEMENT_FIXTURE.read_bytes()
     expected[layout.executable] = None
     if target == WASI_TARGET:
@@ -109,8 +111,6 @@ def validate_archive(path: Path, target: str, layout: ReleaseLayout) -> None:
 
     try:
         if layout.archive_format == "zip":
-            for name in RELEASE_TEXT:
-                expected[name] = expected[name].replace(b"\r\n", b"\n")
             with zipfile.ZipFile(path) as archive:
                 members = (
                     (item.orig_filename, item.is_dir(),
@@ -120,12 +120,15 @@ def validate_archive(path: Path, target: str, layout: ReleaseLayout) -> None:
                 )
                 validate_members(layout, expected, members, archive.open)
         else:
-            with tarfile.open(path, "r:gz") as archive:
-                members = (
-                    (item.name, item.isdir(), item.isfile(), item.size, item)
-                    for item in archive
-                )
-                validate_members(layout, expected, members, archive.extractfile)
+            with gzip.open(path, "rb") as compressed:
+                with tarfile.open(fileobj=compressed, mode="r:") as archive:
+                    members = (
+                        (item.name, item.isdir(), item.isfile(), item.size, item)
+                        for item in archive
+                    )
+                    validate_members(layout, expected, members, archive.extractfile)
+                while compressed.read(65536):
+                    pass
     except (ValueError, OSError, EOFError, RuntimeError, tarfile.TarError,
             zipfile.BadZipFile, zlib.error) as error:
         raise ValueError(f"{path.name}: {error}") from error
