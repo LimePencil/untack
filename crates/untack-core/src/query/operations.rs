@@ -446,13 +446,30 @@ pub fn find_with_nfc(
     selector: Option<SheetSelector<'_>>,
     include_annotations: bool,
 ) -> Result<QueryResponse, QueryError> {
+    find_nfc(
+        workbook,
+        request,
+        limits,
+        selector,
+        FindMode {
+            include_annotations,
+            ..FindMode::default()
+        },
+        None,
+    )
+}
+
+fn find_nfc<'a>(
+    workbook: &'a Workbook,
+    request: &FindRequest,
+    limits: &Limits,
+    selector: Option<SheetSelector<'_>>,
+    mut mode: FindMode,
+    memo: Option<&mut Option<FindHits<'a>>>,
+) -> Result<QueryResponse, QueryError> {
     let selector = selector.or_else(|| request.sheet.as_deref().map(SheetSelector::NameOrId));
-    let mode = FindMode {
-        include_annotations,
-        normalize_nfc: true,
-        ..FindMode::default()
-    };
-    find_selected(workbook, request, limits, selector, mode, None)
+    mode.normalize_nfc = true;
+    find_selected(workbook, request, limits, selector, mode, memo)
 }
 
 /// Page through repeated evidence searches on one immutable workbook.
@@ -516,6 +533,29 @@ impl<'a> FindPager<'a> {
                 ..FindMode::default()
             },
             None,
+        )
+    }
+
+    /// Search with Unicode NFC while retaining the original evidence.
+    /// An explicit selector overrides `request.sheet`. Cell-only searches can reuse saved hits.
+    pub fn find_with_nfc(
+        &mut self,
+        request: &FindRequest,
+        limits: &Limits,
+        selector: Option<SheetSelector<'_>>,
+        include_annotations: bool,
+    ) -> Result<QueryResponse, QueryError> {
+        find_nfc(
+            self.workbook,
+            request,
+            limits,
+            selector,
+            FindMode {
+                include_annotations,
+                include_charts: include_annotations && self.extract_options.include_charts,
+                ..FindMode::default()
+            },
+            (!include_annotations).then_some(&mut self.hits),
         )
     }
 

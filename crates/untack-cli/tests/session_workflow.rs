@@ -2,11 +2,13 @@ mod support;
 
 use serde_json::{Value, json};
 use std::{
-    io::{BufRead, BufReader, Write},
+    fs,
+    io::{self, BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
     process::{Command, Output, Stdio},
 };
 use support::{TestDirectory, fixture as synthetic};
+use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 fn fixture() -> PathBuf {
     synthetic("agent-report")
@@ -31,6 +33,15 @@ fn session_at(path: &Path, input: &[u8], args: &[&str]) -> Output {
 fn chunk_page(path: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_untack"))
         .arg("chunks")
+        .arg(path)
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn one_shot_find(path: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_untack"))
+        .arg("find")
         .arg(path)
         .args(args)
         .output()
@@ -695,5 +706,278 @@ fn session_find_can_opt_in_to_saved_annotations() {
         .unwrap();
     assert_eq!(one_shot.status.code(), Some(2));
     assert_eq!(lines.next().unwrap(), one_shot.stdout);
+    assert!(lines.next().is_none());
+}
+
+#[test]
+fn session_find_nfc_matches_korean_with_the_exact_one_shot_byte_budget() {
+    let path = fixture();
+    let query = "총사업비";
+    let flags = ["--query", query, "--context", "0"];
+    let literal = one_shot_find(&path, &flags);
+    let expected = one_shot_find(&path, &[flags.as_slice(), &["--normalize-nfc"]].concat());
+    assert_eq!(expected.status.code(), Some(0));
+    let budget = expected.stdout.len();
+    let literal_request = json!({"operation": "find", "query": query, "context_radius": 0});
+    let mut nfc_request = literal_request.clone();
+    nfc_request["normalize_nfc"] = json!(true);
+    nfc_request["options"] = json!({"max_output_bytes": budget});
+    let mut too_small = nfc_request.clone();
+    too_small["options"]["max_output_bytes"] = json!(budget - 1);
+    let mut unknown = nfc_request.clone();
+    unknown["unknown"] = json!(true);
+    let batch =
+        format!("{literal_request}\n{nfc_request}\n{too_small}\n{unknown}\n{nfc_request}\n");
+    let output = session_at(&path, batch.as_bytes(), &[]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stderr.is_empty());
+    let mut lines = output.stdout.split_inclusive(|byte| *byte == b'\n');
+    assert_eq!(lines.next().unwrap(), literal.stdout);
+    let nfc_with_budget = one_shot_find(
+        &path,
+        &[
+            flags.as_slice(),
+            &["--normalize-nfc", "--max-output-bytes", &budget.to_string()],
+        ]
+        .concat(),
+    );
+    let matched = lines.next().unwrap();
+    assert_eq!(matched, nfc_with_budget.stdout);
+    assert_eq!(matched, expected.stdout);
+    let response: Value = serde_json::from_slice(matched).unwrap();
+    let item = &response["items"][0];
+    assert_eq!(
+        item["source"],
+        json!({
+            "file_hash": untack_core::images::sha256_hex(&fs::read(&path).unwrap()),
+            "sheet_id": "sheet:1", "range": "A8",
+        })
+    );
+    assert_eq!(item["data"]["cell"]["stored"]["value"]["value"], "총사업비");
+    for code in ["output_limit", "invalid_request"] {
+        let error: Value = serde_json::from_slice(lines.next().unwrap()).unwrap();
+        assert_eq!(error["error"]["code"], code);
+    }
+    assert_eq!(lines.next().unwrap(), expected.stdout);
+    assert!(lines.next().is_none());
+}
+
+#[test]
+fn session_find_nfc_exchanges_tokens_with_one_shot_and_keeps_literal_mode() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/hancell/csv-import-native.cell");
+    let query = "CAFE\u{301}";
+    let mut child = Command::new(env!("CARGO_BIN_EXE_untack"))
+        .arg("session")
+        .arg(&path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut send = |request: &Value| {
+        writeln!(input, "{request}").unwrap();
+        input.flush().unwrap();
+        let mut line = Vec::new();
+        assert_ne!(output.read_until(b'\n', &mut line).unwrap(), 0);
+        line
+    };
+
+    let args = [
+        "--query",
+        query,
+        "--ignore-case",
+        "--sheet-id",
+        "sheet1",
+        "--context",
+        "0",
+        "--page-size",
+        "1",
+    ];
+    let mut nfc = json!({
+        "operation": "find", "query": query, "case_sensitive": false,
+        "normalize_nfc": true, "sheet_id": "sheet1", "context_radius": 0,
+        "options": {"page_size": 1},
+    });
+    let first = send(&nfc);
+    assert_eq!(send(&nfc), first);
+    let one_shot_first = one_shot_find(&path, &[&args[..], &["--normalize-nfc"]].concat());
+    assert_eq!(first, one_shot_first.stdout);
+    let page: Value = serde_json::from_slice(&first).unwrap();
+    let one_shot_page: Value = serde_json::from_slice(&one_shot_first.stdout).unwrap();
+    let token = page["continuation"].as_str().unwrap();
+    assert_eq!(page["total_items"], 2);
+    assert_eq!(
+        page["items"][0]["data"]["cell"]["stored"]["value"]["value"],
+        "café"
+    );
+
+    let mut literal = nfc.clone();
+    literal["normalize_nfc"] = json!(false);
+    let ordinary = send(&literal);
+    assert_eq!(ordinary, one_shot_find(&path, &args).stdout);
+    let ordinary: Value = serde_json::from_slice(&ordinary).unwrap();
+    assert_eq!(ordinary["total_items"], 1);
+    assert_eq!(ordinary["items"][0]["source"]["range"], "B4");
+    literal["options"]["continuation"] = json!(token);
+    let wrong_mode: Value = serde_json::from_slice(&send(&literal)).unwrap();
+    assert_eq!(wrong_mode["error"]["code"], "changed_request");
+
+    nfc["options"]["continuation"] = one_shot_page["continuation"].clone();
+    let mut wrong_selector = nfc.clone();
+    wrong_selector.as_object_mut().unwrap().remove("sheet_id");
+    wrong_selector["sheet"] = json!("Imported Data");
+    let wrong_selector: Value = serde_json::from_slice(&send(&wrong_selector)).unwrap();
+    assert_eq!(wrong_selector["error"]["code"], "changed_request");
+    let second = send(&nfc);
+    let one_shot_second = one_shot_find(
+        &path,
+        &[&args[..], &["--normalize-nfc", "--continuation", token]].concat(),
+    );
+    assert_eq!(second, one_shot_second.stdout);
+    let second: Value = serde_json::from_slice(&second).unwrap();
+    assert_eq!(second["start_index"], 1);
+    assert!(second["continuation"].is_null());
+    assert_eq!(second["items"][0]["source"]["range"], "B4");
+    assert_eq!(
+        second["items"][0]["data"]["cell"]["stored"]["value"]["value"],
+        "cafe\u{301}"
+    );
+
+    literal["query"] = json!("caf");
+    literal["options"]
+        .as_object_mut()
+        .unwrap()
+        .remove("continuation");
+    let first_literal = send(&literal);
+    literal.as_object_mut().unwrap().remove("normalize_nfc");
+    assert_eq!(send(&literal), first_literal);
+    let mut literal_args = args;
+    literal_args[1] = "caf";
+    assert_eq!(first_literal, one_shot_find(&path, &literal_args).stdout);
+    let first_literal: Value = serde_json::from_slice(&first_literal).unwrap();
+    assert!(first_literal["continuation"].is_string());
+    drop(input);
+    let exit = child.wait_with_output().unwrap();
+    assert_eq!(exit.status.code(), Some(1));
+    assert!(exit.stderr.is_empty());
+}
+
+#[test]
+fn session_find_nfc_can_match_saved_native_annotations() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/hancell/drawings-native.cell");
+    let query = "한글";
+    let annotated = json!({
+        "operation": "find", "query": query, "sheet_id": "sheet1",
+        "normalize_nfc": true, "include_annotations": true,
+    });
+    let output = session_at(&path, format!("{annotated}\n").as_bytes(), &[]);
+    let one_shot = one_shot_find(
+        &path,
+        &[
+            "--query",
+            query,
+            "--sheet-id",
+            "sheet1",
+            "--normalize-nfc",
+            "--annotations",
+        ],
+    );
+    assert_eq!(output.status.code(), one_shot.status.code());
+    assert_eq!(output.stdout, one_shot.stdout);
+    let found: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let annotation = found["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["kind"] == "annotation_match")
+        .unwrap();
+    assert_eq!(annotation["source"]["range"], "D3:E5");
+    assert_eq!(annotation["data"]["text"], "한글 🚀");
+
+    let hidden_query = "Hidden drawing content";
+    let mut visible = annotated.clone();
+    visible["query"] = json!(hidden_query);
+    visible["options"] = json!({"include_hidden": false});
+    let output = session_at(&path, format!("{visible}\n").as_bytes(), &[]);
+    let one_shot = one_shot_find(
+        &path,
+        &[
+            "--query",
+            hidden_query,
+            "--sheet-id",
+            "sheet1",
+            "--normalize-nfc",
+            "--annotations",
+            "--exclude-hidden",
+        ],
+    );
+    assert_eq!(output.status.code(), one_shot.status.code());
+    assert_eq!(output.stdout, one_shot.stdout);
+    let found: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(found["total_items"], 0);
+}
+
+#[test]
+fn session_find_nfc_preserves_formula_text_and_respects_sheet_visibility() {
+    let directory = TestDirectory::new("untack-session-nfc-formula");
+    let path = directory.path.join("accent.xlsx");
+    let mut source = ZipArchive::new(fs::File::open(synthetic("settlement")).unwrap()).unwrap();
+    let mut zip = ZipWriter::new(fs::File::create(&path).unwrap());
+    let formula = "B4*2+LEN(\"cafe\u{301}\")";
+    for index in 0..source.len() {
+        let mut part = source.by_index(index).unwrap();
+        let name = part.name().unwrap().into_owned();
+        let archive = name == "xl/worksheets/sheet2.xml";
+        zip.start_file(name, SimpleFileOptions::default()).unwrap();
+        if archive {
+            let mut xml = String::new();
+            part.read_to_string(&mut xml).unwrap();
+            let xml = xml.replace("B4*2</f>", &format!("{formula}</f>"));
+            zip.write_all(xml.as_bytes()).unwrap();
+        } else {
+            io::copy(&mut part, &mut zip).unwrap();
+        }
+    }
+    zip.finish().unwrap();
+    let request = json!({
+        "operation": "find", "query": "café", "normalize_nfc": true,
+        "include_formulas": true, "sheet": "Archive", "context_radius": 0,
+    });
+    let mut hidden = request.clone();
+    hidden["options"] = json!({"include_hidden": false});
+    let batch = format!("{request}\n{hidden}\n");
+    let output = session_at(&path, batch.as_bytes(), &[]);
+    let flags = [
+        "--query",
+        "café",
+        "--normalize-nfc",
+        "--formulas",
+        "--sheet",
+        "Archive",
+        "--context",
+        "0",
+    ];
+    let expected = one_shot_find(&path, &flags);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stderr.is_empty());
+    let mut lines = output.stdout.split_inclusive(|byte| *byte == b'\n');
+    let first = lines.next().unwrap();
+    assert_eq!(first, expected.stdout);
+    let response: Value = serde_json::from_slice(first).unwrap();
+    let item = &response["items"][0];
+    assert_eq!(item["source"]["sheet_id"], "sheet:2");
+    assert_eq!(item["source"]["range"], "B3");
+    assert_eq!(item["data"]["matched_fields"], json!(["formula.text"]));
+    assert_eq!(item["data"]["cell"]["formula"]["text"], formula);
+    let expected = one_shot_find(&path, &[&flags[..], &["--exclude-hidden"]].concat());
+    assert_eq!(expected.status.code(), Some(1));
+    let error = lines.next().unwrap();
+    assert_eq!(error, expected.stderr);
+    let error: Value = serde_json::from_slice(error).unwrap();
+    assert_eq!(error["error"]["code"], "hidden_sheet_excluded");
     assert!(lines.next().is_none());
 }
