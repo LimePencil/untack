@@ -100,20 +100,34 @@ impl<'a> Output<'a> {
         {
             return None;
         }
-        page.next_index = bookmark.next_index;
-        Some(bookmark.row_start)
+        page.next_index = bookmark.anchor.index;
+        Some(bookmark.anchor.start)
     }
 
     pub(super) fn mark_row_start(&mut self, start: RowStart) {
-        if let Some(page) = &mut self.page
-            && let PageProgress::Resumable {
-                next_index,
-                row_start,
-                ..
-            } = &mut page.progress
-            && *next_index == page.next_index
+        let Some(page) = &mut self.page else {
+            return;
+        };
+        let anchor = RowAnchor {
+            start,
+            index: page.next_index,
+        };
+        page.row_anchor = Some(anchor);
+        if let PageProgress::Resumable {
+            next_index,
+            row_anchor,
+            ..
+        } = &mut page.progress
+            && *next_index == anchor.index
         {
-            *row_start = Some(start);
+            *row_anchor = Some(anchor);
+        }
+    }
+
+    pub(super) fn end_value_rows(&mut self) {
+        if let Some(page) = &mut self.page {
+            // An annotation page would replay more than the current value row.
+            page.row_anchor = None;
         }
     }
 
@@ -223,13 +237,20 @@ struct Page<'a> {
     page_size: u64,
     complete_tail: Vec<u8>,
     continuation_tail_len: usize,
+    row_anchor: Option<RowAnchor>,
     progress: PageProgress,
 }
 
 pub(super) struct RowBookmark {
     selection_hash: String,
     next_index: u64,
-    row_start: RowStart,
+    anchor: RowAnchor,
+}
+
+#[derive(Clone, Copy)]
+struct RowAnchor {
+    start: RowStart,
+    index: u64,
 }
 
 enum PageProgress {
@@ -240,7 +261,8 @@ enum PageProgress {
     Resumable {
         next_index: u64,
         end: usize,
-        row_start: Option<RowStart>,
+        // The live anchor can advance while writing records discarded by rollback.
+        row_anchor: Option<RowAnchor>,
     },
 }
 
@@ -289,6 +311,7 @@ impl<'a> Page<'a> {
             page_size: request.page_size.get(),
             complete_tail,
             continuation_tail_len,
+            row_anchor: None,
             progress: PageProgress::Empty,
         })
     }
@@ -302,7 +325,7 @@ impl<'a> Page<'a> {
             self.progress = PageProgress::Resumable {
                 next_index: self.next_index,
                 end: record_end,
-                row_start: None,
+                row_anchor: self.row_anchor,
             };
         } else if matches!(self.progress, PageProgress::Empty) {
             self.progress = PageProgress::TerminalOnly {
@@ -333,7 +356,7 @@ impl<'a> Page<'a> {
                 PageProgress::Resumable {
                     next_index,
                     end,
-                    row_start,
+                    row_anchor,
                 } => {
                     bytes.truncate(end);
                     let tail = page_tail(
@@ -343,10 +366,10 @@ impl<'a> Page<'a> {
                         Some(&self.binding.encode(next_index)),
                     )
                     .map_err(ChunkError::Serialize)?;
-                    let bookmark = row_start.map(|row_start| RowBookmark {
+                    let bookmark = row_anchor.map(|anchor| RowBookmark {
                         selection_hash: self.binding.selection_hash,
                         next_index,
-                        row_start,
+                        anchor,
                     });
                     (tail, ResponseStatus::Truncated, bookmark)
                 }

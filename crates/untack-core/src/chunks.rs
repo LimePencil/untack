@@ -87,7 +87,7 @@ pub struct ChunkPage {
     pub response_status: ResponseStatus,
 }
 
-/// Page an immutable workbook, reusing sheet indexes and the last verified row boundary.
+/// Page an immutable workbook, reusing sheet indexes and a verified row start.
 pub struct ChunkPager<'w> {
     workbook: &'w Workbook,
     cache: Option<SheetQueryCache<'w>>,
@@ -112,7 +112,7 @@ impl<'w> ChunkPager<'w> {
         }
     }
 
-    /// Return the same page as [`page_json`] and remember its continuation when it starts a row.
+    /// Return the same page as [`page_json`] and retain a row start for its continuation.
     pub fn page(
         &mut self,
         selection: ChunkSelection<'_>,
@@ -386,6 +386,7 @@ fn write_sheet<'w>(
     }
     chunk.write_row(&row)?;
     chunk.flush()?;
+    output.end_value_rows();
     annotations::write(
         source,
         sheet,

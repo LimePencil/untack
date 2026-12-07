@@ -90,6 +90,9 @@ fn session_and_one_shot_chunk_pages_exchange_tokens_during_a_live_session() {
         .concat(),
     );
     assert_eq!(next.status.code(), Some(2));
+    session_args["continuation"] = json!(token);
+    session_args["page_size"] = json!(2);
+    assert_eq!(send(&session_args), next.stdout);
     let next: Value = serde_json::from_slice(&next.stdout).unwrap();
     let token = next["continuation"].as_str().unwrap();
     session_args["continuation"] = json!(token);

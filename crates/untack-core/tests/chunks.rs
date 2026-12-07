@@ -4,7 +4,7 @@ use untack_core::{
     address::{CellAddress, CellRange},
     chunks::{
         ChunkError, ChunkPageError, ChunkPageRequest, ChunkPager, ChunkSelection, jsonl,
-        jsonl_with_pictures, page_json,
+        jsonl_with_pictures, page_json, page_json_with_pictures,
     },
     extract,
     limits::Limits,
@@ -523,7 +523,7 @@ fn annotations_cite_real_parts_and_keep_their_original_anchor_or_absence() {
 }
 
 #[test]
-fn a_resumed_value_row_still_emits_annotations_on_earlier_rows() {
+fn a_resumed_value_row_still_emits_earlier_annotations_then_pictures() {
     let mut workbook = workbook();
     let mut sheet = Sheet::new("sheet", "Labels", 1, "sheet-part");
     let mut attached = string("B1", "Data");
@@ -539,6 +539,13 @@ fn a_resumed_value_row_still_emits_annotations_on_earlier_rows() {
         attached,
         string("A2", "K"),
     ];
+    sheet.images.push(SheetImage {
+        id: "image1".into(),
+        name: Some("Picture".into()),
+        anchor: Some(range("B1")),
+        drawing_part: "drawing-part".into(),
+        ..SheetImage::default()
+    });
     workbook.sheets.push(sheet);
     let selection = ChunkSelection {
         sheet_id: Some("sheet"),
@@ -549,7 +556,7 @@ fn a_resumed_value_row_still_emits_annotations_on_earlier_rows() {
     let limits = Limits::default();
     let mut pager = ChunkPager::new(&workbook);
     let first = pager
-        .page(
+        .page_with_pictures(
             selection,
             ChunkPageRequest {
                 page_size: NonZeroU64::MIN,
@@ -565,18 +572,100 @@ fn a_resumed_value_row_still_emits_annotations_on_earlier_rows() {
         continuation: first["continuation"].as_str(),
     };
     assert!(request.continuation.is_some());
-    let resumed = pager.page(selection, request, &limits).unwrap();
+    let resumed = pager
+        .page_with_pictures(selection, request, &limits)
+        .unwrap();
     assert_eq!(
         resumed.bytes,
-        page_json(&workbook, selection, request, &limits)
+        page_json_with_pictures(&workbook, selection, request, &limits)
             .unwrap()
             .bytes
     );
     let resumed: Value = serde_json::from_slice(&resumed.bytes).unwrap();
-    assert_eq!(
-        resumed["records"].as_array().unwrap().last().unwrap()["address"],
-        "B1"
+    let records = resumed["records"].as_array().unwrap();
+    assert_eq!(records[records.len() - 2]["address"], "B1");
+    assert_eq!(records.last().unwrap()["image_id"], "image1");
+}
+
+#[test]
+fn split_rows_keep_context_and_order_after_a_page_rolls_back() {
+    let mut workbook = workbook();
+    let mut sheet = Sheet::new("sheet", "Labels", 1, "sheet-part");
+    sheet.cells = vec![
+        string("B3", &"🚀가".repeat(11)),
+        string("A1", "previous"),
+        string("A3", "L"),
+        string("B2", &"🦊한".repeat(10)),
+        string("A2", "K"),
+    ];
+    workbook.sheets.push(sheet);
+    let selection = ChunkSelection {
+        sheet_id: Some("sheet"),
+        range: Some(range("A1:B3")),
+        include_hidden: false,
+        chunk_bytes: 24,
+    };
+    let limits = Limits::default();
+    let stream = records(
+        &jsonl(
+            &workbook,
+            selection.sheet_id,
+            selection.range,
+            selection.include_hidden,
+            selection.chunk_bytes,
+            &limits,
+        )
+        .unwrap(),
     );
+    let row_three = stream
+        .iter()
+        .position(|record| record["cells"][0]["address"] == "A3")
+        .unwrap();
+    assert!(row_three > 2);
+    assert_eq!(stream[row_three - 1]["cells"][0]["context"], true);
+    let request = |size| ChunkPageRequest {
+        page_size: NonZeroU64::new(size).unwrap(),
+        continuation: None,
+    };
+    let kept = page_json(&workbook, selection, request(row_three as u64 - 1), &limits).unwrap();
+    let through_second_row =
+        page_json(&workbook, selection, request(row_three as u64), &limits).unwrap();
+    let rollback_limit = Limits {
+        max_output_bytes: through_second_row.bytes.len() as u64 - 1,
+        ..limits.clone()
+    };
+    let mut pager = ChunkPager::new(&workbook);
+    let rolled_back = pager.page(selection, request(20), &rollback_limit).unwrap();
+    assert_eq!(rolled_back.bytes, kept.bytes);
+    let first: Value = serde_json::from_slice(&rolled_back.bytes).unwrap();
+    let first_token = first["continuation"].as_str().unwrap();
+    let mut token = Some(first_token.to_owned());
+    let mut collected = first["records"].as_array().unwrap().clone();
+    for size in [1, 2, 3].into_iter().cycle() {
+        let Some(continuation) = token.as_deref() else {
+            break;
+        };
+        let request = ChunkPageRequest {
+            continuation: Some(continuation),
+            ..request(size)
+        };
+        let reference = page_json(&workbook, selection, request, &limits).unwrap();
+        let exact_limit = Limits {
+            max_output_bytes: reference.bytes.len() as u64,
+            ..limits.clone()
+        };
+        let page = pager.page(selection, request, &exact_limit).unwrap();
+        assert_eq!(page.bytes, reference.bytes);
+        if continuation == first_token {
+            let retried = pager.page(selection, request, &exact_limit).unwrap();
+            assert_eq!(retried.bytes, page.bytes);
+        }
+        let envelope: Value = serde_json::from_slice(&page.bytes).unwrap();
+        collected.extend_from_slice(envelope["records"].as_array().unwrap());
+        assert!(collected.len() <= stream.len());
+        token = envelope["continuation"].as_str().map(str::to_owned);
+    }
+    assert_eq!(collected, stream);
 }
 
 #[test]
