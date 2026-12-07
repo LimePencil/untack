@@ -1,7 +1,7 @@
 use crate::{
     args::{Cli, Command, FormulaViewArg, SheetArgs, TableFormat},
     canonical, images,
-    input::{check_output_limit, load_limits, read_password},
+    input::{check_expected_file_hash, check_output_limit, load_limits, read_password},
     output, session, sheets,
 };
 use std::mem::ManuallyDrop;
@@ -261,9 +261,11 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             chunk_bytes,
             page_size,
             continuation,
+            expected_file_hash,
             output,
             ..
         } => {
+            check_expected_file_hash(&workbook.source.sha256, expected_file_hash.as_ref())?;
             let page_request = page_size.map(|page_size| ChunkPageRequest {
                 page_size,
                 continuation: continuation.as_deref(),
@@ -328,6 +330,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
                     &document,
                     "jsonl",
                     workbook.extraction_status,
+                    &workbook.source.sha256,
                     max_output,
                 )?
             } else {
@@ -368,9 +371,11 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
         Command::Export {
             file,
             sheet,
+            expected_file_hash,
             output,
             ..
         } => {
+            check_expected_file_hash(&workbook.source.sha256, expected_file_hash.as_ref())?;
             let selected = sheet_id(&workbook, &sheet)?;
             let export_limits = Limits {
                 max_output_bytes: max_output,
@@ -385,6 +390,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
                     document.as_bytes(),
                     "markdown",
                     workbook.extraction_status,
+                    &workbook.source.sha256,
                     max_output,
                 )?
             } else {

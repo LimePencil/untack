@@ -14,10 +14,18 @@ untack extract report.cell --format json
 
 Evidence queries write one UTF-8 JSON document and a trailing newline to stdout.
 By default, `chunks` writes JSON Lines and `export` writes Markdown. Both accept `--output`
-to save a file and print a JSON receipt. `session` writes one response per request line.
+to save a file and print a JSON receipt with the workbook's `file_hash`.
+`session` writes one response per request line.
 `read-table --output PATH` saves the rendered document and prints a JSON receipt.
 Runtime and argument failures write `{"error":{"code":"...","message":"..."}}` to stderr
 and leave stdout empty. Help and version information go to stdout.
+
+Use `--expected-file-hash HASH` with `chunks` or `export` to require a match
+before selecting content or writing output. The hash is the SHA-256 of the original
+workbook bytes, including the encrypted container when using `--password-file`.
+Supply 64 hexadecimal digits. A mismatch returns `changed_input`.
+With `--output`, the `chunks` and `export` documents and receipts each have
+to fit `--max-output-bytes`. The receipt's trailing newline counts toward its limit.
 
 | Exit | Meaning |
 | --- | --- |
@@ -33,7 +41,7 @@ Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-
 
 | Command | Flags (defaults where applicable) |
 | --- | --- |
-| `chunks` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9` (requires a sheet), `--exclude-hidden`, `--include-pictures`, `--chunk-bytes 2048`, `--output PATH`, `--page-size N`, `--continuation TOKEN`, `--max-output-bytes 8388608` |
+| `chunks` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9` (requires a sheet), `--exclude-hidden`, `--include-pictures`, `--chunk-bytes 2048`, `--output PATH`, `--page-size N`, `--continuation TOKEN`, `--expected-file-hash HASH`, `--max-output-bytes 8388608` |
 | `sheets` | `--exclude-hidden`, `--max-output-bytes 65536` |
 | `images` | `--sheet NAME_OR_ID` or `--sheet-id ID`, repeatable `--image ID`, `--output-dir DIR`, `--exclude-hidden`, `--max-output-bytes 1048576` |
 | `charts` | Common query flags; optional `--sheet NAME_OR_ID` or `--sheet-id ID` |
@@ -41,7 +49,7 @@ Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-
 | `find` | Common query flags; required `--query TEXT`; optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--ignore-case`, `--formulas`, `--annotations`, `--context 1` |
 | `read` | Common query flags; required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9`; optional `--cells-only` |
 | `extract` | `--charts`, `--format json` (only format), `--max-output-bytes 8388608` |
-| `export` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--output PATH`, `--max-output-bytes 8388608` |
+| `export` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--output PATH`, `--expected-file-hash HASH`, `--max-output-bytes 8388608` |
 | `view` | Required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9`; `--output PATH`, `--max-rows 100`, `--max-columns 32`, `--max-cell-bytes 4096`, `--max-output-bytes 131072` |
 | `tables` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--max-scanned-cells 100000`, `--max-candidates 100`, `--max-label-bytes 4096`, `--nearby-rows 2`, `--max-output-bytes 262144` |
 | `read-table` | Required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9`; `--format markdown` (`markdown`/`html`), `--formula-view evidence` (`evidence`/`saved-values`), `--output PATH`, `--max-rows 100`, `--max-columns 32`, `--max-cell-bytes 4096`, `--max-output-bytes 131072` |
@@ -95,7 +103,8 @@ An empty selection emits zero records. Row-range batches omit unanchored
 annotations and can repeat annotations that span multiple ranges.
 `--exclude-hidden` limits the index to visible content.
 `--output` writes the complete document atomically. The default writes JSON
-Lines to stdout, one record per line.
+Lines to stdout, one record per line. The save receipt includes `file_hash`
+even when the saved index is empty.
 If the full stream exceeds `--max-output-bytes`, `chunks` reports `output_limit`
 before writing to stdout or the output file. Retry with `--page-size N` and omit
 `--output`.
@@ -133,7 +142,8 @@ leaves stdout empty. Increase the output limit to retry with the same token.
 A continuation requires `--page-size`. Both flags are incompatible with
 `--output`. Keep the same workbook bytes, sheet, range, hidden policy, picture
 option, and chunk size when you resume. Use the same Untack build for every page in an indexing
-run. You can change the page size or output byte limit. Each invocation extracts
+run. You can change the page size or output byte limit, and you can add
+`--expected-file-hash` with the previous page's `file_hash`. Each invocation extracts
 the workbook again. To reuse one extracted workbook, send chunk page requests in
 a [session](#page-chunks-in-a-session).
 
@@ -509,6 +519,9 @@ A `range` requires `sheet_id`. `include_hidden` defaults to `true`,
 `include_pictures` defaults to `false`, and `chunk_bytes` defaults to 2048.
 `max_output_bytes` defaults to the configured
 output ceiling. It counts the complete page, including its trailing newline.
+Optional `expected_file_hash` checks the snapshot's original workbook hash.
+A mismatch returns `changed_input` for that request. The session still accepts
+later requests.
 
 Index the `records` in order. If `continuation` is null, the selection is complete.
 Otherwise, send the string with the next `chunks` request. Keep the same workbook

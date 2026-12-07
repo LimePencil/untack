@@ -52,10 +52,13 @@ pub(crate) enum Command {
         /// Resume from the previous page's continuation token.
         #[arg(long, requires = "page_size")]
         continuation: Option<String>,
+        /// Require the SHA-256 of the original workbook bytes to match.
+        #[arg(long, value_name = "HASH")]
+        expected_file_hash: Option<FileHash>,
         /// Save JSON Lines atomically and print a JSON receipt.
         #[arg(long, conflicts_with = "page_size")]
         output: Option<PathBuf>,
-        /// Maximum bytes for the complete JSONL document or one JSON page.
+        /// Maximum bytes for each JSONL document, JSON page, or save receipt.
         #[arg(long, default_value_t = 8 * 1024 * 1024)]
         max_output_bytes: u64,
         #[arg(long)]
@@ -84,9 +87,13 @@ pub(crate) enum Command {
         file: PathBuf,
         #[command(flatten)]
         sheet: SheetArgs,
+        /// Require the SHA-256 of the original workbook bytes to match.
+        #[arg(long, value_name = "HASH")]
+        expected_file_hash: Option<FileHash>,
         /// Save Markdown atomically; without this option, write Markdown to stdout.
         #[arg(long)]
         output: Option<PathBuf>,
+        /// Maximum bytes for the Markdown document and, separately, the save receipt.
         #[arg(long, default_value_t = 8 * 1024 * 1024)]
         max_output_bytes: u64,
         #[arg(long)]

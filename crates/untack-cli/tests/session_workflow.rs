@@ -118,6 +118,42 @@ fn session_and_one_shot_chunk_pages_exchange_tokens_during_a_live_session() {
 }
 
 #[test]
+fn chunk_session_rejects_a_mismatched_hash_and_resumes_the_same_snapshot() {
+    let path = synthetic("settlement");
+    let first = chunk_page(&path, &["--page-size", "1"]);
+    assert_eq!(first.status.code(), Some(2));
+    let page: Value = serde_json::from_slice(&first.stdout).unwrap();
+    let token = page["continuation"].as_str().unwrap();
+    let next = chunk_page(&path, &["--page-size", "1000", "--continuation", token]);
+    assert_eq!(next.status.code(), Some(0));
+
+    let mut request = json!({
+        "operation": "chunks",
+        "page_size": 1000,
+        "continuation": token,
+        "expected_file_hash": "00".repeat(32),
+    });
+    let mismatch = request.to_string();
+    request["expected_file_hash"] = json!("bad hash");
+    let malformed = request.to_string();
+    request["expected_file_hash"] = page["file_hash"].clone();
+    let result = session_at(
+        &path,
+        format!("{mismatch}\n{malformed}\n{request}\n").as_bytes(),
+        &[],
+    );
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stderr.is_empty());
+    let mut lines = result.stdout.split_inclusive(|byte| *byte == b'\n');
+    let changed: Value = serde_json::from_slice(lines.next().unwrap()).unwrap();
+    assert_eq!(changed["error"]["code"], "changed_input");
+    let invalid: Value = serde_json::from_slice(lines.next().unwrap()).unwrap();
+    assert_eq!(invalid["error"]["code"], "invalid_request");
+    assert_eq!(lines.next().unwrap(), next.stdout);
+    assert!(lines.next().is_none());
+}
+
+#[test]
 fn picture_fragments_page_with_a_byte_budget_and_resume_in_a_session() {
     let path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/hancell/pictures-native.cell");
