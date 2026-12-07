@@ -28,7 +28,7 @@ mod operations;
 pub(crate) use operations::read_range_snapshot;
 pub use operations::{
     FindPager, RangeReader, charts, find, find_by_sheet_id, find_with_annotations, find_with_nfc,
-    inspect, inspect_with_charts, read, read_by_sheet_id,
+    inspect, inspect_with_charts, inspect_with_kinds, read, read_by_sheet_id,
 };
 mod sheets;
 pub use sheets::{SheetInventoryPageRequest, sheet_inventory_json};

@@ -95,6 +95,128 @@ fn inspect_find_read_extract_share_the_public_library_and_real_source_hash() {
     );
 }
 
+#[test]
+fn inspect_kind_filters_before_pagination_and_binds_the_set() {
+    let input = fixture("agent-report");
+    let full = decoded(&cli("inspect", &input, &["--preview-cells", "0"]));
+    let expected: Vec<_> = full["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["kind"] == "defined_name" || item["kind"] == "hyperlink")
+        .collect();
+    assert_eq!(expected.len(), 5);
+
+    let options = ["--preview-cells", "0", "--page-size", "3"];
+    let flags = ["--kind", "defined_name", "--kind", "hyperlink"];
+    let first = cli("inspect", &input, &[options.as_slice(), &flags].concat());
+    assert_eq!(first.status.code(), Some(2));
+    let first = decoded(&first);
+    assert_eq!(first["total_items"], 5);
+    assert_eq!(first["start_index"], 0);
+    assert_eq!(first["items"], serde_json::json!(expected[..3]));
+    assert_eq!(first["coverage"], full["coverage"]);
+    let token = first["continuation"].as_str().unwrap();
+    let reordered = [
+        "--kind",
+        "hyperlink",
+        "--kind",
+        "defined_name",
+        "--kind",
+        "hyperlink",
+    ];
+    assert_eq!(
+        first,
+        decoded(&cli(
+            "inspect",
+            &input,
+            &[options.as_slice(), &reordered].concat()
+        ))
+    );
+
+    let resume = ["--continuation", token];
+    let last = cli(
+        "inspect",
+        &input,
+        &[options.as_slice(), &reordered, &resume].concat(),
+    );
+    assert_eq!(last.status.code(), Some(0));
+    let last = decoded(&last);
+    assert_eq!(last["total_items"], 5);
+    assert_eq!(last["start_index"], 3);
+    assert_eq!(last["items"], serde_json::json!(expected[3..]));
+    assert!(last["continuation"].is_null());
+
+    for changed in [&[][..], &["--kind", "hyperlink"][..]] {
+        let error = cli(
+            "inspect",
+            &input,
+            &[options.as_slice(), changed, &resume].concat(),
+        );
+        assert_eq!(error.status.code(), Some(1));
+        assert!(error.stdout.is_empty());
+        let error: Value = serde_json::from_slice(&error.stderr).unwrap();
+        assert_eq!(error["error"]["code"], "changed_request");
+    }
+    let empty = decoded(&cli("inspect", &input, &["--kind", "Defined_Name"]));
+    assert_eq!(empty["total_items"], 0);
+    assert_eq!(empty["items"], serde_json::json!([]));
+    assert!(empty["continuation"].is_null());
+    assert_eq!(empty["coverage"], full["coverage"]);
+}
+
+#[test]
+fn inspect_kind_pages_preserve_extension_elements_and_attributes() {
+    let input = fixture("hancell-styles");
+    let full = decoded(&cli(
+        "inspect",
+        &input,
+        &["--preview-cells", "0", "--page-size", "1000"],
+    ));
+    let expected: Vec<_> = full["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["kind"] == "extension_element" || item["kind"] == "extension_attribute")
+        .cloned()
+        .collect();
+    assert_eq!(expected.len(), 43);
+    assert!(
+        expected
+            .iter()
+            .any(|item| item["data"]["node_path"] == "/0/0/0")
+    );
+
+    let flags = [
+        "--preview-cells",
+        "0",
+        "--page-size",
+        "10",
+        "--kind",
+        "extension_element",
+        "--kind",
+        "extension_attribute",
+    ];
+    let mut actual = Vec::new();
+    let mut token: Option<String> = None;
+    for expected_start in (0..expected.len()).step_by(10) {
+        let mut arguments = flags.to_vec();
+        if let Some(token) = &token {
+            arguments.extend(["--continuation", token]);
+        }
+        let output = cli("inspect", &input, &arguments);
+        assert_eq!(output.status.code(), Some(2));
+        let page = decoded(&output);
+        assert_eq!(page["total_items"], expected.len());
+        assert_eq!(page["start_index"], expected_start);
+        assert_eq!(page["coverage"], full["coverage"]);
+        actual.extend_from_slice(page["items"].as_array().unwrap());
+        token = page["continuation"].as_str().map(str::to_owned);
+    }
+    assert!(token.is_none());
+    assert_eq!(actual, expected);
+}
+
 fn read_next_to_label(label: &str, sheet: &str, label_address: &str, range: &str) -> Value {
     let input = fixture("settlement");
     let hash = "80107c72cbdc4122dad9ecb63e15486456cdbb7cef40e67374bb619e503b79e1";

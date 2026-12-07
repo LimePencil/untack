@@ -8,7 +8,10 @@ use crate::{
 };
 use serde::Serialize;
 use serde_json::json;
-use std::{borrow::Cow, collections::BTreeMap};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet},
+};
 use unicode_normalization::{UnicodeNormalization, is_nfc};
 
 const CHART_COVERAGE_OPERATION: &str = "inspect --charts";
@@ -68,7 +71,7 @@ pub fn inspect(
     request: &InspectRequest,
     limits: &Limits,
 ) -> Result<QueryResponse, QueryError> {
-    inspect_workbook(workbook, request, limits, false)
+    inspect_workbook(workbook, request, limits, false, None)
 }
 
 /// Inspect a workbook extracted with `ExtractOptions::include_charts`.
@@ -77,7 +80,22 @@ pub fn inspect_with_charts(
     request: &InspectRequest,
     limits: &Limits,
 ) -> Result<QueryResponse, QueryError> {
-    inspect_workbook(workbook, request, limits, true)
+    inspect_workbook(workbook, request, limits, true, None)
+}
+
+/// Inspect exact item kinds in ordinary inspection order.
+/// An empty set selects all kinds. Order and duplicates do not affect continuations.
+/// Pass `include_charts` for a workbook extracted with chart support.
+pub fn inspect_with_kinds<'a>(
+    workbook: &Workbook,
+    request: &InspectRequest,
+    limits: &Limits,
+    include_charts: bool,
+    kinds: impl IntoIterator<Item = &'a str>,
+) -> Result<QueryResponse, QueryError> {
+    let kinds: BTreeSet<_> = kinds.into_iter().collect();
+    let kinds = (!kinds.is_empty()).then_some(&kinds);
+    inspect_workbook(workbook, request, limits, include_charts, kinds)
 }
 
 #[derive(Serialize)]
@@ -86,6 +104,8 @@ struct InspectBinding<'a> {
     request: &'a InspectRequest,
     #[serde(skip_serializing_if = "Option::is_none")]
     include_charts: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    kinds: Option<&'a BTreeSet<&'a str>>,
 }
 
 fn inspect_workbook(
@@ -93,6 +113,7 @@ fn inspect_workbook(
     request: &InspectRequest,
     limits: &Limits,
     include_charts: bool,
+    kinds: Option<&BTreeSet<&str>>,
 ) -> Result<QueryResponse, QueryError> {
     if request.preview_cells > limits.max_response_items {
         return Err(QueryError::new(
@@ -124,11 +145,13 @@ fn inspect_workbook(
         &InspectBinding {
             request,
             include_charts: include_charts.then_some(true),
+            kinds,
         },
         limits,
         None,
         default_hidden_rows,
     )?;
+    page.item_kinds = kinds;
     if include_charts {
         page.coverage_details_operation = CHART_COVERAGE_OPERATION;
     }
@@ -155,24 +178,26 @@ fn inspect_workbook(
         let visibility =
             VisibilityIndex::new(sheet, request.options.include_hidden, || page.check_time())?;
         add_sheet_metadata(&mut page, sheet, None, &visibility, 0)?;
-        page.check_time()?;
-        let eligible = if !visibility.has_hidden_coordinates() {
-            sheet.cells.len() as u64
-        } else {
-            let mut eligible = 0;
-            for cell in &sheet.cells {
-                page.check_time()?;
-                if visibility.address_visible(cell.address) {
-                    eligible += 1;
+        if page.includes_kind("preview_policy") {
+            page.check_time()?;
+            let eligible = if !visibility.has_hidden_coordinates() {
+                sheet.cells.len() as u64
+            } else {
+                let mut eligible = 0;
+                for cell in &sheet.cells {
+                    page.check_time()?;
+                    if visibility.address_visible(cell.address) {
+                        eligible += 1;
+                    }
                 }
-            }
-            eligible
-        };
-        page.add("preview_policy", sheet_source(workbook, sheet, sheet.observed_bounds), &json!({
-            "eligible_stored_cells": eligible, "preview_cells": request.preview_cells.min(eligible),
-            "ordering": "row_then_column", "remaining_cells": "recover with read over observed_bounds",
-        }))?;
-        if request.preview_cells == 0 {
+                eligible
+            };
+            page.add("preview_policy", sheet_source(workbook, sheet, sheet.observed_bounds), &json!({
+                "eligible_stored_cells": eligible, "preview_cells": request.preview_cells.min(eligible),
+                "ordering": "row_then_column", "remaining_cells": "recover with read over observed_bounds",
+            }))?;
+        }
+        if request.preview_cells == 0 || !page.includes_kind("preview_cell") {
             continue;
         }
         let cells = OrderedCells::new(&sheet.cells);

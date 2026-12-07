@@ -496,22 +496,18 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             output,
             preview_cells,
             charts,
+            kinds,
             ..
-        } => {
-            let inspect = if charts {
-                query::inspect_with_charts
-            } else {
-                query::inspect
-            };
-            inspect(
-                workbook,
-                &InspectRequest {
-                    options: output.into_options(),
-                    preview_cells,
-                },
-                &limits,
-            )
-        }
+        } => query::inspect_with_kinds(
+            workbook,
+            &InspectRequest {
+                options: output.into_options(),
+                preview_cells,
+            },
+            &limits,
+            charts,
+            kinds.iter().map(String::as_str),
+        ),
         Command::Find {
             output,
             query,

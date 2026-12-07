@@ -627,6 +627,37 @@ fn assert_session_annotation_cursors(path: &Path, caption: &str) {
 }
 
 #[test]
+fn inspect_filters_chart_coverage_and_previews_in_order() {
+    let directory = TestDirectory::new("untack-inspect-chart-kinds");
+    let (path, _) = write_workbook(&directory);
+    let flags = ["--charts", "--preview-cells", "1", "--page-size", "1000"];
+    let full = json_output(&cli("inspect", &path).args(flags).output().unwrap(), 2);
+    let filtered = json_output(
+        &cli("inspect", &path)
+            .args(flags)
+            .args(["--kind", "coverage", "--kind", "preview_cell"])
+            .output()
+            .unwrap(),
+        2,
+    );
+    let expected: Vec<_> = full["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["kind"] == "coverage" || item["kind"] == "preview_cell")
+        .collect();
+    assert!(
+        expected
+            .iter()
+            .any(|item| item["data"]["feature"] == "chart_content")
+    );
+    assert!(expected.iter().any(|item| item["kind"] == "preview_cell"));
+    assert_eq!(filtered["total_items"], expected.len());
+    assert_eq!(filtered["coverage"], full["coverage"]);
+    assert_eq!(filtered["items"], json!(expected));
+}
+
+#[test]
 fn charts_directs_coverage_to_bounded_inspection_with_separate_cursors() {
     let directory = TestDirectory::new("untack-chart-coverage");
     let (path, _) = write_workbook(&directory);

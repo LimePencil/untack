@@ -5,7 +5,7 @@ use crate::{
 };
 use serde::Serialize;
 use serde_json::Value;
-use std::time::Instant;
+use std::{collections::BTreeSet, time::Instant};
 
 pub(super) fn serialization_error(error: serde_json::Error) -> QueryError {
     QueryError::new("serialization_error", error.to_string())
@@ -281,6 +281,7 @@ pub(super) struct Page<'a> {
     pub(super) workbook: &'a Workbook,
     operation: &'a str,
     pub(super) options: &'a QueryOptions,
+    pub(super) item_kinds: Option<&'a BTreeSet<&'a str>>,
     pub(super) request_hash: String,
     pub(super) start: u64,
     pub(super) count: u64,
@@ -332,6 +333,7 @@ impl<'a> Page<'a> {
             workbook,
             operation,
             options,
+            item_kinds: None,
             request_hash,
             read_scope: None,
             coverage_details_operation: "inspect",
@@ -347,6 +349,10 @@ impl<'a> Page<'a> {
 
     pub(super) fn check_time(&self) -> Result<(), QueryError> {
         check_time(self.started, self.max_processing_millis)
+    }
+
+    pub(super) fn includes_kind(&self, kind: &str) -> bool {
+        self.item_kinds.is_none_or(|kinds| kinds.contains(kind))
     }
 
     pub(super) fn add<T: Serialize>(
@@ -366,6 +372,10 @@ impl<'a> Page<'a> {
         records: usize,
         items_per_record: u64,
     ) -> Result<usize, QueryError> {
+        // The caller's record width includes every kind in the record.
+        if self.item_kinds.is_some() {
+            return Ok(0);
+        }
         let skipped = if self.stopped || self.items.len() as u64 >= self.options.page_size {
             records as u64
         } else {
@@ -391,6 +401,9 @@ impl<'a> Page<'a> {
         F: FnOnce() -> Result<Value, QueryError>,
     {
         self.check_time()?;
+        if !self.includes_kind(kind) {
+            return Ok(());
+        }
         let index = self.count;
         self.count = self
             .count
