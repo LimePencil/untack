@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare lexical retrieval over Untack chunks with and without sheet names."""
+"""Compare lexical retrieval over Untack chunks with sheet and workbook context."""
 
 import argparse
 from collections import Counter
@@ -17,7 +17,6 @@ DEFAULT_MANIFEST = ROOT / "fixtures/retrieval_questions.json"
 ADDRESS = re.compile(r"[A-Z]+[1-9][0-9]*")
 WORD = re.compile(r"[가-힣]+|(?:(?![가-힣])[^\W_])+")
 STATUSES = {0: "complete_for_supported_scope", 2: "partial"}
-VARIANTS = ("text_only", "text_and_sheet_name")
 K1 = 1.2
 B = 0.75
 
@@ -115,8 +114,9 @@ def parse_passage(record, file_hash, status):
     return Passage(file_hash, sheet_id, sheet_name, text, frozenset(cells))
 
 
-def read_passages(binary, path, file_hash):
-    stdout, exit_code = run_untack(binary, "chunks", path)
+def read_passages(binary, path, file_hash, chunk_bytes=None):
+    options = () if chunk_bytes is None else ("--chunk-bytes", chunk_bytes)
+    stdout, exit_code = run_untack(binary, "chunks", path, *options)
     passages = []
     lines = stdout.split("\n")
     if lines[-1] == "":
@@ -198,7 +198,7 @@ def retrieval_result(passages, ranked, file_hash, sheet_id, addresses):
     }
 
 
-def summarize(results):
+def summarize(results, variants):
     return {
         "questions": len(results),
         **{
@@ -207,12 +207,14 @@ def summarize(results):
                 "top1": sum(result[variant]["top1"] for result in results),
                 "top5": sum(result[variant]["top5"] for result in results),
             }
-            for variant in VARIANTS
+            for variant in variants
         },
     }
 
 
-def evaluate(binary, manifest_path):
+def evaluate(binary, manifest_path, *, include_workbook_names=False, chunk_bytes=None):
+    if chunk_bytes is not None and (type(chunk_bytes) is not int or chunk_bytes < 4):
+        raise ValueError("--chunk-bytes must be an integer of at least 4")
     binary = binary.resolve()
     binary_hash = digest(binary)
     version, _ = run_untack(binary, "--version", allowed=(0,))
@@ -226,15 +228,15 @@ def evaluate(binary, manifest_path):
     if not isinstance(manifest["questions"], list) or not manifest["questions"]:
         raise ValueError("manifest must define at least one question")
 
-    passages = []
+    passages_by_workbook = []
     workbooks = {}
     for book, pin in manifest["workbooks"].items():
         path = ROOT / pin["path"]
         file_hash = digest(path)
         if pin["sha256"] != file_hash:
             raise ValueError(f"{book} ({pin['path']}): expected workbook hash {pin['sha256']}, got {file_hash}")
-        records, partial = read_passages(binary, path, file_hash)
-        passages.extend(records)
+        records, partial = read_passages(binary, path, file_hash, chunk_bytes)
+        passages_by_workbook.append((path.stem, records))
         workbooks[book] = {
             "path": pin["path"],
             "sha256": file_hash,
@@ -242,10 +244,17 @@ def evaluate(binary, manifest_path):
             "partial": partial,
         }
 
+    passages = [passage for _, records in passages_by_workbook for passage in records]
     indexes = {
         "text_only": BM25(passage.text for passage in passages),
         "text_and_sheet_name": BM25(f"{passage.text}\n{passage.sheet_name}" for passage in passages),
     }
+    if include_workbook_names:
+        indexes["text_and_sheet_and_workbook_name"] = BM25(
+            f"{passage.text}\n{passage.sheet_name}\n{stem}"
+            for stem, records in passages_by_workbook
+            for passage in records
+        )
     results = []
     by_language = {}
     question_ids = set()
@@ -290,10 +299,11 @@ def evaluate(binary, manifest_path):
         "ranking": {"algorithm": "BM25", "k1": K1, "b": B},
         "workbooks": workbooks,
         "partial_workbooks": sum(workbook["partial"] for workbook in workbooks.values()),
+        **({"chunk_bytes": chunk_bytes} if chunk_bytes is not None else {}),
         "passages": len(passages),
         "verified_cells": verified_cells,
-        "overall": summarize(results),
-        "by_language": {language: summarize(rows) for language, rows in by_language.items()},
+        "overall": summarize(results, indexes),
+        "by_language": {language: summarize(rows, indexes) for language, rows in by_language.items()},
         "results": results,
     }
 
@@ -302,9 +312,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True, help="path to a built Untack executable")
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST, help="question manifest JSON")
+    parser.add_argument("--include-workbook-names", action="store_true",
+                        help="compare a third index that also includes workbook filename stems")
+    parser.add_argument("--chunk-bytes", type=int, help="maximum UTF-8 passage bytes (minimum 4)")
     args = parser.parse_args()
     try:
-        result = evaluate(args.binary, args.manifest)
+        result = evaluate(args.binary, args.manifest, include_workbook_names=args.include_workbook_names,
+                          chunk_bytes=args.chunk_bytes)
     except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Retrieval evaluation failed: {error}\n")
     print(json.dumps(result, ensure_ascii=True, indent=2))

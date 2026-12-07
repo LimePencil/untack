@@ -30,10 +30,15 @@ See the [HanCell fixture notes](../fixtures/hancell/README.md) and the
 ## Scoring
 
 Each comparison indexes the same corpus. One index uses the passage `text`.
-The other adds the sheet name to the passage `text`. Both include hidden
-sheets and use BM25 with normalized words and Korean syllable bigrams. The
-ranker receives the question text. The expected workbook, sheet, and cells
-go to the scorer only.
+The other adds the sheet name to the passage `text`. Pass
+`--include-workbook-names` to add a third index that also appends the input
+filename stem. All indexes include hidden sheets and use BM25 with normalized
+words and Korean syllable bigrams. The ranker receives the question text. The
+manifest's expected workbook, sheet, and cells go to the scorer only.
+
+Use `--chunk-bytes N` to set the maximum UTF-8 text bytes per passage across
+all indexes. The minimum is 4. The report records an explicit choice as
+`chunk_bytes`. The default invocation uses the Untack CLI's passage size.
 
 At rank one or rank five, a question passes if the passages retrieved so far
 cite every expected cell in the expected workbook and sheet. A fragment of a
@@ -69,3 +74,34 @@ values, but the question terms that identify the sheets appear only in the
 sheet names. Sheet names also moved the intended Quality tag passages above
 similarly labeled passages from other sheets. All nine improved questions
 named the target sheet.
+
+## Workbook names on parallel saves
+
+The [workbook-name questions](../fixtures/retrieval_workbook_name_questions.json)
+pin eight existing HanCell saves. Each question names a workbook in English
+or Korean. The saves within each group share a sheet name, cell addresses,
+and saved answers. Each file has its own hash. A passage from another save
+can contain the same answer. The citation must match the requested file hash.
+
+Run the comparison with Untack 0.1.6 and its default passage size.
+
+```bash
+mkdir -p data/retrieval
+python3 scripts/evaluate_retrieval.py --binary target/debug/untack \
+  --manifest fixtures/retrieval_workbook_name_questions.json \
+  --include-workbook-names > data/retrieval/workbook-names.json
+```
+
+All three indexes used 13 passages. The evaluation verified all 14 expected
+cell reads. The workbook name improved rank one relative to sheet names alone
+on three questions and moved one Linked Report question from rank one to rank
+two.
+
+| Questions | Text top one | Text top five | Text and sheet name top one | Text and sheet name top five | Text, sheet name, and workbook name top one | Text, sheet name, and workbook name top five |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| All 8 | 1 | 5 | 2 | 8 | 4 | 8 |
+| English, 4 | 1 | 4 | 1 | 4 | 2 | 4 |
+| Korean, 4 | 0 | 1 | 1 | 4 | 2 | 4 |
+
+This small comparison measures retrieval for questions that explicitly name
+one of several similar workbooks.
