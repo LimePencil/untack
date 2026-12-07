@@ -710,7 +710,7 @@ impl<'a> RangeReader<'a> {
         Self::new_with_options(workbook, ExtractOptions::default())
     }
 
-    /// Bind metadata continuations to the chart option used to extract the workbook.
+    /// Bind read continuations to the chart option used to extract the workbook.
     pub fn new_with_options(workbook: &'a Workbook, options: ExtractOptions) -> Self {
         Self {
             workbook,
@@ -748,7 +748,7 @@ impl<'a> RangeReader<'a> {
             self.workbook,
             ReadBinding {
                 request,
-                include_charts: (self.include_charts && !request.cells_only).then_some(true),
+                include_charts: self.include_charts.then_some(true),
             },
             limits,
             selector,

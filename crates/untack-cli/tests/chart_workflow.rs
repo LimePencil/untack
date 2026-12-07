@@ -530,23 +530,39 @@ fn chart_mode_binds_inspection_when_only_a_drawing_choice_uses_it() {
         ])
         .output()
         .unwrap();
-    let plain = json_output(&read, 2);
-    let mut cells_only = json!({
+    let cells_only = json!({
         "operation": "read", "sheet_id": "sheet:1", "range": "A1:D10",
         "cells_only": true, "options": {"page_size": 1},
     });
-    let first = session_batch(
-        cli("session", &path).arg("--charts"),
-        std::slice::from_ref(&cells_only),
-    );
-    assert_eq!(
-        json_output(&first, 2)["continuation"],
-        plain["continuation"]
-    );
-    assert!(plain["continuation"].is_string());
-    cells_only["options"]["continuation"] = plain["continuation"].clone();
-    let next = session_batch(cli("session", &path).arg("--charts"), &[cells_only]);
-    assert_eq!(json_output(&next, 2)["start_index"], 1);
+    let requests = std::slice::from_ref(&cells_only);
+    let plain = session_batch(&mut cli("session", &path), requests);
+    assert_eq!(plain.stdout, read.stdout);
+    let plain = json_output(&plain, 2);
+    let enabled = session_batch(cli("session", &path).arg("--charts"), requests);
+    let enabled = json_output(&enabled, 2);
+    assert_eq!(plain["items"], enabled["items"]);
+
+    let resume = |page: &Value| {
+        let mut request = cells_only.clone();
+        request["options"]["continuation"] = json!(page["continuation"].as_str().unwrap());
+        request
+    };
+    for (flags, current, other) in [
+        (&[][..], &plain, &enabled),
+        (&["--charts"][..], &enabled, &plain),
+    ] {
+        let output = session_batch(
+            cli("session", &path).args(flags),
+            &[resume(other), resume(current)],
+        );
+        let replies = session_replies(&output, 1);
+        let [crossed, resumed] = replies.as_slice() else {
+            panic!("expected two cells-only replies, got {replies:?}");
+        };
+        assert_eq!(crossed["error"]["code"], "changed_request");
+        assert_eq!(resumed["start_index"], 1);
+        assert_eq!(resumed["total_items"], current["total_items"]);
+    }
 }
 
 fn assert_session_annotation_cursors(path: &Path, caption: &str) {
