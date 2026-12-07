@@ -221,6 +221,39 @@ try {
   assert.equal(wasm.export_markdown_with_limit(markdownBytes - 1), 3);
   stageWorkbook(cell8);
   assert.equal(wasm.export_markdown_with_limit(0), 1);
+
+  function copyOutput() {
+    const bytes = new Uint8Array(wasm.memory.buffer, wasm.output_ptr() >>> 0, wasm.output_len() >>> 0);
+    return Buffer.from(bytes);
+  }
+  stageWorkbook(cell8);
+  assert.equal(wasm.export_workbook(1, 8 * 1024 * 1024), 2);
+  const legacyWorkbook = copyOutput();
+  const workbookJson = legacyWorkbook.toString('utf8');
+  assert.match(workbookJson, /한글 🚀/);
+  assert.ok(legacyWorkbook.length > workbookJson.length);
+  assert.ok(workbookJson.endsWith('\n'));
+  const chartOptions = { charts: true, maxOutputBytes: legacyWorkbook.length };
+  const shortChartOptions = { ...chartOptions, maxOutputBytes: legacyWorkbook.length - 1 };
+  const outputLimitMessage =
+    'canonical JSON exceeds the output budget; use inspect, find, and read to recover bounded evidence, or raise the configured output limit';
+  stageWorkbook(cell8);
+  assert.equal(wasm.export_workbook(1, shortChartOptions.maxOutputBytes), 1);
+  assert.equal(copyOutput().toString('utf8'), outputLimitMessage);
+  stageWorkbook(cell8);
+  assert.equal(wasm.export_workbook_with_limit_status(1, shortChartOptions.maxOutputBytes), 3);
+  assert.equal(copyOutput().toString('utf8'), outputLimitMessage);
+  stageWorkbook(cell8);
+  assert.equal(wasm.export_workbook_with_limit_status(1, chartOptions.maxOutputBytes), 2);
+  assert.deepEqual(copyOutput(), legacyWorkbook);
+  const expectedWorkbook = JSON.parse(workbookJson);
+  assert.deepEqual(extractWorkbook(cell8, chartOptions), expectedWorkbook);
+  assert.throws(() => extractWorkbook(cell8, shortChartOptions), {
+    code: 'output_limit',
+    message: outputLimitMessage,
+  });
+  assert.deepEqual(extractWorkbook(cell8, chartOptions), expectedWorkbook);
+
   assert.equal(wasm.alloc_spreadsheet_sheets(0), 0);
   stageWorkbook();
   stageArchive();
@@ -299,8 +332,13 @@ try {
     assert.throws(() => extractWorkbook(settlementBytes, { maxOutputBytes: limit }), RangeError);
     assert.throws(() => exportMarkdown(settlementBytes, { maxOutputBytes: limit }), RangeError);
   }
-  assert.throws(() => extractWorkbook(settlementBytes, { maxOutputBytes: 64 }), /output/i);
-  assert.throws(() => extractWorkbook(Buffer.from('invalid workbook')), Error);
+  assert.throws(() => extractWorkbook(settlementBytes, { maxOutputBytes: 1 }), {
+    code: 'output_limit',
+  });
+  assert.throws(
+    () => extractWorkbook(Buffer.from('invalid workbook'), { charts: true, maxOutputBytes: 1 }),
+    error => error.constructor === Error && error.code === undefined,
+  );
   const padded = Buffer.concat([Buffer.from([0]), settlementBytes]);
   assert.deepEqual(
     extractWorkbook(padded.subarray(1), { maxOutputBytes: 16 * 1024 * 1024 }),

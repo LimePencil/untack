@@ -30,7 +30,9 @@ export async function loadUntackWorkbook() {
     }
     validateMaxOutputBytes(maxOutputBytes);
 
-    const { output } = run(bytes, (wasm) => wasm.export_workbook(Number(charts), maxOutputBytes));
+    const { output } = run(bytes, (wasm) =>
+      wasm.export_workbook_with_limit_status(Number(charts), maxOutputBytes),
+    );
     return JSON.parse(output);
   };
 }
