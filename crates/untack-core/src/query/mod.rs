@@ -23,8 +23,8 @@ use metadata::*;
 mod operations;
 pub(crate) use operations::read_range_snapshot;
 pub use operations::{
-    FindPager, RangeReader, charts, find, find_by_sheet_id, find_with_annotations, inspect,
-    inspect_with_charts, read, read_by_sheet_id,
+    FindPager, RangeReader, charts, find, find_by_sheet_id, find_with_annotations, find_with_nfc,
+    inspect, inspect_with_charts, read, read_by_sheet_id,
 };
 #[cfg(test)]
 mod tests;

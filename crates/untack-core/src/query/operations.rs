@@ -9,6 +9,7 @@ use crate::{
 use serde::Serialize;
 use serde_json::json;
 use std::{borrow::Cow, collections::BTreeMap};
+use unicode_normalization::{UnicodeNormalization, is_nfc};
 
 const CHART_COVERAGE_OPERATION: &str = "inspect --charts";
 
@@ -191,29 +192,52 @@ fn inspect_workbook(
     page.finish()
 }
 
+fn normalized_literal(text: &str, case_sensitive: bool) -> Cow<'_, str> {
+    let normalized = if is_nfc(text) {
+        Cow::Borrowed(text)
+    } else {
+        Cow::Owned(text.nfc().collect::<String>())
+    };
+    if case_sensitive {
+        return normalized;
+    }
+    let lowercase = normalized.to_lowercase();
+    if is_nfc(&lowercase) {
+        Cow::Owned(lowercase)
+    } else {
+        Cow::Owned(lowercase.nfc().collect())
+    }
+}
+
 pub(super) struct FindMatcher<'a> {
     query: Cow<'a, str>,
     case_sensitive: bool,
+    normalize_nfc: bool,
     include_formulas: bool,
     ascii_lowercase: String,
 }
 
 impl<'a> FindMatcher<'a> {
-    pub(super) fn new(request: &'a FindRequest) -> Self {
+    pub(super) fn new(request: &'a FindRequest, normalize_nfc: bool) -> Self {
         Self {
-            query: if request.case_sensitive {
+            query: if normalize_nfc {
+                normalized_literal(&request.query, request.case_sensitive)
+            } else if request.case_sensitive {
                 Cow::Borrowed(&request.query)
             } else {
                 Cow::Owned(request.query.to_lowercase())
             },
             case_sensitive: request.case_sensitive,
+            normalize_nfc,
             include_formulas: request.include_formulas,
             ascii_lowercase: String::new(),
         }
     }
 
     fn matches_literal(&mut self, text: &str) -> bool {
-        if self.case_sensitive
+        if self.normalize_nfc && !text.is_ascii() {
+            normalized_literal(text, self.case_sensitive).contains(self.query.as_ref())
+        } else if self.case_sensitive
             || text
                 .bytes()
                 .all(|byte| byte.is_ascii() && !byte.is_ascii_uppercase())
@@ -317,7 +341,14 @@ pub fn find(
     limits: &Limits,
 ) -> Result<QueryResponse, QueryError> {
     let selector = request.sheet.as_deref().map(SheetSelector::NameOrId);
-    find_selected(workbook, request, limits, selector, None, None)
+    find_selected(
+        workbook,
+        request,
+        limits,
+        selector,
+        FindMode::default(),
+        None,
+    )
 }
 
 /// Run a literal search with `request.sheet` matched only against stable IDs.
@@ -328,7 +359,14 @@ pub fn find_by_sheet_id(
     limits: &Limits,
 ) -> Result<QueryResponse, QueryError> {
     let selector = request.sheet.as_deref().map(SheetSelector::Id);
-    find_selected(workbook, request, limits, selector, None, None)
+    find_selected(
+        workbook,
+        request,
+        limits,
+        selector,
+        FindMode::default(),
+        None,
+    )
 }
 
 /// Run a literal search over cell evidence and saved comment or drawing text.
@@ -341,6 +379,27 @@ pub fn find_with_annotations(
     selector: Option<SheetSelector<'_>>,
 ) -> Result<QueryResponse, QueryError> {
     FindPager::new(workbook).find_with_annotations(request, limits, selector)
+}
+
+/// Find a literal substring after applying Unicode NFC to the query and searched text.
+/// Case-insensitive search applies NFC before and after Unicode lowercasing.
+/// Returned evidence retains its original text and addresses. Keep this mode
+/// when resuming a continuation. An explicit selector overrides `request.sheet`.
+/// With `include_annotations`, also search saved comment and drawing text.
+pub fn find_with_nfc(
+    workbook: &Workbook,
+    request: &FindRequest,
+    limits: &Limits,
+    selector: Option<SheetSelector<'_>>,
+    include_annotations: bool,
+) -> Result<QueryResponse, QueryError> {
+    let selector = selector.or_else(|| request.sheet.as_deref().map(SheetSelector::NameOrId));
+    let mode = FindMode {
+        include_annotations,
+        normalize_nfc: true,
+        ..FindMode::default()
+    };
+    find_selected(workbook, request, limits, selector, mode, None)
 }
 
 /// Page through repeated evidence searches on one immutable workbook.
@@ -398,7 +457,11 @@ impl<'a> FindPager<'a> {
             request,
             limits,
             selector,
-            Some(self.extract_options),
+            FindMode {
+                include_annotations: true,
+                include_charts: self.extract_options.include_charts,
+                ..FindMode::default()
+            },
             None,
         )
     }
@@ -414,7 +477,7 @@ impl<'a> FindPager<'a> {
             request,
             limits,
             selector,
-            None,
+            FindMode::default(),
             Some(&mut self.hits),
         )
     }
@@ -466,11 +529,27 @@ fn add_match(
     })
 }
 
+#[derive(Default)]
+struct FindMode {
+    include_annotations: bool,
+    include_charts: bool,
+    normalize_nfc: bool,
+}
+
 #[derive(Serialize)]
-struct AnnotationFindRequest<'a> {
+struct FindCursorRequest<'a> {
     #[serde(flatten)]
     request: &'a FindRequest,
-    annotation_order: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    annotation_order: Option<&'static str>,
+    #[serde(flatten)]
+    sheet: Option<FindSheetBinding<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    normalization: Option<&'static str>,
+}
+
+#[derive(Serialize)]
+struct FindSheetBinding<'a> {
     selected_sheet: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     include_charts: Option<bool>,
@@ -490,7 +569,7 @@ fn find_selected<'a>(
     request: &FindRequest,
     limits: &Limits,
     selector: Option<SheetSelector<'_>>,
-    annotation_options: Option<ExtractOptions>,
+    mode: FindMode,
     memo: Option<&mut Option<FindHits<'a>>>,
 ) -> Result<QueryResponse, QueryError> {
     if request.query.is_empty() {
@@ -508,35 +587,28 @@ fn find_selected<'a>(
             "context radius must be at most 10",
         ));
     }
-    let mut page = if let Some(options) = annotation_options {
-        let cursor_request = AnnotationFindRequest {
-            request,
-            annotation_order: "cells_then_annotations_v1",
+    let cursor_request = FindCursorRequest {
+        request,
+        annotation_order: mode
+            .include_annotations
+            .then_some("cells_then_annotations_v1"),
+        sheet: (mode.include_annotations || mode.normalize_nfc).then(|| FindSheetBinding {
             selected_sheet: selector.map(|selector| match selector {
                 SheetSelector::Id(sheet) | SheetSelector::NameOrId(sheet) => sheet,
             }),
-            include_charts: options.include_charts.then_some(true),
-        };
-        Page::new(
-            workbook,
-            "find",
-            &request.options,
-            &cursor_request,
-            limits,
-            selector,
-            false,
-        )
-    } else {
-        Page::new(
-            workbook,
-            "find",
-            &request.options,
-            request,
-            limits,
-            selector,
-            false,
-        )
-    }?;
+            include_charts: mode.include_charts.then_some(true),
+        }),
+        normalization: mode.normalize_nfc.then_some("nfc_v1"),
+    };
+    let mut page = Page::new(
+        workbook,
+        "find",
+        &request.options,
+        &cursor_request,
+        limits,
+        selector,
+        false,
+    )?;
     let selected = selector
         .map(|selector| selector.resolve(workbook))
         .transpose()?;
@@ -576,7 +648,7 @@ fn find_selected<'a>(
         sheets: Vec::new(),
         count: 0,
     });
-    let mut matcher = FindMatcher::new(request);
+    let mut matcher = FindMatcher::new(request, mode.normalize_nfc);
     for sheet in ordered_sheets(workbook).into_iter().filter(|sheet| {
         selected.is_none_or(|selected| selected.id == sheet.id)
             && sheet_visible(sheet, &request.options)
@@ -616,7 +688,7 @@ fn find_selected<'a>(
                 }
             }
         }
-        if annotation_options.is_some() {
+        if mode.include_annotations {
             annotations::visit(
                 sheet,
                 cells.iter(None),

@@ -168,6 +168,9 @@ pub(crate) enum Command {
         sheet: SheetArgs,
         #[arg(long)]
         ignore_case: bool,
+        /// Match canonically equivalent Unicode text using NFC.
+        #[arg(long)]
+        normalize_nfc: bool,
         #[arg(long)]
         formulas: bool,
         /// Also search saved comments and drawing text.
