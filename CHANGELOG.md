@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+## [0.1.7] (2026-12-08)
+
+- Page and filter saved worksheet inventories. Pin workbook hashes across
+  listings, queries, image reads, and exports to detect source replacement.
+- Read and render saved OOXML names that refer to one absolute cell or range
+  on the selected worksheet. Read whole rows or columns with A1 shorthand.
+- Limit search to a worksheet range and opt in to NFC normalization or
+  ISO calendar dates. Matches preserve saved values and citations.
+- Query saved hyperlinks and formula-cache states, and filter inspection by
+  worksheet or evidence kind. Sessions also support saved charts, sheet
+  inventory pages, hyperlinks, formula caches, and defined-name reads.
+- Use `export --exclude-hidden` to omit hidden sheets, rows, and columns from
+  Markdown. Use `--recover-sheets` to keep readable worksheets from incomplete
+  OOXML packages.
+- Reduce work for full-width read pages and for session paging through chunks,
+  dense searches, and saved formula-cache results. Recover long item text by
+  its original JSON pointer.
+- Pin compact WASI reads to the original workbook hash. Set a Markdown output
+  budget in Node.js. Markdown and canonical JSON report `output_limit` when
+  their output exceeds the budget.
+- Stage verified release archives with SHA-256 checksums. Select the build
+  profile explicitly when validating an executable extracted from an archive.
+
 ## [0.1.6] (2026-12-07)
 
 - Add a reproducible workbook search evaluation for English and Korean
@@ -88,6 +111,7 @@
   x86-64. The WASI archive includes the CLI and a Node.js module for exporting
   workbook bytes to Markdown.
 
+[0.1.7]: https://github.com/LimePencil/untack/releases/tag/v0.1.7
 [0.1.6]: https://github.com/LimePencil/untack/releases/tag/v0.1.6
 [0.1.5]: https://github.com/LimePencil/untack/releases/tag/v0.1.5
 [0.1.4]: https://github.com/LimePencil/untack/releases/tag/v0.1.4
