@@ -305,7 +305,16 @@ fn add_extension_content(
     records: ExtensionRecords<'_>,
 ) -> Result<(), QueryError> {
     let workbook = page.workbook;
-    if workbook.extension_content.is_empty() {
+    if workbook.extension_content.is_empty()
+        || ![
+            "extension_content",
+            "extension_element",
+            "extension_attribute",
+            "extension_text_segment",
+        ]
+        .into_iter()
+        .any(|kind| page.includes_kind(kind))
+    {
         return Ok(());
     }
     let (repeated_rows, extension_index) = match records {

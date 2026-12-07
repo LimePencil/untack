@@ -184,6 +184,9 @@ pub(crate) enum Command {
         file: PathBuf,
         #[command(flatten)]
         output: OutputArgs,
+        /// Return this exact item kind. Repeat to select additional kinds.
+        #[arg(long = "kind", value_name = "KIND")]
+        kinds: Vec<String>,
         /// Include saved chart coverage and diagnostics.
         #[arg(long)]
         charts: bool,

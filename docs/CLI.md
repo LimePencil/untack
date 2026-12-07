@@ -47,7 +47,7 @@ Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-
 | `images` | `--sheet NAME_OR_ID` or `--sheet-id ID`, repeatable `--image ID`, `--output-dir DIR`, `--exclude-hidden`, `--max-output-bytes 1048576` |
 | `charts` | Common query flags; optional `--sheet NAME_OR_ID` or `--sheet-id ID` |
 | `links` | Common query flags, optional `--sheet NAME_OR_ID` or `--sheet-id ID`, optional `--query TEXT` |
-| `inspect` | Common query flags below; `--preview-cells 5`, `--charts` |
+| `inspect` | Common query flags below; `--preview-cells 5`, `--charts`, repeatable `--kind KIND` |
 | `find` | Common query flags; required `--query TEXT`; optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--ignore-case`, `--normalize-nfc`, `--formulas`, `--annotations`, `--context 1` |
 | `read` | Common query flags; required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9`; optional `--cells-only` |
 | `formula-caches` | Common query flags and optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--state missing\|empty\|error\|value` |
@@ -269,6 +269,22 @@ before this addition must restart for `inspect`/`read`; `find` is unchanged.
 `inspect` pages workbook/package metadata, detailed coverage and diagnostics, names, external references, number formats, sheet inventory, merges, visibility definitions, supported hyperlinks/comments, and bounded cell previews. `--preview-cells 5` selects the first five eligible stored cells per sheet in row/column order; `0` disables previews. A `preview_policy` item states eligible counts and the recovery operation. Previews are explicitly sampled; read the sheet's observed range to retrieve the other stored cells. Inventory metadata also paginates, so follow continuation until it is null.
 
 When previews are enabled, `--text-limit` must not exceed the configured `max_preview_chars` (256 by default); larger requests fail with `invalid_limit`. Use `--preview-cells 0` for larger metadata text windows, or `read`/`find` to recover cell text under `max_content_chunk_chars`. A zero preview-character ceiling is usable with previews disabled. The preview ceiling does not restrict `read` or `find`.
+
+Use `--kind KIND` on `inspect` to return items with that exact, case-sensitive
+`kind` value. Repeat the flag to include any of the listed kinds. A kind
+absent from the inspection contributes zero items. Items retain their
+inspection order, and `total_items` counts only matches. Workbook coverage and
+extraction status still describe the original extraction.
+
+```bash
+untack inspect fixtures/hancell/ledger-ooxml.cell --preview-cells 0 \
+  --kind defined_name --kind diagnostic --page-size 2
+```
+
+This example reports `total_items: 3` for one defined name and two
+diagnostics. The first page returns two items and a continuation. Repeat
+the command with `--continuation TOKEN` to retrieve the last item. Keep the
+same kinds when resuming. Their flag order and duplicates do not matter.
 
 `find --query TEXT` performs literal substring search, case-sensitive by default. `--ignore-case` compares Unicode lowercase strings; it does not perform locale-specific collation or full Unicode case folding. Search includes strings, typed errors, date text, numeric values in their original stored spelling, and booleans as `true`/`false`. Numeric matching does not round or normalize: `9007199254740993` remains searchable exactly, and a stored `1e3` does not match `1000`. Numeric `matched_fields` names `stored.raw_value` or `formula.cache.raw`; other types keep their typed field names. Formula cells search their saved cache only. Missing caches do not become zero. `--formulas` also searches the stored formula text and any derived expression. Derived expressions include decoded OOXML formulas, reconstructed OOXML shared followers, and reconstructed binary formulas. Matches identify the field as `formula.text` or `formula.derived_expression.value`. No formula is evaluated. Use `--sheet NAME_OR_ID` or `--sheet-id ID` to restrict the search. Results name their `matched_fields`; coverage counts are in the envelope and detailed feature records are available through inspect.
 
