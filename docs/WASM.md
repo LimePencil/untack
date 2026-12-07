@@ -32,7 +32,9 @@ The workbook includes the hash of the input bytes. Its source filename is
 Set `charts: true` to include saved chart data when supported. Chart extraction
 defaults to off. The serialized workbook is limited to 8 MiB by default.
 Set `maxOutputBytes` to a positive integer up to 64 MiB to change the output
-limit. The default input and processing limits still apply.
+limit. The limit counts the exact UTF-8 bytes of the JSON, including its trailing
+newline. If the JSON exceeds the limit, the function throws an error with
+`code: 'output_limit'`. The default input and processing limits still apply.
 
 Read `extraction_status` and diagnostics to identify partial extraction. Invalid
 input and resource-limit failures throw an error.

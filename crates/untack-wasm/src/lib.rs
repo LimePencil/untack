@@ -170,15 +170,28 @@ fn render_markdown(max_output_bytes: u64, output_limit_status: Status) -> u32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn export_workbook(include_charts: u32, max_output_bytes: u32) -> u32 {
-    export_input(|input| {
+    render_workbook(include_charts, max_output_bytes, Status::Error)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn export_workbook_with_limit_status(
+    include_charts: u32,
+    max_output_bytes: u32,
+) -> u32 {
+    render_workbook(include_charts, max_output_bytes, Status::OutputLimit)
+}
+
+fn render_workbook(include_charts: u32, max_output_bytes: u32, output_limit_status: Status) -> u32 {
+    export_input_with_status(|input| {
         let include_charts = match include_charts {
             0 => false,
             1 => true,
-            _ => return Err("include_charts must be 0 or 1".into()),
+            _ => return Err((Status::Error, "include_charts must be 0 or 1".into())),
         };
         if !(1..=MAX_WORKBOOK_OUTPUT_BYTES).contains(&max_output_bytes) {
-            return Err(format!(
-                "max_output_bytes must be between 1 and {MAX_WORKBOOK_OUTPUT_BYTES}"
+            return Err((
+                Status::Error,
+                format!("max_output_bytes must be between 1 and {MAX_WORKBOOK_OUTPUT_BYTES}"),
             ));
         }
 
@@ -187,10 +200,18 @@ pub extern "C" fn export_workbook(include_charts: u32, max_output_bytes: u32) ->
             &Limits::default(),
             ExtractOptions { include_charts },
         )
-        .map_err(|error| error.to_string())?;
-        let status = extraction_status(&workbook.extraction_status)?;
-        let json = query::bounded_json(&workbook, u64::from(max_output_bytes))
-            .map_err(|error| error.message)?;
+        .map_err(|error| (Status::Error, error.to_string()))?;
+        let status = extraction_status(&workbook.extraction_status)
+            .map_err(|error| (Status::Error, error))?;
+        let json =
+            query::bounded_json(&workbook, u64::from(max_output_bytes)).map_err(|error| {
+                let status = if error.code == "output_limit" {
+                    output_limit_status
+                } else {
+                    Status::Error
+                };
+                (status, error.message)
+            })?;
         Ok((status, json))
     })
 }
