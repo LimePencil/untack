@@ -48,6 +48,166 @@ fn one_shot_find(path: &Path, args: &[&str]) -> Output {
         .unwrap()
 }
 
+fn links(path: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_untack"))
+        .arg("links")
+        .arg(path)
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn links_exchange_one_shot_tokens_and_keep_the_live_snapshot() {
+    let directory = TestDirectory::new("untack-session-links");
+    let path = directory.path.join("book.cell");
+    std::fs::copy(fixture(), &path).unwrap();
+    let options = ["--sheet-id", "sheet:1", "--page-size", "1"];
+    let one_shot = links(&path, &options);
+    assert_eq!(one_shot.status.code(), Some(2));
+    let one_shot_page: Value = serde_json::from_slice(&one_shot.stdout).unwrap();
+    let one_shot_token = one_shot_page["continuation"].as_str().unwrap();
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_untack"))
+        .arg("session")
+        .arg(&path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut send = |request: &Value| {
+        writeln!(input, "{request}").unwrap();
+        input.flush().unwrap();
+        let mut line = Vec::new();
+        assert_ne!(output.read_until(b'\n', &mut line).unwrap(), 0);
+        line
+    };
+    let mut request = json!({"operation":"links", "sheet_id":"sheet:1", "options":{"page_size":1}});
+    let first = send(&request);
+    assert_eq!(first, one_shot.stdout);
+    let page: Value = serde_json::from_slice(&first).unwrap();
+    assert_eq!(page["items"][0]["source"]["range"], "A12");
+    let token = page["continuation"].as_str().unwrap();
+    let resumed = links(&path, &[&options[..], &["--continuation", token]].concat());
+    assert_eq!(resumed.status.code(), Some(0));
+
+    std::fs::remove_file(&path).unwrap();
+    request["options"]["continuation"] = json!(one_shot_token);
+    let second = send(&request);
+    assert_eq!(second, resumed.stdout);
+    let next: Value = serde_json::from_slice(&second).unwrap();
+    assert_eq!(next["items"][0]["source"]["range"], "A13");
+    assert_eq!(next["items"][0]["data"]["location"], "'보관'!B2");
+    assert_eq!(next["continuation"], Value::Null);
+    let sheets: Value = serde_json::from_slice(&send(&json!({"operation":"sheets"}))).unwrap();
+    assert_eq!(next["items"][0]["source"]["file_hash"], sheets["file_hash"]);
+    drop(input);
+    assert_eq!(child.wait().unwrap().code(), Some(2));
+}
+
+#[test]
+fn links_respect_windows_hashes_and_exact_page_caps_after_invalid_requests() {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/hancell");
+    for (name, hash, id) in [
+        (
+            "ledger-native.cell",
+            "14a19d17da924abe2e47be16cdff3305e51b61045cd0367f1ed62e5f6b893951",
+            "sheet2",
+        ),
+        (
+            "ledger-ooxml.cell",
+            "9ce219274647702c97adbdf0d2de85736f6e3671d0e56da8cdbb2ba530894615",
+            "sheet:2",
+        ),
+    ] {
+        let path = directory.join(name);
+        let query = "invalid/untack";
+        let args = [
+            "--sheet",
+            "Ledger",
+            "--query",
+            query,
+            "--exclude-hidden",
+            "--text-limit",
+            "5",
+            "--text-offset",
+            "8",
+            "--expected-file-hash",
+            hash,
+        ];
+        let one_shot = links(&path, &args);
+        assert_eq!(one_shot.status.code(), Some(2));
+        assert!(one_shot.stderr.is_empty());
+        let response: Value = serde_json::from_slice(&one_shot.stdout).unwrap();
+        assert_eq!(response["include_hidden"], false);
+        assert_eq!(response["total_items"], 1);
+        let item = &response["items"][0];
+        assert_eq!(
+            item["source"],
+            json!({"file_hash":hash, "sheet_id":id, "range":"B14"})
+        );
+        assert_eq!(item["data"]["target"], "examp");
+        assert!(
+            item["text_windows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|window| {
+                    window["path"] == "/target"
+                        && window["offset"] == 8
+                        && window["next_offset"] == 13
+                })
+        );
+
+        let exact = one_shot.stdout.len();
+        let good = json!({"operation":"links", "sheet":"Ledger", "query":query, "options":{
+            "include_hidden":false, "text_limit":5, "text_offset":8,
+            "expected_file_hash":hash, "max_output_bytes":exact,
+        }});
+        let mut short = good.clone();
+        short["options"]["max_output_bytes"] = json!(exact - 1);
+        let requests = [
+            good.clone(),
+            short,
+            json!({"operation":"links", "query":""}),
+            json!({"operation":"links", "sheet":"Ledger", "sheet_id":id}),
+            json!({"operation":"links", "sheet":"Private Notes", "options":{"include_hidden":false}}),
+            json!({"operation":"links", "options":{"expected_file_hash":"00".repeat(32)}}),
+            json!({"operation":"links", "options":{"text_offset":8}}),
+            json!({"operation":"links", "options":{"max_output_bytes":0}}),
+            good,
+        ];
+        let input = requests
+            .iter()
+            .map(|request| format!("{request}\n"))
+            .collect::<String>();
+        let result = session_at(&path, input.as_bytes(), &[]);
+        assert_eq!(result.status.code(), Some(1));
+        assert!(result.stderr.is_empty());
+        let lines: Vec<_> = result
+            .stdout
+            .split_inclusive(|byte| *byte == b'\n')
+            .collect();
+        assert_eq!(lines.len(), requests.len());
+        assert_eq!(lines[0], one_shot.stdout);
+        for (line, code) in lines[1..8].iter().zip([
+            "output_limit",
+            "empty_query",
+            "invalid_request",
+            "hidden_sheet_excluded",
+            "changed_input",
+            "missing_expected_hash",
+            "invalid_limit",
+        ]) {
+            let error: Value = serde_json::from_slice(line).unwrap();
+            assert_eq!(error["error"]["code"], code, "{error}");
+        }
+        assert_eq!(lines[8], one_shot.stdout);
+    }
+}
+
 #[test]
 fn session_sheet_pages_exchange_tokens_with_one_shot_and_retain_the_snapshot() {
     let directory = TestDirectory::new("untack-session-sheet-pages");

@@ -64,6 +64,13 @@ enum Request {
         #[serde(default)]
         options: QueryOptions,
     },
+    Links {
+        query: Option<String>,
+        sheet: Option<String>,
+        sheet_id: Option<String>,
+        #[serde(default)]
+        options: QueryOptions,
+    },
     Find {
         query: String,
         #[serde(default)]
@@ -280,6 +287,22 @@ fn response(
                 workbook,
                 &options,
                 sheet_args(sheet, sheet_id)?.selector(),
+                limits,
+            )
+        }
+        Request::Links {
+            query,
+            sheet,
+            sheet_id,
+            options,
+        } => {
+            let sheet = sheet_args(sheet, sheet_id)?;
+            check_output_limit(options.max_output_bytes, limits)?;
+            query::links(
+                workbook,
+                &options,
+                sheet.selector(),
+                query.as_deref(),
                 limits,
             )
         }
