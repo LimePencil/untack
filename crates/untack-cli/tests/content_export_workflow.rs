@@ -2,7 +2,7 @@ mod support;
 
 use std::{
     fs,
-    io::{self, Cursor, Read, Write},
+    io::{self, Cursor, Write},
     path::Path,
     process::{Command, ExitStatus},
 };
