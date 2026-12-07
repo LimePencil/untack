@@ -57,6 +57,10 @@ enum Request {
         options: QueryOptions,
         #[serde(default = "preview")]
         preview_cells: u64,
+        sheet: Option<String>,
+        sheet_id: Option<String>,
+        #[serde(default)]
+        kinds: Vec<String>,
     },
     Charts {
         sheet: Option<String>,
@@ -257,19 +261,21 @@ fn response(
         Request::Inspect {
             options,
             preview_cells,
+            sheet,
+            sheet_id,
+            kinds,
         } => {
-            let inspect = if include_charts {
-                query::inspect_with_charts
-            } else {
-                query::inspect
-            };
-            inspect(
+            let sheet = sheet_args(sheet, sheet_id)?;
+            query::inspect_selected(
                 workbook,
                 &InspectRequest {
                     options,
                     preview_cells,
                 },
+                sheet.selector(),
                 limits,
+                include_charts,
+                kinds.iter().map(String::as_str),
             )
         }
         Request::Charts {

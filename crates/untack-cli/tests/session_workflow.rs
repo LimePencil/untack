@@ -48,6 +48,169 @@ fn one_shot_find(path: &Path, args: &[&str]) -> Output {
         .unwrap()
 }
 
+fn inspect(path: &Path, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_untack"))
+        .arg("inspect")
+        .arg(path)
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn session_inspect_selection_exchanges_tokens_with_one_shot_on_its_snapshot() {
+    let directory = TestDirectory::new("untack-session-inspect-selection");
+    let path = directory.path.join("book.cell");
+    std::fs::copy(fixture(), &path).unwrap();
+    let flags = [
+        "--sheet-id",
+        "sheet:2",
+        "--kind",
+        "sheet",
+        "--kind",
+        "preview_cell",
+        "--preview-cells",
+        "1",
+        "--page-size",
+        "1",
+    ];
+    let one_shot = inspect(&path, &flags);
+    assert_eq!(one_shot.status.code(), Some(2));
+    let one_shot_page: Value = serde_json::from_slice(&one_shot.stdout).unwrap();
+    let one_shot_token = one_shot_page["continuation"].as_str().unwrap();
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_untack"))
+        .arg("session")
+        .arg(&path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut send = |request: &Value| {
+        writeln!(input, "{request}").unwrap();
+        input.flush().unwrap();
+        let mut line = Vec::new();
+        assert_ne!(output.read_until(b'\n', &mut line).unwrap(), 0);
+        line
+    };
+
+    let default = inspect(&path, &["--page-size", "1"]);
+    assert_eq!(default.status.code(), Some(2));
+    let mut request = json!({"operation":"inspect", "options":{"page_size":1}});
+    assert_eq!(send(&request), default.stdout);
+    request["kinds"] = json!([]);
+    assert_eq!(send(&request), default.stdout);
+
+    let mut request = json!({"operation":"inspect", "sheet_id":"sheet:2", "preview_cells":1,
+        "kinds":["preview_cell", "sheet", "preview_cell"], "options":{"page_size":1}});
+    let first = send(&request);
+    assert_eq!(first, one_shot.stdout);
+    let first: Value = serde_json::from_slice(&first).unwrap();
+    assert_eq!(first["total_items"], 2);
+    assert_eq!(first["items"][0]["data"]["visibility"], "hidden");
+    let token = first["continuation"].as_str().unwrap();
+    let resumed = inspect(&path, &[&flags[..], &["--continuation", token]].concat());
+    assert_eq!(resumed.status.code(), Some(0));
+
+    std::fs::remove_file(&path).unwrap();
+    request["options"]["continuation"] = json!(one_shot_token);
+    request["kinds"] = json!(["sheet", "preview_cell"]);
+    let last = send(&request);
+    assert_eq!(last, resumed.stdout);
+    let last: Value = serde_json::from_slice(&last).unwrap();
+    assert_eq!(last["items"][0]["kind"], "preview_cell");
+    assert_eq!(last["items"][0]["source"]["sheet_id"], "sheet:2");
+    assert_eq!(last["items"][0]["source"]["file_hash"], first["file_hash"]);
+    assert_eq!(last["continuation"], Value::Null);
+
+    let mut same_sheet_by_name_or_id = request.clone();
+    let fields = same_sheet_by_name_or_id.as_object_mut().unwrap();
+    let id = fields.remove("sheet_id").unwrap();
+    fields.insert("sheet".into(), id);
+    for changed in [same_sheet_by_name_or_id, {
+        let mut changed = request.clone();
+        changed["kinds"] = json!(["sheet", "Preview_Cell"]);
+        changed
+    }] {
+        let error: Value = serde_json::from_slice(&send(&changed)).unwrap();
+        assert_eq!(error["error"]["code"], "changed_request");
+    }
+    assert_eq!(send(&request), resumed.stdout);
+    drop(input);
+    assert_eq!(child.wait().unwrap().code(), Some(1));
+}
+
+#[test]
+fn session_inspect_selection_obeys_native_sheet_scope_and_exact_response_limits() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/hancell/ledger-native.cell");
+    let args = [
+        "--sheet",
+        "Ledger",
+        "--kind",
+        "sheet",
+        "--preview-cells",
+        "0",
+        "--exclude-hidden",
+    ];
+    let one_shot = inspect(&path, &args);
+    assert_eq!(one_shot.status.code(), Some(2));
+    assert!(one_shot.stderr.is_empty());
+    let expected: Value = serde_json::from_slice(&one_shot.stdout).unwrap();
+    assert_eq!(expected["total_items"], 1);
+    assert_eq!(expected["items"][0]["data"]["name"], "Ledger");
+    assert_eq!(expected["items"][0]["source"]["sheet_id"], "sheet2");
+
+    let cap = one_shot.stdout.len();
+    let valid = json!({"operation":"inspect", "sheet":"Ledger", "kinds":["sheet"], "preview_cells":0,
+        "options":{"include_hidden":false, "max_output_bytes":cap}});
+    let mut short = valid.clone();
+    short["options"]["max_output_bytes"] = json!(cap - 1);
+    let requests = [
+        valid.clone(),
+        short,
+        json!({"operation":"inspect", "sheet":"Ledger", "sheet_id":"sheet2"}),
+        json!({"operation":"inspect", "kinds":"sheet"}),
+        json!({"operation":"inspect", "sheet_id":"Ledger"}),
+        json!({"operation":"inspect", "sheet":"Private Notes", "options":{"include_hidden":false}}),
+        json!({"operation":"inspect", "sheet":"Ledger", "options":{"expected_file_hash":"0".repeat(64)}}),
+        json!({"operation":"inspect", "sheet":"Ledger", "options":{"max_output_bytes":8388609}}),
+        json!({"operation":"inspect", "sheet":"Ledger", "kinds":["Sheet"]}),
+        valid,
+    ];
+    let input = requests
+        .iter()
+        .map(|request| format!("{request}\n"))
+        .collect::<String>();
+    let result = session_at(&path, input.as_bytes(), &[]);
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stderr.is_empty());
+    let lines: Vec<_> = result
+        .stdout
+        .split_inclusive(|byte| *byte == b'\n')
+        .collect();
+    assert_eq!(lines.len(), requests.len());
+    assert_eq!(lines[0], one_shot.stdout);
+    for (line, code) in lines[1..8].iter().zip([
+        "output_limit",
+        "invalid_request",
+        "invalid_request",
+        "unknown_sheet",
+        "hidden_sheet_excluded",
+        "changed_input",
+        "invalid_limit",
+    ]) {
+        let error: Value = serde_json::from_slice(line).unwrap();
+        assert_eq!(error["error"]["code"], code, "{error}");
+    }
+    let empty: Value = serde_json::from_slice(lines[8]).unwrap();
+    assert_eq!(empty["items"], json!([]));
+    assert_eq!(empty["total_items"], 0);
+    assert_eq!(lines[9], one_shot.stdout);
+}
+
 fn links(path: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_untack"))
         .arg("links")
