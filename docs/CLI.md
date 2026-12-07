@@ -616,12 +616,14 @@ printf '%s\n' \
 ```
 
 `inspect` accepts `preview_cells` (default 5). `find` requires `query` and accepts
-`case_sensitive` (default true), `include_formulas` and `include_annotations`
-(both default false), and `context_radius` (default 1).
+`case_sensitive` (default true), `context_radius` (default 1), and
+`include_formulas`, `include_annotations`, and `normalize_nfc` (all default false).
+Set `normalize_nfc` to true for the same Unicode matching as
+`find --normalize-nfc`. Results retain the original evidence.
 `read` requires `range` and accepts `cells_only`.
 Use `sheet` for an exact name or stable ID, or `sheet_id` for a stable ID
 only. Supply one selector for `read`. For `find` and `charts`, you can omit both selectors.
-Keep the same selector when resuming a paginated query.
+Keep the same selector and normalization mode when resuming a paginated query.
 
 `inspect`, `find`, `read`, and `charts` accept an `options` object with the documented
 `QueryOptions` fields for pagination, visibility, output budget, and expected file hash.

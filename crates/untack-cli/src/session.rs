@@ -72,6 +72,8 @@ enum Request {
         #[serde(default = "yes")]
         case_sensitive: bool,
         #[serde(default)]
+        normalize_nfc: bool,
+        #[serde(default)]
         include_formulas: bool,
         #[serde(default)]
         include_annotations: bool,
@@ -240,6 +242,7 @@ fn response(
             sheet_id,
             options,
             case_sensitive,
+            normalize_nfc,
             include_formulas,
             include_annotations,
             context_radius,
@@ -253,12 +256,14 @@ fn response(
                 include_formulas,
                 context_radius,
             };
-            if include_annotations {
-                let selector = request
-                    .sheet
-                    .as_deref()
-                    .filter(|_| exact_id)
-                    .map(query::SheetSelector::Id);
+            let selector = request
+                .sheet
+                .as_deref()
+                .filter(|_| exact_id)
+                .map(query::SheetSelector::Id);
+            if normalize_nfc {
+                find_pager.find_with_nfc(&request, limits, selector, include_annotations)
+            } else if include_annotations {
                 find_pager.find_with_annotations(&request, limits, selector)
             } else if exact_id {
                 find_pager.find_by_sheet_id(&request, limits)
