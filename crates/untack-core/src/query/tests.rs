@@ -1018,6 +1018,56 @@ fn exact_budget_counts_item_separators_and_resumes_after_trimming() {
 }
 
 #[test]
+fn full_width_pages_recover_sparse_cells_and_metadata_after_byte_trimming() {
+    let mut workbook = workbook();
+    let text = "한글".repeat(96);
+    workbook.sheets[0].cells = vec![
+        cell("A1", &"한글".repeat(128)),
+        cell("C3", &text),
+        cell("XFD1048576", &text),
+    ];
+    let limits = Limits::default();
+    let mut request = ReadRequest {
+        cells_only: false,
+        options: QueryOptions::default(),
+        sheet: "sheet:1".into(),
+        range: "A1:XFD1048576".parse().unwrap(),
+    };
+    let complete = read(&workbook, &request, &limits).unwrap();
+    let page_size = request.options.page_size;
+    request.options.page_size = 1;
+    let one = read(&workbook, &request, &limits).unwrap();
+    request.options.max_output_bytes =
+        bounded_json(&one, limits.max_output_bytes).unwrap().len() as u64;
+    request.options.page_size = page_size;
+
+    let mut reader = RangeReader::new(&workbook);
+    let mut recovered = Vec::new();
+    loop {
+        let page = reader.read(&request, &limits).unwrap();
+        assert_eq!(page.start_index, recovered.len() as u64);
+        assert_eq!(page.total_items, complete.total_items);
+        assert!(!page.items.is_empty());
+        let encoded = bounded_json(&page, request.options.max_output_bytes).unwrap();
+        if recovered.is_empty() {
+            assert_eq!(page.items.len(), 1);
+            assert_eq!(encoded.len() as u64, request.options.max_output_bytes);
+        }
+        recovered.extend(page.items);
+        match page.continuation {
+            Some(next) => request.options.continuation = Some(next),
+            None => break,
+        }
+    }
+    assert_eq!(
+        serde_json::to_value(&recovered).unwrap(),
+        serde_json::to_value(&complete.items).unwrap()
+    );
+    assert_eq!(recovered[2].source.range.unwrap().to_string(), "XFD1048576");
+    assert_eq!(recovered[3].kind, "workbook");
+}
+
+#[test]
 fn narrow_read_prioritizes_cells_and_recovers_all_metadata_within_budget() {
     let mut workbook = workbook();
     let diagnostic_source = SourceRef {
@@ -1218,6 +1268,7 @@ fn read_pages_unsorted_cells_in_coordinate_order_and_keeps_equal_address_order()
         cell("B2", "second B2"),
         cell("B3", "B3"),
         cell("C2", "hidden column"),
+        cell("D2", "outside narrow range"),
         cell("A10", "outside"),
     ];
     sheet.rows.push(RowMetadata {
@@ -1243,23 +1294,52 @@ fn read_pages_unsorted_cells_in_coordinate_order_and_keeps_equal_address_order()
     };
     let limits = Limits::default();
     let mut cached = RangeReader::new(&workbook);
-    for (start, expected) in [(0, ["A2", "first B2"]), (2, ["second B2", "B3"])] {
-        let page = read(&workbook, &request, &limits).unwrap();
-        let cached_page = cached.read(&request, &limits).unwrap();
-        assert_eq!(
-            bounded_json(&cached_page, request.options.max_output_bytes).unwrap(),
-            bounded_json(&page, request.options.max_output_bytes).unwrap()
-        );
-        assert_eq!(page.total_items, 4);
-        assert_eq!(page.start_index, start);
-        let values: Vec<_> = page
-            .items
-            .iter()
-            .map(|item| item.data["stored"]["value"]["value"].as_str().unwrap())
-            .collect();
-        assert_eq!(values, expected);
-        assert_eq!(page.continuation.is_some(), start == 0);
-        request.options.continuation = page.continuation;
+    let cases: &[(&str, bool, &[&str])] = &[
+        ("A1:C3", false, &["A2", "first B2", "second B2", "B3"]),
+        (
+            "A1:XFD3",
+            false,
+            &["A2", "first B2", "second B2", "outside narrow range", "B3"],
+        ),
+        (
+            "A1:XFD3",
+            true,
+            &[
+                "hidden",
+                "A2",
+                "first B2",
+                "second B2",
+                "hidden column",
+                "outside narrow range",
+                "B3",
+            ],
+        ),
+    ];
+    for &(range, include_hidden, expected) in cases {
+        request.range = range.parse().unwrap();
+        request.options.include_hidden = include_hidden;
+        request.options.continuation = None;
+        for (index, expected_chunk) in expected.chunks(2).enumerate() {
+            let page = read(&workbook, &request, &limits).unwrap();
+            let cached_page = cached.read(&request, &limits).unwrap();
+            assert_eq!(
+                bounded_json(&cached_page, request.options.max_output_bytes).unwrap(),
+                bounded_json(&page, request.options.max_output_bytes).unwrap()
+            );
+            assert_eq!(page.total_items, expected.len() as u64);
+            assert_eq!(page.start_index, (index * 2) as u64);
+            let values: Vec<_> = page
+                .items
+                .iter()
+                .map(|item| item.data["stored"]["value"]["value"].as_str().unwrap())
+                .collect();
+            assert_eq!(values, expected_chunk);
+            assert_eq!(
+                page.continuation.is_some(),
+                index * 2 + expected_chunk.len() < expected.len()
+            );
+            request.options.continuation = page.continuation;
+        }
     }
 
     let expired = Limits {
@@ -1271,7 +1351,7 @@ fn read_pages_unsorted_cells_in_coordinate_order_and_keeps_equal_address_order()
 
     request.options = QueryOptions::default();
     let page = cached.read(&request, &limits).unwrap();
-    assert_eq!(page.total_items, 6);
+    assert_eq!(page.total_items, 7);
 }
 
 #[test]
