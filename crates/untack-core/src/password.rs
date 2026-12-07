@@ -5,14 +5,14 @@ use crate::{
     limits::Limits,
     model::{DerivedContent, Diagnostic, FileHash, Severity, SourceFile, Workbook},
     package::{PackageError, read_input_bytes},
+    spreadsheet::OpenOptions,
 };
 use sha2::{Digest, Sha256};
 use std::{path::Path, time::Instant};
 
-#[derive(Clone, Copy)]
 enum ExtractionMode {
     Evidence(ExtractOptions),
-    SavedValues,
+    SavedValues(OpenOptions),
 }
 
 const DECRYPTED_NOTICE: &str = "Extracted after explicit-password decryption in memory. Source identity and citations identify the original encrypted file; part contents and binary record offsets describe the decrypted workbook.";
@@ -66,7 +66,22 @@ pub fn extract_saved_values_path(
     password: &str,
     limits: &Limits,
 ) -> Result<Workbook, PackageError> {
-    extract_path_with_mode(path.as_ref(), password, limits, ExtractionMode::SavedValues)
+    extract_saved_values_path_with_options(path, password, limits, OpenOptions::default())
+}
+
+/// Decrypt in memory and read saved values with explicit spreadsheet open options.
+pub fn extract_saved_values_path_with_options(
+    path: impl AsRef<Path>,
+    password: &str,
+    limits: &Limits,
+    options: OpenOptions,
+) -> Result<Workbook, PackageError> {
+    extract_path_with_mode(
+        path.as_ref(),
+        password,
+        limits,
+        ExtractionMode::SavedValues(options),
+    )
 }
 
 /// Byte-based counterpart of `extract_saved_values_path`.
@@ -81,7 +96,7 @@ pub fn extract_saved_values_bytes(
         password,
         limits,
         Instant::now(),
-        ExtractionMode::SavedValues,
+        ExtractionMode::SavedValues(OpenOptions::default()),
     )
 }
 
@@ -146,8 +161,9 @@ fn extract(
         ExtractionMode::Evidence(options) => {
             crate::extract::extract_bytes_with_options(decrypted, &remaining, options)?
         }
-        ExtractionMode::SavedValues => {
-            crate::content::extract_saved_values_bytes(decrypted, &remaining)?.workbook
+        ExtractionMode::SavedValues(options) => {
+            crate::content::extract_saved_values_bytes_with_options(decrypted, &remaining, options)?
+                .workbook
         }
     };
     rebind_source(&mut workbook, original);

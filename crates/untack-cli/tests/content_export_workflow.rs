@@ -2,7 +2,7 @@ mod support;
 
 use std::{
     fs,
-    io::{Cursor, Write},
+    io::{self, Cursor, Read, Write},
     path::Path,
     process::{Command, ExitStatus},
 };
@@ -14,6 +14,353 @@ const DIRECTORY_PREFIX: &str = "untack-content-export";
 
 fn cli() -> Command {
     Command::new(env!("CARGO_BIN_EXE_untack"))
+}
+
+fn settlement_with_parts(edits: &[(&str, Option<&str>)]) -> Vec<u8> {
+    let mut source = ZipArchive::new(fs::File::open(fixture("settlement")).unwrap()).unwrap();
+    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+    for index in 0..source.len() {
+        let mut part = source.by_index(index).unwrap();
+        let name = part.name().unwrap().into_owned();
+        let edit = edits.iter().find(|(path, _)| *path == name);
+        if matches!(edit, Some((_, None))) {
+            continue;
+        }
+        writer
+            .start_file(name, SimpleFileOptions::default())
+            .unwrap();
+        if let Some((_, Some(replacement))) = edit {
+            writer.write_all(replacement.as_bytes()).unwrap();
+        } else {
+            io::copy(&mut part, &mut writer).unwrap();
+        }
+    }
+    writer.finish().unwrap().into_inner()
+}
+
+fn export(source: &Path) -> Command {
+    let mut command = cli();
+    command.arg("export").arg(source);
+    command
+}
+
+fn assert_export_error(output: &std::process::Output, code: &str) -> serde_json::Value {
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.stdout.is_empty());
+    let error: serde_json::Value = serde_json::from_slice(&output.stderr).unwrap();
+    assert_eq!(error["error"]["code"], code, "{error}");
+    error
+}
+
+const SUMMARY_PART: &str = "xl/worksheets/sheet1.xml";
+const ARCHIVE_PART: &str = "xl/worksheets/sheet2.xml";
+const BROKEN_ARCHIVE: &str = r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>discarded value</t></is></c></row></broken>"#;
+const MAIN_NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+const OFFICE_REL_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+#[test]
+fn recover_sheets_keeps_readable_markdown_and_labels_the_failed_sheet() {
+    let directory = TestDirectory::new(DIRECTORY_PREFIX);
+    let intact = fixture("settlement");
+    let strict_intact = export(&intact).output().unwrap();
+    let recover_intact = export(&intact).arg("--recover-sheets").output().unwrap();
+    assert_eq!(strict_intact.status.code(), Some(0));
+    assert_eq!(recover_intact.status.code(), Some(0));
+    assert_eq!(strict_intact.stdout, recover_intact.stdout);
+    let summary = export(&intact)
+        .args(["--sheet", "Summary"])
+        .output()
+        .unwrap();
+    assert_eq!(summary.status.code(), Some(0));
+
+    for (archive, code) in [
+        (None, "missing_worksheet_part"),
+        (Some(BROKEN_ARCHIVE), "malformed_worksheet_part"),
+    ] {
+        let source = directory.path.join(format!("{code}.xlsx"));
+        let original = settlement_with_parts(&[(ARCHIVE_PART, archive)]);
+        fs::write(&source, &original).unwrap();
+        let target = directory.path.join(format!("{code}.md"));
+        fs::write(&target, b"existing document").unwrap();
+        let strict = export(&source)
+            .arg("--output")
+            .arg(&target)
+            .output()
+            .unwrap();
+        assert_export_error(&strict, "extraction_failed");
+        assert_eq!(fs::read(&target).unwrap(), b"existing document");
+
+        let recovered = export(&source).arg("--recover-sheets").output().unwrap();
+        let unavailable = format!("## Archive\n\n> Sheet unavailable (`{code}`).\n\n");
+        assert_eq!(recovered.status.code(), Some(2));
+        assert!(recovered.stderr.is_empty());
+        assert_eq!(
+            recovered
+                .stdout
+                .strip_prefix(summary.stdout.as_slice())
+                .unwrap(),
+            unavailable.as_bytes()
+        );
+        let selected = export(&source)
+            .args(["--recover-sheets", "--sheet", "Archive"])
+            .output()
+            .unwrap();
+        assert_eq!(selected.status.code(), Some(2));
+        assert_eq!(selected.stdout, unavailable.as_bytes());
+
+        let too_small = export(&source)
+            .args(["--recover-sheets", "--max-output-bytes"])
+            .arg((recovered.stdout.len() - 1).to_string())
+            .arg("--output")
+            .arg(&target)
+            .output()
+            .unwrap();
+        assert_export_error(&too_small, "export_failed");
+        assert_eq!(fs::read(&target).unwrap(), b"existing document");
+
+        let saved = export(&source)
+            .args(["--recover-sheets", "--output"])
+            .arg(&target)
+            .output()
+            .unwrap();
+        assert_eq!(saved.status.code(), Some(2));
+        assert!(saved.stderr.is_empty());
+        let receipt: serde_json::Value = serde_json::from_slice(&saved.stdout).unwrap();
+        assert_eq!(receipt["saved"], true);
+        assert_eq!(receipt["extraction_status"], "partial");
+        assert_eq!(receipt["bytes"], recovered.stdout.len());
+        assert_eq!(fs::read(&target).unwrap(), recovered.stdout);
+        assert_eq!(fs::read(&source).unwrap(), original);
+    }
+
+    let first_missing = directory.path.join("missing-summary.xlsx");
+    fs::write(
+        &first_missing,
+        settlement_with_parts(&[(SUMMARY_PART, None)]),
+    )
+    .unwrap();
+    let archive = export(&intact)
+        .args(["--sheet", "Archive"])
+        .output()
+        .unwrap();
+    let recovered = export(&first_missing)
+        .arg("--recover-sheets")
+        .output()
+        .unwrap();
+    assert_eq!(recovered.status.code(), Some(2));
+    assert_eq!(
+        recovered
+            .stdout
+            .strip_prefix(b"## Summary\n\n> Sheet unavailable (`missing_worksheet_part`).\n\n")
+            .unwrap(),
+        archive.stdout
+    );
+}
+
+#[test]
+fn sheet_recovery_cannot_save_without_readable_sheets_or_after_a_resource_failure() {
+    let directory = TestDirectory::new(DIRECTORY_PREFIX);
+    let target = directory.path.join("content.md");
+    fs::write(&target, b"existing document").unwrap();
+    let source = directory.path.join("no-readable-sheets.xlsx");
+    fs::write(
+        &source,
+        settlement_with_parts(&[(SUMMARY_PART, None), (ARCHIVE_PART, Some(BROKEN_ARCHIVE))]),
+    )
+    .unwrap();
+    let all_bad = export(&source)
+        .args(["--recover-sheets", "--output"])
+        .arg(&target)
+        .output()
+        .unwrap();
+    assert_export_error(&all_bad, "extraction_failed");
+    assert_eq!(fs::read(&target).unwrap(), b"existing document");
+
+    let limits = directory.path.join("limits.json");
+    fs::write(&limits, r#"{"max_cells":2}"#).unwrap();
+    let limited = export(&fixture("settlement"))
+        .args(["--recover-sheets", "--limits"])
+        .arg(&limits)
+        .arg("--output")
+        .arg(&target)
+        .output()
+        .unwrap();
+    let error = assert_export_error(&limited, "extraction_failed");
+    assert!(
+        error["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("cells")
+    );
+    assert_eq!(fs::read(&target).unwrap(), b"existing document");
+}
+
+#[test]
+fn unsupported_bindings_keep_named_slots_but_cannot_replace_a_document_on_their_own() {
+    let directory = TestDirectory::new(DIRECTORY_PREFIX);
+    let mixed_workbook = format!(
+        r#"<workbook xmlns="{MAIN_NS}" xmlns:r="{OFFICE_REL_NS}"><sheets><sheet name="예산 😀" sheetId="1" r:id="rId1"/><sheet name="보관 Ω" sheetId="2" r:id="styles" state="hidden"/></sheets></workbook>"#,
+    );
+    let source = directory.path.join("mixed-bindings.xlsx");
+    fs::write(
+        &source,
+        settlement_with_parts(&[("xl/workbook.xml", Some(&mixed_workbook))]),
+    )
+    .unwrap();
+
+    let strict = export(&source).output().unwrap();
+    assert_eq!(strict.status.code(), Some(2));
+    let intact_summary = export(&fixture("settlement"))
+        .args(["--sheet", "Summary"])
+        .output()
+        .unwrap();
+    let summary = String::from_utf8(intact_summary.stdout).unwrap();
+    let summary = summary.replacen("## Summary", "## 예산 😀", 1);
+    assert_eq!(strict.stdout, format!("{summary}## 보관 Ω\n\n").as_bytes());
+    let marker = "> Sheet unavailable (`unsupported_sheet_type`).\n\n";
+    let recovered = export(&source).arg("--recover-sheets").output().unwrap();
+    assert_eq!(recovered.status.code(), Some(2));
+    assert_eq!(
+        recovered.stdout,
+        format!("{summary}## 보관 Ω\n\n{marker}").as_bytes()
+    );
+    let selected = export(&source)
+        .args(["--recover-sheets", "--sheet-id", "sheet:2"])
+        .output()
+        .unwrap();
+    assert_eq!(selected.status.code(), Some(2));
+    assert_eq!(selected.stdout, format!("## 보관 Ω\n\n{marker}").as_bytes());
+
+    let unavailable_workbook = mixed_workbook.replace(r#"r:id="rId1""#, r#"r:id="styles""#);
+    let source = directory.path.join("unsupported-bindings.xlsx");
+    fs::write(
+        &source,
+        settlement_with_parts(&[("xl/workbook.xml", Some(&unavailable_workbook))]),
+    )
+    .unwrap();
+    let strict = export(&source).output().unwrap();
+    assert_eq!(strict.status.code(), Some(2));
+    assert_eq!(strict.stdout, "## 예산 😀\n\n## 보관 Ω\n\n".as_bytes());
+    let destination = directory.path.join("keep.md");
+    fs::write(&destination, b"existing document").unwrap();
+    let failed = export(&source)
+        .args(["--recover-sheets", "--output"])
+        .arg(&destination)
+        .output()
+        .unwrap();
+    let error = assert_export_error(&failed, "export_failed");
+    assert_eq!(
+        error["error"]["message"],
+        "no readable sheet is available for Markdown export"
+    );
+    assert_eq!(fs::read(&destination).unwrap(), b"existing document");
+}
+
+#[test]
+fn recovery_counts_readable_chart_sheets_and_labels_unsupported_sheet_types() {
+    let directory = TestDirectory::new(DIRECTORY_PREFIX);
+    let chart = format!(r#"<chartsheet xmlns="{MAIN_NS}"/>"#);
+    let dialog = format!(r#"<dialogsheet xmlns="{MAIN_NS}"/>"#);
+    for (name, relationship, content_type, body) in [
+        (
+            "macro",
+            "http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet",
+            "application/vnd.ms-excel.macrosheet+xml",
+            r#"<macrosheet xmlns="http://schemas.microsoft.com/office/excel/2006/main"/>"#,
+        ),
+        (
+            "dialog",
+            "http://schemas.openxmlformats.org/officeDocument/2006/relationships/dialogsheet",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.dialogsheet+xml",
+            dialog.as_str(),
+        ),
+    ] {
+        let relationships = format!(
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{OFFICE_REL_NS}/chartsheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="{relationship}" Target="worksheets/sheet2.xml"/><Relationship Id="styles" Type="{OFFICE_REL_NS}/styles" Target="styles.xml"/></Relationships>"#,
+        );
+        let manifest = format!(
+            r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/{SUMMARY_PART}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.chartsheet+xml"/><Override PartName="/{ARCHIVE_PART}" ContentType="{content_type}"/></Types>"#,
+        );
+        let source = directory.path.join(format!("chart-and-{name}.xlsx"));
+        fs::write(
+            &source,
+            settlement_with_parts(&[
+                ("xl/_rels/workbook.xml.rels", Some(&relationships)),
+                ("[Content_Types].xml", Some(&manifest)),
+                (SUMMARY_PART, Some(&chart)),
+                (ARCHIVE_PART, Some(body)),
+            ]),
+        )
+        .unwrap();
+        let strict = export(&source).output().unwrap();
+        assert_eq!(strict.status.code(), Some(2), "{:?}", strict.stderr);
+        assert_eq!(strict.stdout, b"## Summary\n\n## Archive\n\n");
+        let recovered = export(&source).arg("--recover-sheets").output().unwrap();
+        assert_eq!(recovered.status.code(), Some(2), "{:?}", recovered.stderr);
+        assert_eq!(
+            recovered.stdout,
+            b"## Summary\n\n## Archive\n\n> Sheet unavailable (`unsupported_sheet_type`).\n\n"
+        );
+    }
+}
+
+#[test]
+fn encrypted_sheet_recovery_keeps_the_original_source_and_markdown() {
+    let directory = TestDirectory::new(DIRECTORY_PREFIX);
+    let input = settlement_with_parts(&[(ARCHIVE_PART, None)]);
+    let password = "synthetic-recovery-password";
+    let clear = directory.path.join("clear.xlsx");
+    fs::write(&clear, &input).unwrap();
+    let encrypted = msoffice_crypto::encrypt_ooxml(&input, password).unwrap();
+    let source = directory.path.join("encrypted.xlsx");
+    let secret = directory.path.join("password.txt");
+    fs::write(&source, &encrypted).unwrap();
+    fs::write(&secret, password).unwrap();
+
+    let strict = export(&source)
+        .arg("--password-file")
+        .arg(&secret)
+        .output()
+        .unwrap();
+    assert_export_error(&strict, "extraction_failed");
+    let recovered = export(&source)
+        .args(["--recover-sheets", "--password-file"])
+        .arg(&secret)
+        .output()
+        .unwrap();
+    let expected = export(&clear).arg("--recover-sheets").output().unwrap();
+    assert_eq!(recovered.status.code(), Some(2));
+    assert_eq!(recovered.stdout, expected.stdout);
+
+    let workbook = untack_core::password::extract_saved_values_path_with_options(
+        &source,
+        password,
+        &Default::default(),
+        untack_core::spreadsheet::OpenOptions {
+            recover_sheets: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(workbook.source.file_name.as_deref(), Some("encrypted.xlsx"));
+    assert_eq!(
+        workbook.source.sha256.as_str(),
+        untack_core::images::sha256_hex(&encrypted)
+    );
+    let overwrite = export(&source)
+        .args(["--recover-sheets", "--password-file"])
+        .arg(&secret)
+        .arg("--output")
+        .arg(&source)
+        .output()
+        .unwrap();
+    assert_export_error(&overwrite, "invalid_output");
+    assert_eq!(fs::read(&source).unwrap(), encrypted);
 }
 
 #[test]

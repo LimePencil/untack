@@ -79,6 +79,9 @@ pub(crate) enum Command {
         /// Omit hidden sheets, rows, columns, and their attached content.
         #[arg(long)]
         exclude_hidden: bool,
+        /// Keep readable sheets when a worksheet is missing or malformed.
+        #[arg(long)]
+        recover_sheets: bool,
         /// Save Markdown atomically; without this option, write Markdown to stdout.
         #[arg(long)]
         output: Option<PathBuf>,

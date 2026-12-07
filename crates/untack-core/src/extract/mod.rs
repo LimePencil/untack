@@ -930,11 +930,9 @@ pub(crate) fn extract_content_path(
     path: &Path,
     limits: &Limits,
     derive_formula_text: bool,
+    options: OpenOptions,
 ) -> Result<crate::content::ContentWorkbook, PackageError> {
-    let started = Instant::now();
-    limits.validate()?;
-    let mut budget = Budget::new(limits, started);
-    budget.derive_formula_text = derive_formula_text;
+    let mut budget = content_budget(limits, derive_formula_text, options)?;
     let bytes = read_input_bytes(path, limits.max_input_bytes)
         .map_err(|error| global_time_error(error, &budget))?;
     let file_name = path
@@ -947,8 +945,18 @@ pub(crate) fn extract_content_bytes(
     bytes: Vec<u8>,
     limits: &Limits,
     derive_formula_text: bool,
-    mut options: OpenOptions,
+    options: OpenOptions,
 ) -> Result<crate::content::ContentWorkbook, PackageError> {
+    let mut budget = content_budget(limits, derive_formula_text, options)?;
+    Limits::check("input bytes", bytes.len() as u64, limits.max_input_bytes)?;
+    extract_content_input(bytes, None, &mut budget)
+}
+
+fn content_budget(
+    limits: &Limits,
+    derive_formula_text: bool,
+    mut options: OpenOptions,
+) -> Result<Budget<'_>, PackageError> {
     let started = Instant::now();
     limits.validate()?;
     let mut budget = Budget::new(limits, started);
@@ -960,8 +968,7 @@ pub(crate) fn extract_content_bytes(
         budget.check_time()?;
     }
     budget.snapshot_options = options;
-    Limits::check("input bytes", bytes.len() as u64, limits.max_input_bytes)?;
-    extract_content_input(bytes, None, &mut budget)
+    Ok(budget)
 }
 
 fn extract_content_input(
