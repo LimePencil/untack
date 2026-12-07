@@ -12,6 +12,7 @@ the project.
 | [WebAssembly](WASM.md) | Load the Markdown module from Node.js |
 | [Capabilities](CAPABILITIES.md) | Supported input families, stored features and interpretation limits |
 | [Current status](CURRENT_STATUS.md) | Dated coverage checkpoints and open questions |
+| [Workbook retrieval evaluation](RETRIEVAL.md) | Public questions, passage ranking, and source-cell verification |
 | [Formula answer checks](FORMULA_CONTEXT.md) | Public formula answers and historical token counts and Luna trials |
 | [Architecture](ARCHITECTURE.md) | Reader, model, query and presentation boundaries |
 | [Development](DEVELOPMENT.md) | Public checks, private-data prerequisites and reproducibility |

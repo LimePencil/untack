@@ -80,6 +80,10 @@ Pass the workbook hash with `--expected-file-hash` to check that the read uses
 the same input. A passage groups nearby content for search. Its
 boundaries do not establish the extent of a spreadsheet table.
 
+For lexical search by worksheet name, add `sheet_name` to the text you index.
+Keep the original `text` for citation spans. Sheet names helped distinguish
+similar labels across sheets in the [lexical retrieval evaluation](RETRIEVAL.md).
+
 `--chunk-bytes` limits the UTF-8 text sent to the embedder. The document's
 `--max-output-bytes` also counts JSON metadata, escaping and newlines.
 Cells use tabs within rows and newlines between rows. Each `cells[].text_bytes`

@@ -18,7 +18,8 @@ MAINTAINED_DOCS = (
     "docs/README.md", "docs/CURRENT_STATUS.md", "docs/RESEARCH_INDEX.md",
     "docs/CAPABILITIES.md", "docs/CLI.md", "docs/SCHEMA.md",
     "docs/LIMITS.md", "docs/TABLES.md", "docs/DEVELOPMENT.md",
-    "docs/ARCHITECTURE.md", "docs/FIXTURES.md", "docs/FORMULA_CONTEXT.md", "scripts/README.md",
+    "docs/ARCHITECTURE.md", "docs/FIXTURES.md", "docs/FORMULA_CONTEXT.md", "docs/RETRIEVAL.md",
+    "scripts/README.md",
 )
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")

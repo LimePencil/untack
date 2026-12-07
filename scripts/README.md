@@ -21,6 +21,7 @@ script. Use `--binary` to select a different build. See
 | Legacy validation | `validate_legacy.py`, `evaluate_legacy_corpus.py` | Check original values, tokens, and caches. The corpus evaluator uses the independent decoder in `legacy_record_oracle.py`. |
 | Rare legacy candidates | `inventory_legacy_witnesses.py` | Bounded physical-record inventory for native table formula flags/filter criteria and repeat source formulas. Hash-pinned manifests or explicit local paths; candidates require review. |
 | Feature audits | `audit_*.py`, `verify_*.py` | Targeted rule, codepage, extension, content and source-evidence checks. Inputs differ by audit; these are not interchangeable full-release gates. |
+| Retrieval evaluation | `evaluate_retrieval.py` | Compare passage text with and without sheet names in a lexical index. Verify the expected source cells with Untack. See the [retrieval evaluation](../docs/RETRIEVAL.md). |
 | Table evaluation | `measure_table_tasks.py`, `measure_genuine_tables.py`, `measure_table_holdout.py`, `verify_table_usability.py` | Fixed labeled tasks and boundaries. Adapted examples are regression evidence, not untouched holdouts. |
 | Performance | `benchmark_*.py` | Throughput, export, session and memory comparisons; before/after binaries and local originals may be required. |
 | Agent evaluation | `prepare_evaluation.py`, `prepare_current_evaluation.py`, `eval_command.py`, `score_evaluation.py` | Freeze tasks, log commands and score submissions. Preparation does not run an agent. |
