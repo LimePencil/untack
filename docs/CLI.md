@@ -524,9 +524,9 @@ snapshot. In this session, `inspect` includes chart coverage and diagnostics.
 ```
 
 Pass the returned token as `options.continuation` to read the next page. Keep
-the same extraction mode for `inspect`, `read` with metadata, `find` with
-annotations, and `chunks`. A token from the other mode returns
-`changed_request`. Chart responses and continuation tokens work like the
+the same startup mode for `inspect`, all `read` requests (including
+`cells_only`), `find` with annotations, and `chunks`. A token from the other
+mode returns `changed_request`. Chart responses and continuation tokens work like the
 [one-shot chart commands](#read-saved-chart-data).
 
 A `charts` request returns `charts_not_enabled` if the session started without
