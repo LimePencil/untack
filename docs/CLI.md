@@ -538,7 +538,9 @@ Otherwise, send the string with the next `chunks` request. Keep the same workboo
 bytes, `sheet_id`, `range`, `include_hidden`, `include_pictures`, and `chunk_bytes`. You can change
 `page_size` or `max_output_bytes` between requests. The response envelope and
 continuations work the same way as in [one-shot pages](#resume-an-index-in-bounded-pages).
-Each new page replays the selection through the earlier records in memory.
+A session can reuse the preceding page's row start, including when that page
+ended within a split row. An earlier cursor or a different selection can
+replay records from the beginning.
 
 ### Optional disk cache
 
