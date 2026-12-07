@@ -345,6 +345,31 @@ fn hancell_long_text_can_be_recovered_through_cited_unicode_windows() {
         32765.0
     );
 
+    let mixed = decoded(&cli(
+        &path,
+        "read",
+        &[
+            &sheet[..],
+            &[
+                "--range",
+                "B4",
+                "--text-limit",
+                "3",
+                "--text-offset",
+                "1",
+                "--window-offset",
+                "/stored/source_text=1001",
+                "--expected-file-hash",
+                hash,
+            ],
+        ]
+        .concat(),
+    ));
+    let stored = &cell(&mixed, "B4")["data"]["stored"];
+    assert_eq!(stored["source_text"], "이🚀데");
+    assert_eq!(stored["value"]["value"], "데이🚀");
+    assert_eq!(stored["raw_value"]["text"], "3");
+
     let mut value = String::new();
     let mut offset = 0;
     let mut complete = false;

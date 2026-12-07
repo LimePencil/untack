@@ -313,6 +313,12 @@ untack read report.cell --sheet-id "sheet:1" --range "B11" --text-limit 1024 \
 
 Use each field's `next_offset`, concatenate its returned text chunks, and stop when that offset is null. Nonzero text or collection offsets require `--expected-file-hash` from the first response. Any mismatching expected hash fails before evidence is returned. A later text window still reports a truncated response because the original prefix is outside that window.
 
+To recover one long string, pass `--window-offset` with the field's
+`original_path` and `next_offset`. For example, `--window-offset
+'/stored/source_text=1001'` starts that string at Unicode scalar offset 1001.
+Other long strings use `--text-offset`. A field-specific offset of `0`
+starts that window at the beginning, even with a nonzero `--text-offset`.
+
 Large arrays use `array_windows` with `total_items`/`returned_items`; XML attribute maps and arbitrary derived JSON maps use `object_windows` with `total_entries`/`returned_entries`. Both also record path/original_path, offset, complete, and next_offset. Objects use lexical key order. To recover a single flat vector/map, repeat its operation with `--array-offset N` or `--object-offset N`. To recover nested collections independently, use `--window-offset '/original/path=N'` to override the global offset for that original pointer. If `inspect` reports `original_path: "/calculation_properties/attributes"` with `next_offset: 2`, repeat it with `--window-offset '/calculation_properties/attributes=2'` and the expected workbook hash. Source references within returned collection windows remain complete.
 
 When changing any window option, restart item pagination; old page tokens reject changed options. For metadata at later item pages, repeat the operation with its updated window offsets/hash and follow its new continuation chain. Return to `original_path` to reconstruct nested arrays at their original indexes. Large metadata keys retain their spelling; if their JSON pointers cannot fit a small budget, raise the response budget. XML names are capped by the reader's documented resource limit.

@@ -481,6 +481,15 @@ fn charts_pages_and_recovers_windows_against_the_same_bytes() {
         "changed_request",
     );
     assert_error(
+        cli("charts", &path).args(args).args([
+            "--continuation",
+            token,
+            "--window-offset",
+            "/title=0",
+        ]),
+        "changed_request",
+    );
+    assert_error(
         cli("find", &path)
             .args(args)
             .args(["--query", UNRELATED_CELL, "--continuation", token]),
@@ -492,6 +501,14 @@ fn charts_pages_and_recovers_windows_against_the_same_bytes() {
         "2",
         "--window-offset",
         "/series/0/values=2",
+        "--window-offset",
+        "/series/0/values/3/value=1",
+        "--window-offset",
+        "/series/0/values/1/value=0",
+        "--window-offset",
+        "/series/0/values/2/value=1",
+        "--window-offset",
+        "/anchor=2",
     ];
     assert_error(
         cli("charts", &path).args(args).args(recovery),
@@ -508,9 +525,21 @@ fn charts_pages_and_recovers_windows_against_the_same_bytes() {
     );
     let item = &recovered["items"][0];
     assert_eq!(item["data"]["title"], "매출");
+    assert_eq!(item["data"]["anchor"], "B3:D5");
     assert_eq!(
         item["data"].pointer("/series/0/values").unwrap(),
-        &json!([{"index": 3, "value": "7"}, {"index": 7, "value": ".0"}])
+        &json!([{"index": 3, "value": "7"}, {"index": 7, "value": "9."}])
+    );
+    assert!(
+        item["text_windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|window| {
+                window["path"] == "/series/0/values/1/value"
+                    && window["original_path"] == "/series/0/values/3/value"
+                    && window["offset"] == 1
+            })
     );
     assert!(item["array_windows"][0]["next_offset"].is_null());
 

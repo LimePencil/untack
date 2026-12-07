@@ -111,7 +111,12 @@ fn window_fields(
         Value::String(text) => {
             let total = text.chars().count() as u64;
             if total > options.text_limit {
-                let offset = options.text_offset.min(total);
+                let offset = options
+                    .window_offsets
+                    .get(original_path)
+                    .copied()
+                    .unwrap_or(options.text_offset)
+                    .min(total);
                 let part: String = text
                     .chars()
                     .skip(offset as usize)

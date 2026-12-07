@@ -331,10 +331,10 @@ pub(crate) struct OutputArgs {
     pub(crate) object_offset: u64,
     #[arg(long, default_value_t = 32)]
     pub(crate) object_limit: u64,
-    /// Override an array/object window by its original JSON pointer, e.g. /resolved_ranges=64.
+    /// Override a text, array, or object offset by original JSON pointer, e.g. /stored/source_text=64.
     #[arg(long, value_parser = parse_window_offset)]
     pub(crate) window_offset: Vec<(String, u64)>,
-    /// Required for nonzero text/array offsets; prevents recovery from changed bytes.
+    /// Required for nonzero window offsets to prevent recovery from changed bytes.
     #[arg(long)]
     pub(crate) expected_file_hash: Option<FileHash>,
     /// Exact stdout JSON byte budget, including its trailing newline.
