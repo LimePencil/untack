@@ -437,6 +437,8 @@ To recover one long string, pass `--window-offset` with the field's
 '/stored/source_text=1001'` starts that string at Unicode scalar offset 1001.
 Other long strings use `--text-offset`. A field-specific offset of `0`
 starts that window at the beginning, even with a nonzero `--text-offset`.
+If an earlier release ignored an override targeting text when it issued a
+continuation, start the query again so every page uses the same text offsets.
 
 Large arrays use `array_windows` with `total_items`/`returned_items`; XML attribute maps and arbitrary derived JSON maps use `object_windows` with `total_entries`/`returned_entries`. Both also record path/original_path, offset, complete, and next_offset. Objects use lexical key order. To recover a single flat vector/map, repeat its operation with `--array-offset N` or `--object-offset N`. To recover nested collections independently, use `--window-offset '/original/path=N'` to override the global offset for that original pointer. If `inspect` reports `original_path: "/calculation_properties/attributes"` with `next_offset: 2`, repeat it with `--window-offset '/calculation_properties/attributes=2'` and the expected workbook hash. Source references within returned collection windows remain complete.
 
