@@ -3,7 +3,7 @@ use std::{
     io::{self, Read},
     path::{Path, PathBuf},
 };
-use untack_core::limits::Limits;
+use untack_core::{limits::Limits, model::FileHash};
 
 pub(crate) fn read_limited_file(path: &Path, max_bytes: u64) -> io::Result<Option<Vec<u8>>> {
     let mut bytes = Vec::new();
@@ -46,6 +46,19 @@ pub(crate) fn check_output_limit(
                 "max_output_bytes must be between 1 and {}",
                 limits.max_output_bytes
             ),
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn check_expected_file_hash(
+    actual: &FileHash,
+    expected: Option<&FileHash>,
+) -> Result<(), (String, String)> {
+    if expected.is_some_and(|hash| hash != actual) {
+        return Err((
+            "changed_input".into(),
+            "input SHA256 differs from expected_file_hash; restart against the new input".into(),
         ));
     }
     Ok(())

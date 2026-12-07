@@ -8,7 +8,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 use untack_core::{
-    model::{ExtractionStatus, SourceRef},
+    model::{ExtractionStatus, FileHash, SourceRef},
     query,
     tables::{FormulaView, TableDocument, TablePresentation},
 };
@@ -34,6 +34,7 @@ struct TableReceipt<'a> {
 struct DocumentReceipt<'a> {
     bytes: usize,
     extraction_status: ExtractionStatus,
+    file_hash: &'a FileHash,
     format: &'static str,
     output_path: &'a Path,
     saved: bool,
@@ -84,6 +85,7 @@ pub fn save_document(
     rendered: &[u8],
     format: &'static str,
     extraction_status: ExtractionStatus,
+    file_hash: &FileHash,
     max_output_bytes: u64,
 ) -> Result<Vec<u8>, CliError> {
     if rendered.len() as u64 > max_output_bytes {
@@ -96,6 +98,7 @@ pub fn save_document(
         &DocumentReceipt {
             bytes: rendered.len(),
             extraction_status,
+            file_hash,
             format,
             output_path: destination,
             saved: true,

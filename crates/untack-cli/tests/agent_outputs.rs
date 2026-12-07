@@ -1,12 +1,20 @@
 mod support;
 
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::{
     fs,
     path::Path,
     process::{Command, Output},
 };
 use support::{TestDirectory, fixture};
+
+fn sha256(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
 
 fn run(command: &str, book: &str, args: &[&str]) -> Output {
     run_path(command, &fixture(book), args)
@@ -104,6 +112,89 @@ fn saving_chunks_reports_partial_extraction_and_preserves_existing_file_on_failu
     assert_eq!(failure.status.code(), Some(1));
     assert!(failure.stdout.is_empty());
     assert_eq!(fs::read(path).unwrap(), saved);
+}
+
+#[test]
+fn chunk_and_markdown_outputs_can_be_pinned_to_original_workbook_bytes() {
+    let dir = TestDirectory::new("untack-pinned-documents");
+    let book = dir.path.join("book.cell");
+    let original = fs::read(fixture("settlement")).unwrap();
+    let hash = sha256(&original);
+    let uppercase = hash.to_ascii_uppercase();
+    let changed = fixture("cell-semantics");
+    for (command, format) in [("chunks", "jsonl"), ("export", "markdown")] {
+        fs::write(&book, &original).unwrap();
+        let path = dir.path.join(format!("document.{format}"));
+        let destination = path.to_str().unwrap();
+        let baseline = run_path(command, &book, &[]);
+        success(&baseline, 0);
+        let pinned = run_path(command, &book, &["--expected-file-hash", &uppercase]);
+        success(&pinned, 0);
+        assert_eq!(pinned.stdout, baseline.stdout);
+
+        let args = ["--expected-file-hash", &hash, "--output", destination];
+        let saved = run_path(command, &book, &args);
+        success(&saved, 0);
+        let receipt: Value = serde_json::from_slice(&saved.stdout).unwrap();
+        assert_eq!(receipt["file_hash"], hash);
+        assert_eq!(receipt["bytes"], baseline.stdout.len());
+        assert_eq!(fs::read(&path).unwrap(), baseline.stdout);
+
+        fs::copy(&changed, &book).unwrap();
+        failure(&run_path(command, &book, &args), "changed_input");
+        failure(
+            &run_path(command, &book, &["--expected-file-hash", &hash]),
+            "changed_input",
+        );
+        assert_eq!(fs::read(&path).unwrap(), baseline.stdout);
+    }
+    failure(
+        &run_path(
+            "chunks",
+            &book,
+            &["--page-size", "1", "--expected-file-hash", &hash],
+        ),
+        "changed_input",
+    );
+}
+
+#[test]
+fn document_hash_pins_use_the_encrypted_bytes_when_a_password_is_supplied() {
+    let dir = TestDirectory::new("untack-encrypted-document-hash");
+    let book = dir.path.join("encrypted.xlsx");
+    let password = dir.path.join("password");
+    let clear = fs::read(fixture("settlement")).unwrap();
+    let secret = "authored-document-password";
+    let encrypted = msoffice_crypto::encrypt_ooxml(&clear, secret).unwrap();
+    fs::write(&book, &encrypted).unwrap();
+    fs::write(&password, secret).unwrap();
+    let clear_hash = sha256(&clear);
+    let encrypted_hash = sha256(&encrypted);
+
+    for command in ["chunks", "export"] {
+        let output = dir.path.join(command);
+        let args = [
+            "--password-file",
+            password.to_str().unwrap(),
+            "--output",
+            output.to_str().unwrap(),
+            "--expected-file-hash",
+        ];
+        let saved = run_path(
+            command,
+            &book,
+            &[args.as_slice(), &[&encrypted_hash]].concat(),
+        );
+        success(&saved, 0);
+        let receipt: Value = serde_json::from_slice(&saved.stdout).unwrap();
+        assert_eq!(receipt["file_hash"], encrypted_hash);
+        let original = fs::read(&output).unwrap();
+        failure(
+            &run_path(command, &book, &[args.as_slice(), &[&clear_hash]].concat()),
+            "changed_input",
+        );
+        assert_eq!(fs::read(&output).unwrap(), original);
+    }
 }
 
 #[test]
@@ -264,7 +355,7 @@ fn chunk_continuations_require_the_same_input_and_normalized_selection() {
     let first: Value = serde_json::from_slice(&first.stdout).unwrap();
     let token = first["continuation"].as_str().unwrap();
     let sheet_id = first["records"][0]["sheet_id"].as_str().unwrap();
-    let resume = run_chunks(&[
+    let resume_args = [
         "--page-size",
         "100",
         "--continuation",
@@ -275,8 +366,14 @@ fn chunk_continuations_require_the_same_input_and_normalized_selection() {
         sheet_id,
         "--range",
         "$a$1:$b$4",
-    ]);
+    ];
+    let resume = run_chunks(&resume_args);
     success(&resume, 0);
+    let hash = first["file_hash"].as_str().unwrap();
+    let pinned_resume =
+        run_chunks(&[resume_args.as_slice(), &["--expected-file-hash", hash]].concat());
+    success(&pinned_resume, 0);
+    assert_eq!(pinned_resume.stdout, resume.stdout);
     let resume: Value = serde_json::from_slice(&resume.stdout).unwrap();
     assert_eq!(resume["response_status"], "complete");
     assert!(resume["continuation"].is_null());
@@ -414,4 +511,46 @@ fn empty_chunk_selection_still_requires_room_for_its_page() {
         ),
         "output_limit",
     );
+}
+
+#[test]
+fn empty_chunk_file_receipt_records_the_source_and_fits_the_output_budget() {
+    let dir = TestDirectory::new("untack-empty-chunk-file");
+    let file = dir.path.join("empty.jsonl");
+    let args = [
+        "--sheet",
+        "Summary",
+        "--range",
+        "XFD1048576",
+        "--output",
+        file.to_str().unwrap(),
+    ];
+    let output = run("chunks", "settlement", &args);
+    success(&output, 0);
+    let receipt: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let input = fs::read(fixture("settlement")).unwrap();
+    assert_eq!(receipt["file_hash"], sha256(&input));
+    assert_eq!(receipt["bytes"], 0);
+    assert!(fs::read(&file).unwrap().is_empty());
+
+    fs::write(&file, b"previous index").unwrap();
+    let below_limit = (output.stdout.len() - 1).to_string();
+    failure(
+        &run(
+            "chunks",
+            "settlement",
+            &[args.as_slice(), &["--max-output-bytes", &below_limit]].concat(),
+        ),
+        "output_limit",
+    );
+    assert_eq!(fs::read(&file).unwrap(), b"previous index");
+    let at_limit = output.stdout.len().to_string();
+    let exact = run(
+        "chunks",
+        "settlement",
+        &[args.as_slice(), &["--max-output-bytes", &at_limit]].concat(),
+    );
+    success(&exact, 0);
+    assert_eq!(exact.stdout, output.stdout);
+    assert!(fs::read(&file).unwrap().is_empty());
 }

@@ -3,7 +3,7 @@ use crate::{
     args::{DEFAULT_CHUNK_BYTES, SheetArgs},
     cache::Cache,
     commands::{chunk_page_error, chunk_sheet_error},
-    input::check_output_limit,
+    input::{check_expected_file_hash, check_output_limit},
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -17,7 +17,7 @@ use untack_core::{
     chunks::{ChunkPageRequest, ChunkPager, ChunkSelection},
     extract::extract_path,
     limits::Limits,
-    model::{ExtractionStatus, Workbook},
+    model::{ExtractionStatus, FileHash, Workbook},
     query::{
         self, FindPager, FindRequest, InspectRequest, QueryOptions, RangeReader, ReadRequest,
         ResponseStatus,
@@ -38,6 +38,7 @@ enum Request {
     Chunks {
         page_size: NonZeroU64,
         continuation: Option<String>,
+        expected_file_hash: Option<FileHash>,
         sheet_id: Option<String>,
         range: Option<CellRange>,
         #[serde(default = "yes")]
@@ -137,6 +138,7 @@ fn response(
         Request::Chunks {
             page_size,
             continuation,
+            expected_file_hash,
             sheet_id,
             range,
             include_hidden,
@@ -146,6 +148,7 @@ fn response(
         } => {
             let max_output_bytes = max_output_bytes.unwrap_or(limits.max_output_bytes);
             check_output_limit(max_output_bytes, limits)?;
+            check_expected_file_hash(&workbook.source.sha256, expected_file_hash.as_ref())?;
             let request = ChunkPageRequest {
                 page_size,
                 continuation: continuation.as_deref(),
