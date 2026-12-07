@@ -224,8 +224,9 @@ impl Serialize for WorkbookView<'_> {
         let metadata = self.mode != ProjectionMode::Cells;
         let core_properties = workbook.core_properties.as_ref().filter(|_| metadata);
         let mut output = serializer
-            .serialize_struct("Spreadsheet", 9 + usize::from(core_properties.is_some()))?;
+            .serialize_struct("Spreadsheet", 10 + usize::from(core_properties.is_some()))?;
         output.serialize_field("schema_version", &1)?;
+        output.serialize_field("file_hash", &workbook.source.sha256)?;
         output.serialize_field("format", &workbook.format)?;
         output.serialize_field("date_system", &workbook.date_system)?;
         output.serialize_field("extraction_status", &workbook.extraction_status)?;

@@ -101,7 +101,11 @@ normal cell, metadata, retained text, and output limits still apply.
 
 The response has `schema_version: 1`, the detected `format`, the
 `date_system`, the retained `sheet_count`, `extraction_status`, and `sheets` in
-source order. `number_formats` lists custom formats as `{ id, code }`.
+source order. Every projection includes `file_hash`, the lowercase
+hexadecimal SHA-256 digest of the original workbook bytes. It matches
+`source.sha256` in the canonical workbook. Use `file_hash` and a sheet's `id`
+together to identify the source sheet across reads.
+`number_formats` lists custom formats as `{ id, code }`.
 `core_properties` has the saved title, creator, description, and creation
 and modification timestamps when present.
 `diagnostics` and `coverage` report warnings and unsupported or unverified

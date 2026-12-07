@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { copyFile, mkdtemp, open, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -71,6 +72,7 @@ try {
   );
   const exportMarkdown = await loadUntack();
   const settlementBytes = await readFile(join(folder, 'settlement.cell'));
+  const settlementHash = createHash('sha256').update(settlementBytes).digest('hex');
   assert.deepEqual(exportMarkdown(settlementBytes), {
     markdown: settlement.stdout,
     extractionStatus: 'complete_for_supported_scope',
@@ -91,6 +93,7 @@ try {
   const expectedSettlement = JSON.parse(evidence.stdout);
   expectedSettlement.source.file_name = null;
   assert.deepEqual(extractWorkbook(settlementBytes), expectedSettlement);
+  assert.equal(expectedSettlement.source.sha256, settlementHash);
   assert.equal(expectedSettlement.format, 'ooxml_spreadsheet');
   const archive = expectedSettlement.sheets.find(sheet => sheet.name === 'Archive');
   assert.equal(archive.visibility, 'hidden');
@@ -115,6 +118,7 @@ try {
     assert.deepEqual(result, expected);
 
     const projected = extractSpreadsheet(bytes, { charts: true });
+    assert.equal(projected.file_hash, createHash('sha256').update(bytes).digest('hex'));
     assert.equal(projected.format, format);
     assert.equal(projected.extraction_status, result.extraction_status);
     assert.equal(projected.sheet_count, result.sheets.length);
@@ -127,6 +131,7 @@ try {
 
   const projection = extractSpreadsheet(settlementBytes);
   assert.equal(projection.schema_version, 1);
+  assert.equal(projection.file_hash, settlementHash);
   assert.equal(projection.sheet_count, 2);
   assert.equal(projection.sheets[0].cells[0][2], 'Rate adjustment');
   assert.equal(projection.sheets[1].visibility, 'hidden');
@@ -134,6 +139,11 @@ try {
     projection.sheets[1].cells.find(([row, column]) => row === 3 && column === 2),
     [3, 2, '12', { kind: 'number' }],
   );
+  const otherBytes = await readFile(new URL('../fixtures/synthetic/sparse-bounds.cell', import.meta.url));
+  const other = extractSpreadsheet(otherBytes, { metadataOnly: true });
+  assert.deepEqual(other.sheets.map(({ id }) => id), projection.sheets.map(({ id }) => id));
+  assert.equal(other.file_hash, createHash('sha256').update(otherBytes).digest('hex'));
+  assert.notEqual(other.file_hash, projection.file_hash);
   assert.throws(() => extractSpreadsheet('settlement.cell'), TypeError);
   assert.throws(() => extractSpreadsheet(settlementBytes, { charts: 'yes' }), TypeError);
   assert.throws(() => extractSpreadsheet.open(settlementBytes, { recoverSheets: 'yes' }), TypeError);
@@ -141,11 +151,13 @@ try {
   assert.throws(() => extractSpreadsheet.open(settlementBytes, { inputProfile: 'other' }), RangeError);
   assert.deepEqual(extractSpreadsheet(settlementBytes, { inputProfile: 'large' }), projection);
   const capped = extractSpreadsheet(settlementBytes, { recoverSheets: true, sheetLimit: 1 });
+  assert.equal(capped.file_hash, settlementHash);
   assert.equal(capped.sheet_count, 1);
   assert.equal(capped.sheets[0].order, 0);
   assert.ok(capped.diagnostics.some(({ code }) => code === 'sheet_limit_reached'));
 
   const selected = extractSpreadsheet(settlementBytes, { sheetIndices: [1, 1, 99] });
+  assert.equal(selected.file_hash, settlementHash);
   assert.equal(selected.sheet_count, 2);
   assert.deepEqual(selected.sheets.map(({ name, order }) => [name, order]), [['Summary', 0], ['Archive', 1]]);
   assert.deepEqual(selected.sheets[0].cells, []);
@@ -156,7 +168,9 @@ try {
   );
   const catalog = extractSpreadsheet.open(settlementBytes, { sheetIndices: [] });
   try {
-    assert.equal(catalog.read().sheet_count, 2);
+    const inventory = catalog.read();
+    assert.equal(inventory.file_hash, settlementHash);
+    assert.equal(inventory.sheet_count, 2);
     assert.deepEqual(catalog.read({ sheetIndex: 1, cellsOnly: true }).sheets[0].cells, []);
   } finally {
     catalog.close();
@@ -214,6 +228,7 @@ try {
   try {
     assert.throws(() => snapshot.read({ maxOutputBytes: 64 }), { code: 'output_limit' });
     const inventory = snapshot.read({ metadataOnly: true });
+    assert.equal(inventory.file_hash, settlementHash);
     assert.equal(inventory.sheet_count, 2);
     assert.ok(inventory.sheets.every(sheet => sheet.cells.length === 0));
     assert.throws(() => snapshot.read({ sheetIndex: 2 }), { code: 'invalid_selection' });
@@ -230,8 +245,19 @@ try {
       window.sheets[0].cells.slice(0, 2),
     );
     const right = snapshot.read({ ...rowOptions, startColumn: 3 });
+    assert.equal(right.file_hash, settlementHash);
     assert.deepEqual(right.sheets[0].cells, window.sheets[0].cells.slice(2));
     assert.deepEqual(extractSpreadsheet(settlementBytes, { ...rowOptions, startColumn: 3 }), right);
+    for (const [options, expected] of [
+      [{ metadataOnly: true }, inventory],
+      [{ ...rowOptions, startColumn: 3 }, right],
+    ]) {
+      const exactLimit = Buffer.byteLength(JSON.stringify(expected) + '\n');
+      assert.throws(() => snapshot.read({ ...options, maxOutputBytes: exactLimit - 1 }), {
+        code: 'output_limit',
+      });
+      assert.deepEqual(snapshot.read({ ...options, maxOutputBytes: exactLimit }), expected);
+    }
     assert.throws(() => snapshot.read({ cellsOnly: true, startColumn: 1 }), RangeError);
     assert.throws(() => snapshot.read({ sheetIndex: 1, endColumn: 2 }), RangeError);
     assert.throws(() => snapshot.read({ ...rowOptions, startColumn: 2, endColumn: 1 }), RangeError);
