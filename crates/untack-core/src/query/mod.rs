@@ -22,6 +22,8 @@ mod metadata;
 use metadata::*;
 mod formula_caches;
 pub use formula_caches::{FormulaCacheState, formula_caches};
+mod links;
+pub use links::links;
 mod operations;
 pub(crate) use operations::read_range_snapshot;
 pub use operations::{

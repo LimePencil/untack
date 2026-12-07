@@ -46,6 +46,7 @@ Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-
 | `sheets` | `--exclude-hidden`, `--max-output-bytes 65536` |
 | `images` | `--sheet NAME_OR_ID` or `--sheet-id ID`, repeatable `--image ID`, `--output-dir DIR`, `--exclude-hidden`, `--max-output-bytes 1048576` |
 | `charts` | Common query flags; optional `--sheet NAME_OR_ID` or `--sheet-id ID` |
+| `links` | Common query flags, optional `--sheet NAME_OR_ID` or `--sheet-id ID`, optional `--query TEXT` |
 | `inspect` | Common query flags below; `--preview-cells 5`, `--charts` |
 | `find` | Common query flags; required `--query TEXT`; optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--ignore-case`, `--normalize-nfc`, `--formulas`, `--annotations`, `--context 1` |
 | `read` | Common query flags; required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9`; optional `--cells-only` |
@@ -62,7 +63,7 @@ original name or stable ID and reports an error if multiple sheets match.
 `--sheet-id ID` matches only the stable ID. Use it with the `id` from
 `sheets` or the `sheet_id` from a source citation.
 
-The common query flags for `inspect`, `find`, `read`, `formula-caches`, and `charts` are `--exclude-hidden`, `--page-size 100`, `--continuation TOKEN`, `--text-offset 0`, `--text-limit 256`, `--array-offset 0`, `--array-limit 32`, `--object-offset 0`, `--object-limit 32`, repeatable `--window-offset '/original/path=N'`, `--expected-file-hash SHA256`, and `--max-output-bytes 8388608`. Window offsets and continuation are explained below.
+The common query flags for `inspect`, `find`, `read`, `formula-caches`, `charts`, and `links` are `--exclude-hidden`, `--page-size 100`, `--continuation TOKEN`, `--text-offset 0`, `--text-limit 256`, `--array-offset 0`, `--array-limit 32`, `--object-offset 0`, `--object-limit 32`, repeatable `--window-offset '/original/path=N'`, `--expected-file-hash SHA256`, and `--max-output-bytes 8388608`. Window offsets and continuation are explained below.
 
 ## Pick a command for a specific question
 
@@ -185,6 +186,30 @@ anchor or no saved anchor remain eligible when the picture and its sheet are vis
 `--output-dir DIR` saves each selected picture as `<ID>.<extension>` and reports `saved_path`, or an `error` for a picture without stored bytes. The JSON receipt must fit `--max-output-bytes` before any pictures are published. Existing files are replaced atomically and the input workbook is never a valid destination. The command re-reads `FILE` (decrypting with `--password-file`) and fails with `changed_input` if its hash differs from the one extraction recorded, or with `input_limit` if it now exceeds the input byte limit. Bytes are saved as stored, except that a BIFF8/Cell8 DIB bitmap gets a BMP file header, a compressed metafile is inflated and a PICT gets its 512-byte file header. The sum of successfully prepared picture files must fit `max_expanded_bytes`, including multiple copies of a stored picture. A picture that would exceed the limit gets an `error`. Exit `2` marks partial extraction or a picture that could not be saved.
 
 `export` writes one line such as `[Image image1 at B3:D6, PNG, 40x25 px: Logo: Company logo]` for every picture. Use its ID with `untack images FILE --image image1 --output-dir DIR` to fetch the file.
+
+## Hyperlinks
+
+```bash
+untack links fixtures/hancell/ledger-native.cell --query 'example.invalid/untack'
+untack links fixtures/synthetic/agent-report.cell --sheet-id sheet:1 --page-size 1
+```
+
+`links FILE` lists saved worksheet hyperlink records in workbook sheet order
+and then saved record order. Each `hyperlink` item cites the workbook hash,
+sheet ID, and saved range. The data carries the saved `target`, `location`,
+`display`, `tooltip`, and relationship ID when present. Destinations are
+returned as text.
+
+`--query TEXT` matches a case-sensitive substring of the saved target,
+location, display, or tooltip before text windowing. An empty query returns
+`empty_query`. `--exclude-hidden` omits hidden sheets and hyperlinks whose
+range contains no visible cell. A selected hidden sheet returns
+`hidden_sheet_excluded`.
+
+Follow `continuation` with the same query, sheet selection, and output options.
+To recover a text window, repeat the selection with `--text-offset` and the
+original `file_hash` as `--expected-file-hash`. The Rust entry point is
+`query::links`.
 
 ## Inspect, find, and read
 

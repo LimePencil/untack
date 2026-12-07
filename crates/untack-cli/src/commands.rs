@@ -84,6 +84,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
         Command::Inspect { file, output, .. }
         | Command::Find { file, output, .. }
         | Command::Read { file, output, .. }
+        | Command::Links { file, output, .. }
         | Command::Charts { file, output, .. }
         | Command::FormulaCaches { file, output, .. } => {
             (file, output.limits.as_ref(), output.max_output_bytes)
@@ -418,6 +419,18 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             &output.into_options(),
             sheet.selector(),
             state.map(Into::into),
+            &limits,
+        ),
+        Command::Links {
+            output,
+            sheet,
+            query,
+            ..
+        } => query::links(
+            workbook,
+            &output.into_options(),
+            sheet.selector(),
+            query.as_deref(),
             &limits,
         ),
         Command::Inspect {

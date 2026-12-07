@@ -146,6 +146,17 @@ pub(crate) enum Command {
         #[command(flatten)]
         output: OutputArgs,
     },
+    /// Read saved worksheet hyperlinks with source citations.
+    Links {
+        file: PathBuf,
+        #[command(flatten)]
+        sheet: SheetArgs,
+        /// Filter the saved target, location, display, and tooltip by a case-sensitive substring.
+        #[arg(long)]
+        query: Option<String>,
+        #[command(flatten)]
+        output: OutputArgs,
+    },
     /// List every sheet's identity, visibility, bounds, and stored record counts.
     Sheets {
         file: PathBuf,
