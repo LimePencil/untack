@@ -1,0 +1,185 @@
+import copy
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from evaluate_retrieval import BM25, Passage, evaluate, retrieval_result
+
+
+class RankingTests(unittest.TestCase):
+    def test_ranking_matches_normalized_latin_and_hangul_and_preserves_tie_order(self):
+        index = BM25(["한글 café", "한글 café", "travel costs"])
+        self.assertEqual(index.rank("한글에서 ＣＡＦE\u0301"), [0, 1])
+        self.assertEqual(index.rank("missing"), [])
+
+    def test_coverage_requires_the_right_workbook_and_sheet_and_all_cells(self):
+        addresses = {"A1", "B1"}
+        passages = [
+            Passage("other", "sheet1", "Ledger", "target", frozenset(addresses)),
+            Passage("expected", "sheet2", "Ledger", "target", frozenset(addresses)),
+            Passage("expected", "sheet1", "Ledger", "target", frozenset({"A1"})),
+            Passage("expected", "sheet1", "Ledger", "target", frozenset({"B1"})),
+        ]
+        result = retrieval_result(passages, [0, 1, 2, 3], "expected", "sheet1", addresses)
+        self.assertEqual(result["rank"], 4)
+        self.assertTrue(result["top5"])
+        self.assertFalse(result["top1"])
+        self.assertEqual(result["missing_addresses_at_5"], [])
+        self.assertEqual(
+            [entry["matched_addresses"] for entry in result["top_results"]],
+            [[], [], ["A1"], ["B1"]],
+        )
+
+        miss = retrieval_result(passages, [0, 1, 2], "expected", "sheet1", addresses)
+        self.assertIsNone(miss["rank"])
+        self.assertEqual(miss["missing_addresses_at_5"], ["B1"])
+
+        late = retrieval_result(passages, [0, 1, 2, 0, 1, 3], "expected", "sheet1", addresses)
+        self.assertEqual(late["rank"], 6)
+        self.assertFalse(late["top5"])
+        self.assertEqual(late["missing_addresses_at_5"], ["B1"])
+
+
+class EvaluationTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        self.binary = root / "untack"
+        self.binary.write_bytes(b"a binary")
+        self.workbook = root / "book.cell"
+        self.workbook.write_bytes(b"an original workbook")
+        self.file_hash = hashlib.sha256(self.workbook.read_bytes()).hexdigest()
+        self.manifest_path = root / "questions.json"
+        self.manifest = {
+            "workbooks": {"book": {"path": str(self.workbook), "sha256": self.file_hash}},
+            "questions": [
+                {
+                    "id": "local-sheet-name", "language": "ko", "query": "보관에서",
+                    "workbook": "book", "sheet_id": "sheet1",
+                    "cells": {"A1": {"kind": "number", "value": 1}},
+                },
+                {
+                    "id": "miss", "language": "en", "query": "unfindable",
+                    "workbook": "book", "sheet_id": "sheet1",
+                    "cells": {"B1": {"kind": "string", "value": "요약"}},
+                },
+            ],
+        }
+        self.chunks = [{
+            "schema_version": 1, "file_hash": self.file_hash,
+            "sheet_id": "sheet1", "sheet_name": "보관", "extraction_status": "partial",
+            "text": "1\t요약",
+            "cells": [{"address": "A1", "text_bytes": [0, 1]}, {"address": "B1", "text_bytes": [2, 8]}],
+        }]
+        self.values = {
+            "A1": {"formula": {"cache": {"value": {"type": "number", "value": 1.0}}},
+                   "stored": {"value": None}},
+            "B1": {"formula": None, "stored": {"value": {"type": "string", "value": "요약"}}},
+        }
+        self.source_overrides = {}
+        self.read_addresses = []
+        self.chunk_exit = 2
+        subprocess_patch = patch("evaluate_retrieval.subprocess.run", side_effect=self.run_cli)
+        subprocess_patch.start()
+        self.addCleanup(subprocess_patch.stop)
+
+    def run_cli(self, args, **_options):
+        self.assertEqual(Path(args[0]), self.binary)
+        if args[1:] == ["--version"]:
+            return subprocess.CompletedProcess(args, 0, b"untack 1.0.0\n", b"")
+        operation, path, *flags = args[1:]
+        self.assertEqual(Path(path), self.workbook)
+        if operation == "chunks":
+            self.assertEqual(flags, [])
+            if self.chunk_exit != 2:
+                return subprocess.CompletedProcess(args, self.chunk_exit, b"", b"cannot open workbook")
+            stdout = "\n".join(json.dumps(row, ensure_ascii=False) for row in self.chunks) + "\n"
+            return subprocess.CompletedProcess(args, 2, stdout.encode("utf-8"), b"")
+
+        self.assertEqual(operation, "read")
+        self.assertIn("--cells-only", flags)
+        self.assertEqual(flags[flags.index("--expected-file-hash") + 1], self.file_hash)
+        self.assertEqual(flags[flags.index("--sheet-id") + 1], "sheet1")
+        address = flags[flags.index("--range") + 1]
+        self.read_addresses.append(address)
+        body = {
+            "schema_version": "untack.query.v1", "operation": "read",
+            "response_status": "complete", "extraction_status": "partial",
+            "continuation": None, "total_items": 1, "file_hash": self.file_hash,
+            "read_scope": {"cells_only": True, "sheet_id": "sheet1", "range": address},
+            "items": [{
+                "kind": "cell",
+                "source": {
+                    "file_hash": self.file_hash, "sheet_id": "sheet1", "range": address,
+                    **self.source_overrides,
+                },
+                "data": {"address": address, **self.values[address]},
+            }],
+        }
+        return subprocess.CompletedProcess(args, 2, json.dumps(body).encode("utf-8"), b"")
+
+    def run_evaluation(self):
+        self.manifest_path.write_text(json.dumps(self.manifest), encoding="utf-8")
+        return evaluate(self.binary, self.manifest_path)
+
+    def test_sheet_name_can_recover_cells_and_zero_scores_stay_misses(self):
+        result = self.run_evaluation()
+        self.assertEqual(result, self.run_evaluation())
+        self.assertEqual(result["overall"]["text_only"], {"found": 0, "top1": 0, "top5": 0})
+        self.assertEqual(result["overall"]["text_and_sheet_name"], {"found": 1, "top1": 1, "top5": 1})
+        self.assertEqual(result["by_language"]["ko"]["text_and_sheet_name"]["top1"], 1)
+        self.assertEqual(result["by_language"]["en"]["text_and_sheet_name"]["found"], 0)
+        self.assertEqual(result["results"][1]["text_and_sheet_name"]["missing_addresses_at_5"], ["B1"])
+        self.assertEqual(result["partial_workbooks"], 1)
+        self.assertEqual(result["verified_cells"], 2)
+        self.assertEqual(result["binary"]["version"], "untack 1.0.0")
+        self.assertEqual(result["binary"]["sha256"], hashlib.sha256(b"a binary").hexdigest())
+        self.assertEqual(result["manifest_sha256"], hashlib.sha256(self.manifest_path.read_bytes()).hexdigest())
+        self.assertEqual(self.read_addresses, ["A1", "B1", "A1", "B1"])
+
+    def test_rejects_a_read_from_the_wrong_workbook_sheet_or_address(self):
+        for field, value in [("file_hash", "different"), ("sheet_id", "sheet2"), ("range", "A2")]:
+            with self.subTest(field=field):
+                self.source_overrides = {field: value}
+                with self.assertRaises(ValueError):
+                    self.run_evaluation()
+
+    def test_rejects_a_wrong_saved_value_even_when_the_query_misses(self):
+        self.values["B1"]["stored"]["value"]["value"] = "wrong"
+        with self.assertRaises(ValueError):
+            self.run_evaluation()
+        self.assertEqual(self.read_addresses, ["A1", "B1"])
+
+    def test_rejects_a_boolean_where_the_manifest_expects_a_number(self):
+        self.values["A1"]["formula"]["cache"]["value"] = {"type": "boolean", "value": True}
+        with self.assertRaises(ValueError):
+            self.run_evaluation()
+
+    def test_rejects_malformed_chunk_spans(self):
+        original = copy.deepcopy(self.chunks)
+        for span in ([3, 8], [2, 9], [8, 2], [2, True]):
+            with self.subTest(span=span):
+                self.chunks = copy.deepcopy(original)
+                self.chunks[0]["cells"][1]["text_bytes"] = span
+                with self.assertRaises(ValueError):
+                    self.run_evaluation()
+
+    def test_rejects_unpinned_workbook_bytes(self):
+        self.workbook.write_bytes(b"changed workbook")
+        with self.assertRaises(ValueError):
+            self.run_evaluation()
+
+    def test_rejects_an_operational_cli_failure(self):
+        self.chunk_exit = 1
+        with self.assertRaises(ValueError):
+            self.run_evaluation()
+        self.assertEqual(self.read_addresses, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
