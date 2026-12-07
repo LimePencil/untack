@@ -45,7 +45,7 @@ Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-
 | --- | --- |
 | `chunks` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range RANGE` (requires a sheet), `--exclude-hidden`, `--include-pictures`, `--chunk-bytes 2048`, `--output PATH`, `--page-size N`, `--continuation TOKEN`, `--expected-file-hash HASH`, `--max-output-bytes 8388608` |
 | `sheets` | `--exclude-hidden`, `--page-size COUNT`, `--continuation TOKEN` (requires `--page-size`), `--max-output-bytes 65536` |
-| `images` | `--sheet NAME_OR_ID` or `--sheet-id ID`, repeatable `--image ID`, `--output-dir DIR`, `--exclude-hidden`, `--max-output-bytes 1048576` |
+| `images` | `--sheet NAME_OR_ID` or `--sheet-id ID`, repeatable `--image ID`, `--expected-file-hash HASH`, `--output-dir DIR`, `--exclude-hidden`, `--max-output-bytes 1048576` |
 | `charts` | Common query flags; optional `--sheet NAME_OR_ID` or `--sheet-id ID` |
 | `links` | Common query flags, optional `--sheet NAME_OR_ID` or `--sheet-id ID`, optional `--query TEXT` |
 | `inspect` | Common query flags below; optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--preview-cells 5`, `--charts`, repeatable `--kind KIND` |
@@ -212,6 +212,11 @@ while resuming. You can change `--max-output-bytes` between pages.
 `--exclude-hidden` omits hidden pictures, pictures on hidden sheets, and pictures
 whose saved anchor contains no visible cell. Pictures with a partly visible
 anchor or no saved anchor remain eligible when the picture and its sheet are visible.
+
+Pass the top-level `file_hash` from a previous listing with
+`--expected-file-hash HASH`. The hash covers the original workbook bytes,
+including the encrypted container when using `--password-file`.
+A mismatch returns `changed_input` before listing or saving any pictures.
 
 `--output-dir DIR` saves each selected picture as `<ID>.<extension>` and reports `saved_path`, or an `error` for a picture without stored bytes. The JSON receipt must fit `--max-output-bytes` before any pictures are published. Existing files are replaced atomically and the input workbook is never a valid destination. The command re-reads `FILE` (decrypting with `--password-file`) and fails with `changed_input` if its hash differs from the one extraction recorded, or with `input_limit` if it now exceeds the input byte limit. Bytes are saved as stored, except that a BIFF8/Cell8 DIB bitmap gets a BMP file header, a compressed metafile is inflated and a PICT gets its 512-byte file header. The sum of successfully prepared picture files must fit `max_expanded_bytes`, including multiple copies of a stored picture. A picture that would exceed the limit gets an `error`. Exit `2` marks partial extraction or a picture that could not be saved.
 

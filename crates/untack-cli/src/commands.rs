@@ -375,10 +375,12 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             file,
             sheet,
             images,
+            expected_file_hash,
             output_dir,
             exclude_hidden,
             ..
         } => {
+            check_expected_file_hash(&workbook.source.sha256, expected_file_hash.as_ref())?;
             let selected = query::select_images(
                 workbook,
                 sheet_id(workbook, &sheet)?,

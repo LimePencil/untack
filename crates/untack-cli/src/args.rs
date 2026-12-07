@@ -124,6 +124,9 @@ pub(crate) enum Command {
         /// Only list this picture ID, for example image3. Repeat the option for more IDs.
         #[arg(long = "image", value_name = "ID")]
         images: Vec<String>,
+        /// Require the SHA-256 of the original workbook bytes to match.
+        #[arg(long, value_name = "HASH")]
+        expected_file_hash: Option<FileHash>,
         /// Save each selected picture as <ID>.<extension> in this directory.
         #[arg(long)]
         output_dir: Option<PathBuf>,

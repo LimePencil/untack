@@ -5,7 +5,8 @@ use serde_json::Value;
 use std::{
     fs,
     io::{Cursor, Write},
-    process::Command,
+    path::Path,
+    process::{Command, Output},
 };
 use support::TestDirectory;
 use zip::{ZipWriter, write::SimpleFileOptions};
@@ -121,6 +122,13 @@ fn sha256(bytes: &[u8]) -> String {
     untack_core::images::sha256_hex(bytes)
 }
 
+fn assert_error(output: Output, code: &str) {
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+    assert_eq!(error["error"]["code"], code, "{error}");
+}
+
 #[test]
 fn images_lists_metadata_without_writing_files() {
     let directory = TestDirectory::new(PREFIX);
@@ -193,6 +201,88 @@ fn images_filters_by_sheet_hidden_state_and_id() {
             String::from_utf8_lossy(&output.stderr)
         );
     }
+}
+
+#[test]
+fn images_pin_listing_and_saving_to_the_original_workbook() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/hancell");
+    let directory = TestDirectory::new(PREFIX);
+    let book = directory.path.join("workbook.cell");
+    fs::copy(fixtures.join("pictures-native.cell"), &book).unwrap();
+    let hash = sha256(&fs::read(&book).unwrap());
+    let output_dir = directory.path.join("out");
+    let destination = output_dir.join("image1.png");
+    let list = || {
+        let mut command = cli();
+        command.arg("images").arg(&book).args(["--image", "image1"]);
+        command
+    };
+    let save = |path: &Path| {
+        let mut command = list();
+        command.arg("--output-dir").arg(path);
+        command
+    };
+
+    let original = list().output().unwrap();
+    let pinned = list()
+        .args(["--expected-file-hash", &hash.to_ascii_uppercase()])
+        .output()
+        .unwrap();
+    assert_eq!(original.status.code(), Some(2));
+    assert_eq!(pinned.status, original.status);
+    assert!(pinned.stderr.is_empty());
+    assert_eq!(pinned.stdout, original.stdout);
+    let inventory: Value = serde_json::from_slice(&pinned.stdout).unwrap();
+    assert_eq!(inventory["file_hash"], hash);
+
+    let original_save = save(&output_dir).output().unwrap();
+    let old_picture = fs::read(&destination).unwrap();
+    assert_eq!(original_save.status.code(), Some(2));
+    assert_eq!(inventory["images"][0]["sha256"], sha256(&old_picture));
+    let pinned_save = save(&output_dir)
+        .args(["--expected-file-hash", &hash])
+        .output()
+        .unwrap();
+    assert_eq!(pinned_save.status, original_save.status);
+    assert!(pinned_save.stderr.is_empty());
+    assert_eq!(pinned_save.stdout, original_save.stdout);
+    assert_eq!(fs::read(&destination).unwrap(), old_picture);
+
+    fs::copy(fixtures.join("picture-formats-native.cell"), &book).unwrap();
+    let (replacement, _) = json_output(&mut list());
+    assert_ne!(replacement["file_hash"], inventory["file_hash"]);
+    assert_eq!(replacement["images"][0]["id"], inventory["images"][0]["id"]);
+    assert_ne!(
+        replacement["images"][0]["sha256"],
+        inventory["images"][0]["sha256"]
+    );
+    let pin = ["--expected-file-hash", &hash];
+    assert_error(list().args(pin).output().unwrap(), "changed_input");
+    assert_error(
+        list()
+            .args(pin)
+            .args(["--sheet", "Missing"])
+            .output()
+            .unwrap(),
+        "changed_input",
+    );
+    assert_error(
+        save(&output_dir).args(pin).output().unwrap(),
+        "changed_input",
+    );
+    assert_eq!(fs::read(&destination).unwrap(), old_picture);
+    assert_eq!(fs::read_dir(&output_dir).unwrap().count(), 1);
+
+    let missing = directory.path.join("missing");
+    assert_error(save(&missing).args(pin).output().unwrap(), "changed_input");
+    assert_error(
+        save(&missing)
+            .args(["--expected-file-hash", "bad-hash"])
+            .output()
+            .unwrap(),
+        "invalid_arguments",
+    );
+    assert!(!missing.exists());
 }
 
 #[test]
@@ -475,29 +565,41 @@ fn images_exclude_fully_hidden_anchors_from_listing_and_saving() {
 }
 
 #[test]
-fn images_saves_from_a_password_protected_workbook() {
+fn images_saves_from_a_password_protected_workbook_with_its_original_hash() {
     let directory = TestDirectory::new(PREFIX);
     let secret = "S3cret";
     let encrypted = directory.path.join("locked.xlsx");
-    fs::write(
-        &encrypted,
-        msoffice_crypto::encrypt_ooxml(&workbook(), secret).unwrap(),
-    )
-    .unwrap();
+    let clear = workbook();
+    let original = msoffice_crypto::encrypt_ooxml(&clear, secret).unwrap();
+    let original_hash = sha256(&original);
+    fs::write(&encrypted, original).unwrap();
     let password_file = directory.path.join("password.txt");
     fs::write(&password_file, secret).unwrap();
     let output_dir = directory.path.join("out");
-    let (saved, _) = json_output(
-        cli()
+    let save = || {
+        let mut command = cli();
+        command
             .arg("--password-file")
             .arg(&password_file)
             .arg("images")
             .arg(&encrypted)
             .args(["--image", "image1", "--output-dir"])
-            .arg(&output_dir),
-    );
+            .arg(&output_dir);
+        command
+    };
+    let (saved, _) = json_output(save().args(["--expected-file-hash", &original_hash]));
+    assert_eq!(saved["file_hash"], original_hash);
     assert_eq!(saved["images"][0]["sha256"], sha256(&png()));
-    assert_eq!(fs::read(output_dir.join("image1.png")).unwrap(), png());
+    let picture = output_dir.join("image1.png");
+    assert_eq!(fs::read(&picture).unwrap(), png());
+    assert_error(
+        save()
+            .args(["--expected-file-hash", &sha256(&clear)])
+            .output()
+            .unwrap(),
+        "changed_input",
+    );
+    assert_eq!(fs::read(picture).unwrap(), png());
 }
 
 #[test]
