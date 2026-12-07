@@ -7,10 +7,15 @@ from pathlib import Path
 from shutil import copy, make_archive, unpack_archive
 import subprocess
 from tempfile import TemporaryDirectory
+from typing import NamedTuple
 
 
 ROOT = Path(__file__).resolve().parents[1]
+SETTLEMENT_FIXTURE = ROOT / "fixtures/synthetic/settlement.cell"
 NATIVE_FIXTURE = ROOT / "fixtures/hancell/linked-report-native.cell"
+WASI_TARGET = "wasm32-wasip1"
+WASI_MODULE = "untack_markdown.wasm"
+WASI_LAUNCHERS = ("untack.mjs", "spreadsheet.mjs")
 LINUX_RUNTIME_IMAGES = {
     "x86_64-unknown-linux-gnu": (
         "ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb",
@@ -20,6 +25,27 @@ LINUX_RUNTIME_IMAGES = {
         "almalinux:8@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342",
     ),
 }
+
+
+class ReleaseLayout(NamedTuple):
+    root: str
+    suffix: str
+    executable: str
+
+    @property
+    def archive_name(self) -> str:
+        return self.root + self.suffix
+
+    @property
+    def archive_format(self) -> str:
+        return "zip" if self.suffix == ".zip" else "gztar"
+
+
+def release_layout(version: str, target: str) -> ReleaseLayout:
+    root = f"untack-v{version}-{target}"
+    if "windows" in target:
+        return ReleaseLayout(root, ".zip", "untack.exe")
+    return ReleaseLayout(root, ".tar.gz", "untack.wasm" if target == WASI_TARGET else "untack")
 
 
 def cargo(*args):
@@ -119,29 +145,27 @@ def main():
     parser.add_argument("--verify-linux-runtime", action="store_true",
                         help="also verify the extracted Linux x86-64 archive in Docker")
     args = parser.parse_args()
-    wasm = args.target == "wasm32-wasip1"
+    wasm = args.target == WASI_TARGET
     if wasm != (args.wasm_module is not None):
         parser.error("--wasm-module is required for wasm32-wasip1 and only accepted for that target")
     if args.verify_linux_runtime and args.target not in LINUX_RUNTIME_IMAGES:
         parser.error("--verify-linux-runtime requires a Linux x86-64 release target")
     metadata = json.loads(cargo("metadata", "--locked", "--no-deps", "--format-version", "1"))
     version = next(pkg["version"] for pkg in metadata["packages"] if pkg["name"] == "untack-cli")
-    windows = "windows" in args.target
-    exe = "untack.wasm" if wasm else "untack.exe" if windows else "untack"
+    layout = release_layout(version, args.target)
     packages_to_ship = ["untack-cli", "untack-wasm"] if wasm else ["untack-cli"]
-    name = f"untack-v{version}-{args.target}"
     args.output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory() as tmp:
-        folder = Path(tmp) / name
+        folder = Path(tmp) / layout.root
         folder.mkdir()
-        copy(args.binary, folder / exe)
+        copy(args.binary, folder / layout.executable)
         copy(ROOT / "LICENSE", folder)
         copy(ROOT / "CHANGELOG.md", folder)
-        copy(ROOT / "fixtures/synthetic/settlement.cell", folder)
+        copy(SETTLEMENT_FIXTURE, folder)
         if wasm:
-            copy(args.wasm_module, folder / "untack_markdown.wasm")
-            copy(ROOT / "crates/untack-wasm/untack.mjs", folder)
-            copy(ROOT / "crates/untack-wasm/spreadsheet.mjs", folder)
+            copy(args.wasm_module, folder / WASI_MODULE)
+            for launcher in WASI_LAUNCHERS:
+                copy(ROOT / "crates/untack-wasm" / launcher, folder)
             copy(ROOT / "docs/WASM.md", folder / "README.md")
         else:
             copy(NATIVE_FIXTURE, folder)
@@ -150,19 +174,19 @@ def main():
         if args.target == "x86_64-unknown-linux-musl":
             copy(ROOT / "third_party/MUSL-1.2.5-COPYRIGHT.txt", folder)
         copy_dependency_licenses(args.target, folder / "licenses", packages_to_ship)
-        archive = make_archive(str(args.output.resolve() / name), "zip" if windows else "gztar",
-                               root_dir=tmp, base_dir=name)
+        archive = make_archive(str(args.output.resolve() / layout.root), layout.archive_format,
+                               root_dir=tmp, base_dir=layout.root)
         extracted = Path(tmp) / "extracted"
         unpack_archive(archive, extracted)
         if wasm:
-            subprocess.run(["node", ROOT / "scripts/check_wasm_release.mjs", extracted / name,
+            subprocess.run(["node", ROOT / "scripts/check_wasm_release.mjs", extracted / layout.root,
                             version], check=True)
         else:
-            verify_archive(extracted / name, exe, version)
+            verify_archive(extracted / layout.root, layout.executable, version)
             if args.verify_linux_runtime:
                 for image in LINUX_RUNTIME_IMAGES[args.target]:
-                    print(f"Verifying {name} in {image}", flush=True)
-                    verify_archive(extracted / name, exe, version, linux_image=image)
+                    print(f"Verifying {layout.root} in {image}", flush=True)
+                    verify_archive(extracted / layout.root, layout.executable, version, linux_image=image)
     print(archive)
 
 

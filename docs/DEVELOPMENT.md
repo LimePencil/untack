@@ -141,6 +141,26 @@ python3 scripts/package_release.py --target "$target" \
   --verify-linux-runtime
 ```
 
-Download all five archives from that run. Attach them and their SHA-256
-checksums to a GitHub release draft that targets the same commit. Keep the draft
-until the release is ready to publish.
+Check out the commit you intend to release. Set `run_id` to the **Release
+builds** run ID and `version` to the workspace version without the `v` prefix.
+The commands below download artifacts only if the run succeeded and its head
+matches the checkout.
+
+```bash
+run_id=123456789
+version=0.1.6
+release_dir="data/release-v$version-$run_id"
+checkout_sha=$(git rev-parse HEAD)
+run_head=$(gh run view "$run_id" --json headSha,conclusion --jq '.headSha + " " + .conclusion')
+test -n "$checkout_sha" && test "$run_head" = "$checkout_sha success" &&
+  mkdir -p data && mkdir "$release_dir" &&
+  gh run download "$run_id" --dir "$release_dir/downloads" &&
+  python3 scripts/stage_release.py --version "$version" \
+    --artifacts "$release_dir/downloads" --output "$release_dir/assets"
+```
+
+The staging command checks the archive and executable names, the bundled
+workbooks, and the release text against the checkout. It copies the five
+archives and writes `SHA256SUMS` in the new `assets` directory. Attach those
+six files to a GitHub release draft that targets the same commit. Keep the
+draft until the release is ready to publish.

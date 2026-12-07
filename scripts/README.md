@@ -14,6 +14,7 @@ script. Use `--binary` to select a different build. See
 | Documentation links | `check_docs.py` | Checks local file targets in maintained guides; ignores external URLs, heading fragments and optional private evidence links. Historical reports are excluded. |
 | Authored fixtures | `generate_fixtures.py`, `generate_followup_fixtures.py`, `check_fixtures.py` | Use `--check` on generators to verify committed bytes without rewriting fixtures. |
 | Original acquisition | `acquire_fixtures.py` | `--check` validates local availability/hashes; `--fetch ID` explicitly downloads a pinned original. |
+| Release archives | `package_release.py`, `stage_release.py` | Package one build, or validate all five downloaded artifacts and stage the archives with `SHA256SUMS`. See the [release procedure](../docs/DEVELOPMENT.md#prepare-release-archives). |
 | Release validation | `validate_release.py` | Fixture facts, CLI workflows, resource stress, original corpus and installation modes. Consult `--help` for mode/input requirements. |
 | Full-model comparison | `compare_full_models.py` | Compare complete extraction responses from two binaries. Check source hashes and exit status. Keep changed responses for review. |
 | Native source proof | `verify_native_sources.py` | Checks native comment text/run framing against original bytes; historical FONT associations are no longer projected. |
