@@ -40,16 +40,20 @@ def terms(text):
             yield word
 
 
+def idf_weights(document_count, document_frequencies):
+    return {
+        term: math.log1p((document_count - count + 0.5) / (count + 0.5))
+        for term, count in document_frequencies.items()
+    }
+
+
 class BM25:
     def __init__(self, texts):
         self.frequencies = [Counter(terms(text)) for text in texts]
         self.lengths = [sum(counts.values()) for counts in self.frequencies]
         self.average_length = sum(self.lengths) / (len(self.lengths) or 1)
         document_counts = Counter(term for counts in self.frequencies for term in counts)
-        self.weights = {
-            term: math.log1p((len(self.frequencies) - count + 0.5) / (count + 0.5))
-            for term, count in document_counts.items()
-        }
+        self.weights = idf_weights(len(self.frequencies), document_counts)
 
     def rank(self, query):
         query_terms = [term for term in dict.fromkeys(terms(query)) if term in self.weights]
@@ -63,6 +67,42 @@ class BM25:
                 frequency = counts[term]
                 if frequency:
                     score += self.weights[term] * frequency * (K1 + 1) / (frequency + normalization)
+            if score > 0:
+                scores.append((-score, index))
+        scores.sort()
+        return [index for _, index in scores]
+
+
+class BM25F:
+    """Apply BM25 saturation once to the sum of normalized field frequencies."""
+
+    def __init__(self, documents):
+        self.frequencies = [
+            tuple(Counter(terms(text)) for text in fields)
+            for fields in documents
+        ]
+        lengths = [tuple(sum(counts.values()) for counts in fields) for fields in self.frequencies]
+        document_count = len(lengths)
+        averages = [sum(column) / document_count or 1 for column in zip(*lengths)]
+        self.normalizers = [
+            tuple(1 - B + B * length / average for length, average in zip(row, averages))
+            for row in lengths
+        ]
+        document_counts = Counter(
+            term for fields in self.frequencies for term in set().union(*fields)
+        )
+        self.weights = idf_weights(document_count, document_counts)
+
+    def rank(self, query):
+        query_terms = [term for term in dict.fromkeys(terms(query)) if term in self.weights]
+        if not query_terms:
+            return []
+        scores = []
+        for index, (fields, normalizers) in enumerate(zip(self.frequencies, self.normalizers)):
+            score = 0.0
+            for term in query_terms:
+                frequency = sum(counts[term] / norm for counts, norm in zip(fields, normalizers))
+                score += self.weights[term] * frequency * (K1 + 1) / (frequency + K1)
             if score > 0:
                 scores.append((-score, index))
         scores.sort()
@@ -212,7 +252,10 @@ def summarize(results, variants):
     }
 
 
-def evaluate(binary, manifest_path, *, include_workbook_names=False, chunk_bytes=None):
+def evaluate(
+    binary, manifest_path, *, include_workbook_names=False, chunk_bytes=None,
+    compare_separate_fields=False,
+):
     if chunk_bytes is not None and (type(chunk_bytes) is not int or chunk_bytes < 4):
         raise ValueError("--chunk-bytes must be an integer of at least 4")
     binary = binary.resolve()
@@ -249,12 +292,23 @@ def evaluate(binary, manifest_path, *, include_workbook_names=False, chunk_bytes
         "text_only": BM25(passage.text for passage in passages),
         "text_and_sheet_name": BM25(f"{passage.text}\n{passage.sheet_name}" for passage in passages),
     }
-    if include_workbook_names:
+    if include_workbook_names or compare_separate_fields:
         indexes["text_and_sheet_and_workbook_name"] = BM25(
             f"{passage.text}\n{passage.sheet_name}\n{stem}"
             for stem, records in passages_by_workbook
             for passage in records
         )
+    ranking = {"algorithm": "BM25", "k1": K1, "b": B}
+    if compare_separate_fields:
+        indexes["separate_fields"] = BM25F(
+            (passage.text, passage.sheet_name, stem)
+            for stem, records in passages_by_workbook
+            for passage in records
+        )
+        ranking["separate_fields"] = {
+            "algorithm": "BM25F",
+            "weights": {"text": 1, "sheet_name": 1, "workbook_stem": 1},
+        }
     results = []
     by_language = {}
     question_ids = set()
@@ -296,7 +350,7 @@ def evaluate(binary, manifest_path, *, include_workbook_names=False, chunk_bytes
         "schema_version": "untack.retrieval_evaluation.v1",
         "binary": {"sha256": binary_hash, "version": version.strip()},
         "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
-        "ranking": {"algorithm": "BM25", "k1": K1, "b": B},
+        "ranking": ranking,
         "workbooks": workbooks,
         "partial_workbooks": sum(workbook["partial"] for workbook in workbooks.values()),
         **({"chunk_bytes": chunk_bytes} if chunk_bytes is not None else {}),
@@ -314,11 +368,13 @@ def main():
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST, help="question manifest JSON")
     parser.add_argument("--include-workbook-names", action="store_true",
                         help="compare a third index that also includes workbook filename stems")
+    parser.add_argument("--compare-separate-fields", action="store_true",
+                        help="compare concatenated filename context with separate-field BM25F")
     parser.add_argument("--chunk-bytes", type=int, help="maximum UTF-8 passage bytes (minimum 4)")
     args = parser.parse_args()
     try:
         result = evaluate(args.binary, args.manifest, include_workbook_names=args.include_workbook_names,
-                          chunk_bytes=args.chunk_bytes)
+                          chunk_bytes=args.chunk_bytes, compare_separate_fields=args.compare_separate_fields)
     except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Retrieval evaluation failed: {error}\n")
     print(json.dumps(result, ensure_ascii=True, indent=2))

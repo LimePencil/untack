@@ -32,9 +32,10 @@ See the [HanCell fixture notes](../fixtures/hancell/README.md) and the
 Each comparison indexes the same corpus. One index uses the passage `text`.
 The other adds the sheet name to the passage `text`. Pass
 `--include-workbook-names` to add a third index that also appends the input
-filename stem. All indexes include hidden sheets and use BM25 with normalized
-words and Korean syllable bigrams. The ranker receives the question text. The
-manifest's expected workbook, sheet, and cells go to the scorer only.
+filename stem. Pass `--compare-separate-fields` to include both filename arms.
+All indexes include hidden sheets and use normalized words and Korean syllable
+bigrams. The ranker receives the question text. The manifest's expected
+workbook, sheet, and cells go to the scorer only.
 
 Use `--chunk-bytes N` to set the maximum UTF-8 text bytes per passage across
 all indexes. The minimum is 4. The report records an explicit choice as
@@ -105,3 +106,40 @@ two.
 
 This small comparison measures retrieval for questions that explicitly name
 one of several similar workbooks.
+
+## Separate field lengths
+
+The `separate_fields` arm uses BM25F with passage text, sheet name, and
+filename stem as three equally weighted fields. It normalizes each term
+frequency against its field's average length across passages with `b = 0.75`.
+It sums those frequencies before applying BM25 saturation with `k1 = 1.2`.
+Document frequency counts the passage once whenever any field contains the
+term.
+
+Set `UNTACK_016` to the executable from the published Untack 0.1.6 archive.
+Run the comparison at each of the tested passage sizes.
+
+```bash
+mkdir -p data/retrieval
+for chunk_bytes in 2048 512 128; do
+  python3 scripts/evaluate_retrieval.py --binary "$UNTACK_016" \
+    --manifest fixtures/retrieval_workbook_name_questions.json \
+    --compare-separate-fields --chunk-bytes "$chunk_bytes" \
+    > "data/retrieval/workbook-name-fields-$chunk_bytes.json"
+done
+```
+
+The evaluation verified all 14 expected cell reads for the eight workbook-name
+questions at each passage size.
+
+| Passage bytes | Concatenated top one | Separate fields top one | Concatenated top five | Separate fields top five |
+| ---: | ---: | ---: | ---: | ---: |
+| 2,048 | 4 | 8 | 8 | 8 |
+| 512 | 4 | 8 | 8 | 8 |
+| 128 | 3 | 5 | 6 | 8 |
+
+On the 26 default-manifest questions, the two filename arms returned the same
+rank for every question at all three sizes. Both ranked 26 questions first at
+2,048 bytes, 25 at 512 bytes, and 23 at 128 bytes. Both reached all 26 answers
+within five passages at each size. These results cover the two pinned
+manifests.

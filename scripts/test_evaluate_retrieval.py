@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from evaluate_retrieval import BM25, Passage, evaluate, retrieval_result
+from evaluate_retrieval import BM25, BM25F, Passage, evaluate, retrieval_result
 
 
 class RankingTests(unittest.TestCase):
@@ -15,6 +15,27 @@ class RankingTests(unittest.TestCase):
         index = BM25(["한글 café", "한글 café", "travel costs"])
         self.assertEqual(index.rank("한글에서 ＣＡＦE\u0301"), [0, 1])
         self.assertEqual(index.rank("missing"), [])
+
+    def test_field_lengths_change_rank_even_when_concatenated_text_ties(self):
+        documents = [
+            ("filler filler filler filler", "ledger target", "workbook"),
+            ("target filler filler filler filler", "ledger", "workbook"),
+        ]
+        self.assertEqual(BM25(" ".join(fields) for fields in documents).rank("target"), [0, 1])
+        self.assertEqual(BM25F(documents).rank("target"), [1, 0])
+
+    def test_field_scores_saturate_after_summing_and_use_document_frequency(self):
+        index = BM25F([
+            ("target filler filler filler",) * 3,
+            ("target target target target", "filler filler filler filler", "filler filler filler filler"),
+        ])
+        self.assertEqual(index.rank("target target"), [1, 0])
+
+    def test_separate_fields_use_the_shared_tokenizer_and_handle_empty_fields(self):
+        index = BM25F([("한글 café", "", ""), ("한글 café", "", ""), ("travel costs", "", "")])
+        self.assertEqual(index.rank("한글에서 ＣＡＦE\u0301"), [0, 1])
+        self.assertEqual(index.rank("missing"), [])
+        self.assertEqual(BM25F([]).rank("한글"), [])
 
     def test_coverage_requires_the_right_workbook_and_sheet_and_all_cells(self):
         addresses = {"A1", "B1"}
@@ -166,6 +187,7 @@ class EvaluationTests(unittest.TestCase):
         self.expected_chunk_args = ["--chunk-bytes", "64"]
         base = self.run_evaluation(chunk_bytes=64)
         result = self.run_evaluation(include_workbook_names=True, chunk_bytes=64)
+        compared = self.run_evaluation(compare_separate_fields=True, chunk_bytes=64)
 
         arm = "text_and_sheet_and_workbook_name"
         rows = result["results"]
@@ -176,8 +198,20 @@ class EvaluationTests(unittest.TestCase):
                 [passage["file_hash"] for passage in row[arm]["top_results"]],
                 [other_hash, self.file_hash],
             )
-        self.assertEqual(self.chunk_calls, [self.workbook, other, self.workbook, other])
+        self.assertEqual(self.chunk_calls, [self.workbook, other] * 3)
         self.assertEqual(result["chunk_bytes"], 64)
+        self.assertEqual(list(compared["overall"]), [*result["overall"], "separate_fields"])
+        self.assertEqual(
+            compared["ranking"].pop("separate_fields"),
+            {"algorithm": "BM25F", "weights": {"text": 1, "sheet_name": 1, "workbook_stem": 1}},
+        )
+        self.assertEqual(compared["overall"].pop("separate_fields"), {"found": 2, "top1": 1, "top5": 2})
+        self.assertEqual(compared["by_language"]["ko"].pop("separate_fields")["top1"], 1)
+        self.assertEqual(
+            [row.pop("separate_fields")["rank"] for row in compared["results"]],
+            [2, 1],
+        )
+        self.assertEqual(compared, result)
         self.assertEqual(result["overall"].pop(arm), {"found": 2, "top1": 1, "top5": 2})
         self.assertEqual(result["by_language"]["ko"].pop(arm)["top1"], 1)
         for row in rows:
