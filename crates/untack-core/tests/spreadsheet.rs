@@ -1,4 +1,5 @@
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     fmt::Write as _,
     io::{Cursor, Read, Write},
@@ -111,8 +112,10 @@ fn sheet_limit_bounds_extraction_before_the_canonical_sheet_ceiling() {
         sheet_limit: NonZeroU32::new(100),
         ..OpenOptions::default()
     };
+    let expected_hash = hex::encode(Sha256::digest(&input));
     let book = spreadsheet::extract_bytes_with_options(input, &limits, options.clone()).unwrap();
     let view = projection(&book, Selection::default());
+    assert_eq!(view["file_hash"], expected_hash);
     assert_eq!(view["sheet_count"], 100);
     assert_eq!(view["sheets"].as_array().unwrap().len(), 100);
     assert_eq!(view["sheets"][99]["cells"][0][2], "7");
@@ -164,6 +167,7 @@ fn recovery_keeps_failed_slots_and_does_not_publish_partly_parsed_rows() {
         let limits = Limits::default();
         assert!(extract::extract_bytes(input.clone(), &limits).is_err());
         assert!(spreadsheet::extract_bytes(input.clone(), &limits, false).is_err());
+        let expected_hash = hex::encode(Sha256::digest(&input));
         let book = spreadsheet::extract_bytes_with_options(
             input,
             &limits,
@@ -174,6 +178,7 @@ fn recovery_keeps_failed_slots_and_does_not_publish_partly_parsed_rows() {
         )
         .unwrap();
         let view = projection(&book, Selection::default());
+        assert_eq!(view["file_hash"], expected_hash);
         assert_eq!(view["sheet_count"], 3);
         assert_eq!(view["extraction_status"], "partial");
         assert_eq!(view["sheets"][1]["name"], "Sheet2");
@@ -1006,8 +1011,41 @@ fn metadata_and_cell_windows_keep_distinct_blank_and_unstored_coordinates() {
 }
 
 #[test]
+fn compact_projections_distinguish_workbooks_with_the_same_sheet_ids() {
+    let limits = Limits::default();
+    let metadata = |input: &[u8]| {
+        let expected_hash = hex::encode(Sha256::digest(input));
+        let snapshot = spreadsheet::extract_bytes(input.to_vec(), &limits, false).unwrap();
+        assert_eq!(
+            projection(&snapshot, Selection::default())["file_hash"],
+            expected_hash
+        );
+        let metadata = projection(
+            &snapshot,
+            Selection {
+                mode: ProjectionMode::Metadata,
+                ..Selection::default()
+            },
+        );
+        assert_eq!(metadata["file_hash"], expected_hash);
+        metadata
+    };
+    let first = metadata(include_bytes!(
+        "../../../fixtures/synthetic/settlement.cell"
+    ));
+    let second = metadata(include_bytes!(
+        "../../../fixtures/synthetic/sparse-bounds.cell"
+    ));
+    for index in 0..2 {
+        assert_eq!(first["sheets"][index]["id"], second["sheets"][index]["id"]);
+    }
+    assert_ne!(first["file_hash"], second["file_hash"]);
+}
+
+#[test]
 fn column_windows_recover_sparse_cells_with_original_coordinates() {
     let input = include_bytes!("../../../fixtures/synthetic/cell-semantics.cell");
+    let expected_hash = hex::encode(Sha256::digest(input));
     let mut limits = Limits::default();
     let snapshot = spreadsheet::extract_bytes(input.to_vec(), &limits, false).unwrap();
     let selection = Selection {
@@ -1017,6 +1055,7 @@ fn column_windows_recover_sparse_cells_with_original_coordinates() {
         mode: ProjectionMode::Cells,
     };
     let full = projection(&snapshot, selection);
+    assert_eq!(full["file_hash"], expected_hash);
     let left = snapshot
         .bounded_json_in_columns(selection, 1..=3, &limits)
         .unwrap();
@@ -1027,6 +1066,7 @@ fn column_windows_recover_sparse_cells_with_original_coordinates() {
     let right_view: Value = serde_json::from_slice(&right).unwrap();
     let cells = full["sheets"][0]["cells"].as_array().unwrap();
     for (range, view) in [(1..=3, left_view), (4..=16_384, right_view)] {
+        assert_eq!(view["file_hash"], expected_hash);
         let expected: Vec<_> = cells
             .iter()
             .filter(|cell| range.contains(&cell[1].as_u64().unwrap()))
