@@ -44,42 +44,46 @@ impl CellAddress {
     }
     fn parse_with_bounds(value: &str, clip: bool) -> Result<Self, AddressError> {
         let bytes = value.as_bytes();
-        let mut index = usize::from(bytes.first() == Some(&b'$'));
-        let column_start = index;
-        let mut column = 0_u32;
-        while let Some(byte) = bytes.get(index).filter(|byte| byte.is_ascii_alphabetic()) {
-            column = column * 26 + u32::from(byte.to_ascii_uppercase() - b'A' + 1);
-            if column > MAX_COLUMNS {
-                if !clip {
-                    return Err(AddressError::OutOfBounds);
-                }
-                column = MAX_COLUMNS;
-            }
-            index += 1;
-        }
-        if index == column_start {
-            return Err(AddressError::InvalidSyntax);
-        }
-        if bytes.get(index) == Some(&b'$') {
-            index += 1;
-        }
-        let row_bytes = &bytes[index..];
-        if row_bytes.is_empty() || row_bytes[0] == b'0' || !row_bytes.iter().all(u8::is_ascii_digit)
-        {
-            return Err(AddressError::InvalidSyntax);
-        }
-        let mut row = 0_u32;
-        for byte in row_bytes {
-            row = row * 10 + u32::from(byte - b'0');
-            if row > MAX_ROWS {
-                if !clip {
-                    return Err(AddressError::OutOfBounds);
-                }
-                row = MAX_ROWS;
-            }
-        }
+        let (column, suffix) = parse_column(bytes.strip_prefix(b"$").unwrap_or(bytes), clip)?;
+        let row = parse_row(suffix.strip_prefix(b"$").unwrap_or(suffix), clip)?;
         Ok(Self { row, column })
     }
+}
+
+fn parse_column(bytes: &[u8], clip: bool) -> Result<(u32, &[u8]), AddressError> {
+    let mut index = 0;
+    let mut column = 0_u32;
+    while let Some(byte) = bytes.get(index).filter(|byte| byte.is_ascii_alphabetic()) {
+        column = column * 26 + u32::from(byte.to_ascii_uppercase() - b'A' + 1);
+        if column > MAX_COLUMNS {
+            if !clip {
+                return Err(AddressError::OutOfBounds);
+            }
+            column = MAX_COLUMNS;
+        }
+        index += 1;
+    }
+    if index == 0 {
+        return Err(AddressError::InvalidSyntax);
+    }
+    Ok((column, &bytes[index..]))
+}
+
+fn parse_row(bytes: &[u8], clip: bool) -> Result<u32, AddressError> {
+    if bytes.is_empty() || bytes[0] == b'0' || !bytes.iter().all(u8::is_ascii_digit) {
+        return Err(AddressError::InvalidSyntax);
+    }
+    let mut row = 0_u32;
+    for byte in bytes {
+        row = row * 10 + u32::from(byte - b'0');
+        if row > MAX_ROWS {
+            if !clip {
+                return Err(AddressError::OutOfBounds);
+            }
+            row = MAX_ROWS;
+        }
+    }
+    Ok(row)
 }
 
 impl FromStr for CellAddress {
@@ -133,6 +137,43 @@ pub struct CellRange {
 }
 
 impl CellRange {
+    /// Parse a user selection. Whole rows and columns expand to worksheet bounds.
+    /// The resulting range serializes as ordinary A1 endpoints.
+    pub fn parse_selection(value: &str) -> Result<Self, AddressError> {
+        if let Some((start, end)) = value.split_once(':') {
+            let start = start.strip_prefix('$').unwrap_or(start).as_bytes();
+            let end = end.strip_prefix('$').unwrap_or(end).as_bytes();
+            if start.is_empty() || end.is_empty() {
+                return value.parse();
+            }
+            if start.iter().chain(end).all(u8::is_ascii_alphabetic) {
+                return Self::new(
+                    CellAddress {
+                        row: 1,
+                        column: parse_column(start, false)?.0,
+                    },
+                    CellAddress {
+                        row: MAX_ROWS,
+                        column: parse_column(end, false)?.0,
+                    },
+                );
+            }
+            if start.iter().chain(end).all(u8::is_ascii_digit) {
+                return Self::new(
+                    CellAddress {
+                        row: parse_row(start, false)?,
+                        column: 1,
+                    },
+                    CellAddress {
+                        row: parse_row(end, false)?,
+                        column: MAX_COLUMNS,
+                    },
+                );
+            }
+        }
+        value.parse()
+    }
+
     pub fn new(start: CellAddress, end: CellAddress) -> Result<Self, AddressError> {
         if start.row > end.row || start.column > end.column {
             return Err(AddressError::ReversedRange);
@@ -343,6 +384,62 @@ mod tests {
         let single: CellRange = "A1:A1".parse().unwrap();
         assert!(single.is_single());
         assert_eq!(single.to_string(), "A1");
+    }
+
+    #[test]
+    fn axis_selections_expand_and_keep_strict_range_parsing() {
+        for (input, expanded) in [
+            ("B:D", "B1:D1048576"),
+            ("$b:$d", "B1:D1048576"),
+            ("$XFD:XFD", "XFD1:XFD1048576"),
+            ("4:7", "A4:XFD7"),
+            ("$4:$7", "A4:XFD7"),
+            ("1048576:1048576", "A1048576:XFD1048576"),
+        ] {
+            let selection = CellRange::parse_selection(input).unwrap();
+            assert_eq!(selection, expanded.parse().unwrap());
+            assert_eq!(serde_json::to_value(selection).unwrap(), expanded);
+            assert!(input.parse::<CellRange>().is_err());
+            assert!(serde_json::from_value::<CellRange>(serde_json::json!(input)).is_err());
+        }
+    }
+
+    #[test]
+    fn axis_selections_reject_mixed_reversed_and_out_of_bounds_inputs() {
+        for input in [
+            "B",
+            "4",
+            "B:",
+            ":4",
+            "A:4",
+            "B1:D",
+            "A:4:7",
+            "'Sheet'!A:A",
+            "1:2,3:4",
+            "0:1",
+            "01:2",
+            "$$A:B",
+        ] {
+            assert_eq!(
+                CellRange::parse_selection(input),
+                Err(AddressError::InvalidSyntax),
+                "{input}"
+            );
+        }
+        for input in ["D:B", "7:4"] {
+            assert_eq!(
+                CellRange::parse_selection(input),
+                Err(AddressError::ReversedRange),
+                "{input}"
+            );
+        }
+        for input in ["A:XFE", "1:1048577", "A:ZZZZZZZZZZ", "1:999999999999999"] {
+            assert_eq!(
+                CellRange::parse_selection(input),
+                Err(AddressError::OutOfBounds),
+                "{input}"
+            );
+        }
     }
 
     #[test]
