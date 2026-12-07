@@ -168,6 +168,12 @@ The function accepts the same byte inputs as structured extraction. It returns
 saved cell content as Markdown and reports `complete_for_supported_scope` or
 `partial`. Failed extraction throws an error.
 
+Markdown output is limited to 8 MiB by default. Pass `{ maxOutputBytes }` as
+the second argument to set a limit from 1 byte up to 64 MiB. The limit counts
+the exact UTF-8 bytes of the Markdown document. If the document exceeds the
+limit, the function throws an error with `code: 'output_limit'`. The default
+input and processing limits still apply.
+
 ## Run the WASI CLI
 
 The archive also contains `untack.wasm` for WASI Preview 1 runtimes. Give the

@@ -83,9 +83,23 @@ try {
   assert.equal(partial.extractionStatus, 'partial');
   assert.match(partial.markdown, /Ordinary worksheet value/);
   assert.match(partial.markdown, /한글 🚀/);
+  const markdownBytes = Buffer.byteLength(partial.markdown, 'utf8');
+  assert.ok(markdownBytes > partial.markdown.length);
+  assert.deepEqual(exportMarkdown(cell8, { maxOutputBytes: markdownBytes }), partial);
+  assert.throws(() => exportMarkdown(cell8, { maxOutputBytes: markdownBytes - 1 }), {
+    code: 'output_limit',
+  });
+  assert.throws(() => exportMarkdown(cell8, { maxOutputBytes: 1 }), { code: 'output_limit' });
   assert.throws(() => exportMarkdown('settlement.cell'), TypeError);
-  assert.throws(() => exportMarkdown(Buffer.from('invalid workbook')), Error);
+  assert.throws(
+    () => exportMarkdown(Buffer.from('invalid workbook')),
+    error => error.constructor === Error && error.code === undefined,
+  );
   assert.equal(exportMarkdown(settlementBytes).markdown, settlement.stdout);
+  assert.equal(
+    exportMarkdown(settlementBytes, { maxOutputBytes: 64 * 1024 * 1024 }).markdown,
+    settlement.stdout,
+  );
   const extractWorkbook = await loadUntackWorkbook();
   const extractSpreadsheet = await loadUntackSpreadsheet();
   const evidence = await cli(['extract', '/workbooks/settlement.cell']);
@@ -189,16 +203,24 @@ try {
   const { instance } = await WebAssembly.instantiate(reactor, wasi.getImportObject());
   wasi.initialize(instance);
   const wasm = instance.exports;
-  function stageWorkbook() {
-    const pointer = wasm.input_buffer(settlementBytes.byteLength) >>> 0;
+  function stageWorkbook(bytes = settlementBytes) {
+    const pointer = wasm.input_buffer(bytes.byteLength) >>> 0;
     assert.notEqual(pointer, 0);
-    new Uint8Array(wasm.memory.buffer, pointer, settlementBytes.byteLength).set(settlementBytes);
+    new Uint8Array(wasm.memory.buffer, pointer, bytes.byteLength).set(bytes);
   }
   function stageArchive() {
     const pointer = wasm.alloc_spreadsheet_sheets(1) >>> 0;
     assert.notEqual(pointer, 0);
     new DataView(wasm.memory.buffer).setUint32(pointer, 1, true);
   }
+  stageWorkbook(cell8);
+  assert.equal(wasm.export_markdown(), 2);
+  const legacyMarkdown = new Uint8Array(wasm.memory.buffer, wasm.output_ptr() >>> 0, wasm.output_len() >>> 0);
+  assert.equal(new TextDecoder().decode(legacyMarkdown), partial.markdown);
+  stageWorkbook(cell8);
+  assert.equal(wasm.export_markdown_with_limit(markdownBytes - 1), 3);
+  stageWorkbook(cell8);
+  assert.equal(wasm.export_markdown_with_limit(0), 1);
   assert.equal(wasm.alloc_spreadsheet_sheets(0), 0);
   stageWorkbook();
   stageArchive();
@@ -275,6 +297,7 @@ try {
   assert.throws(() => extractWorkbook(settlementBytes, { charts: 'yes' }), TypeError);
   for (const limit of [0, 1.5, 64 * 1024 * 1024 + 1]) {
     assert.throws(() => extractWorkbook(settlementBytes, { maxOutputBytes: limit }), RangeError);
+    assert.throws(() => exportMarkdown(settlementBytes, { maxOutputBytes: limit }), RangeError);
   }
   assert.throws(() => extractWorkbook(settlementBytes, { maxOutputBytes: 64 }), /output/i);
   assert.throws(() => extractWorkbook(Buffer.from('invalid workbook')), Error);

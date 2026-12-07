@@ -5,14 +5,16 @@ import { WASI } from 'node:wasi';
 const COMPLETE = 0;
 const ERROR = 1;
 const PARTIAL = 2;
+const OUTPUT_LIMIT = 3;
 
 const DEFAULT_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
 export async function loadUntack() {
   const run = await loadExporter();
-  return function exportMarkdown(bytes) {
-    const { status, output } = run(bytes, (wasm) => wasm.export_markdown());
+  return function exportMarkdown(bytes, { maxOutputBytes = DEFAULT_MAX_OUTPUT_BYTES } = {}) {
+    validateMaxOutputBytes(maxOutputBytes);
+    const { status, output } = run(bytes, (wasm) => wasm.export_markdown_with_limit(maxOutputBytes));
     return {
       markdown: output,
       extractionStatus: status === COMPLETE ? 'complete_for_supported_scope' : 'partial',
@@ -26,13 +28,17 @@ export async function loadUntackWorkbook() {
     if (typeof charts !== 'boolean') {
       throw new TypeError('charts must be a boolean');
     }
-    if (!Number.isInteger(maxOutputBytes) || maxOutputBytes < 1 || maxOutputBytes > MAX_OUTPUT_BYTES) {
-      throw new RangeError(`maxOutputBytes must be an integer between 1 and ${MAX_OUTPUT_BYTES}`);
-    }
+    validateMaxOutputBytes(maxOutputBytes);
 
     const { output } = run(bytes, (wasm) => wasm.export_workbook(Number(charts), maxOutputBytes));
     return JSON.parse(output);
   };
+}
+
+function validateMaxOutputBytes(maxOutputBytes) {
+  if (!Number.isInteger(maxOutputBytes) || maxOutputBytes < 1 || maxOutputBytes > MAX_OUTPUT_BYTES) {
+    throw new RangeError(`maxOutputBytes must be an integer between 1 and ${MAX_OUTPUT_BYTES}`);
+  }
 }
 
 export async function loadUntackSpreadsheet() {
@@ -86,6 +92,8 @@ async function loadExporter() {
         return { status, output };
       case ERROR:
         throw new Error(output);
+      case OUTPUT_LIMIT:
+        throw Object.assign(new Error(output), { code: 'output_limit' });
       default:
         throw new Error(`Unexpected Untack WASM status ${status}`);
     }
