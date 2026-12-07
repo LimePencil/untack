@@ -1,10 +1,11 @@
 //! A bounded JSON-lines transport over one immutable, hash-identified workbook.
 use crate::{
-    args::{DEFAULT_CHUNK_BYTES, SessionArgs, SheetArgs},
+    args::{DEFAULT_CHUNK_BYTES, FormulaCacheStateArg, SessionArgs, SheetArgs},
     cache::Cache,
     commands::{chunk_page_error, chunk_sheet_error},
     input::{check_expected_file_hash, check_output_limit},
 };
+use clap::ValueEnum;
 use serde::{Deserialize, Deserializer, de};
 use serde_json::json;
 use std::{
@@ -106,6 +107,14 @@ enum Request {
         options: QueryOptions,
         #[serde(default)]
         cells_only: bool,
+    },
+    #[serde(rename = "formula-caches")]
+    FormulaCaches {
+        sheet: Option<String>,
+        sheet_id: Option<String>,
+        state: Option<String>,
+        #[serde(default)]
+        options: QueryOptions,
     },
 }
 
@@ -395,6 +404,27 @@ fn response(
             } else {
                 range_reader.read(&request, limits)
             }
+        }
+        Request::FormulaCaches {
+            sheet,
+            sheet_id,
+            state,
+            options,
+        } => {
+            let state = state
+                .as_deref()
+                .map(|value| FormulaCacheStateArg::from_str(value, false))
+                .transpose()
+                .map_err(|message| ("invalid_request".to_owned(), message))?;
+            let sheet = sheet_args(sheet, sheet_id)?;
+            check_output_limit(options.max_output_bytes, limits)?;
+            query::formula_caches(
+                workbook,
+                &options,
+                sheet.selector(),
+                state.map(Into::into),
+                limits,
+            )
         }
     }
     .map_err(|e| (e.code, e.message))?;
