@@ -49,7 +49,7 @@ Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-
 | `find` | Common query flags; required `--query TEXT`; optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--ignore-case`, `--formulas`, `--annotations`, `--context 1` |
 | `read` | Common query flags; required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9`; optional `--cells-only` |
 | `extract` | `--charts`, `--format json` (only format), `--max-output-bytes 8388608` |
-| `export` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--output PATH`, `--expected-file-hash HASH`, `--max-output-bytes 8388608` |
+| `export` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--exclude-hidden`, `--output PATH`, `--expected-file-hash HASH`, `--max-output-bytes 8388608` |
 | `view` | Required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9`; `--output PATH`, `--max-rows 100`, `--max-columns 32`, `--max-cell-bytes 4096`, `--max-output-bytes 131072` |
 | `tables` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--max-scanned-cells 100000`, `--max-candidates 100`, `--max-label-bytes 4096`, `--nearby-rows 2`, `--max-output-bytes 262144` |
 | `read-table` | Required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9`; `--format markdown` (`markdown`/`html`), `--formula-view evidence` (`evidence`/`saved-values`), `--output PATH`, `--max-rows 100`, `--max-columns 32`, `--max-cell-bytes 4096`, `--max-output-bytes 131072` |
@@ -383,10 +383,20 @@ To read the workbook as a single Markdown document, use `export`. For individual
 
 ```bash
 untack export report.cell --output report.md
+untack export report.cell --exclude-hidden --output visible.md
 untack export report.cell --sheet "사업비" > report.md
 ```
 
 The document contains sheet headings and actual content, with no generated row/column labels, coordinates, sources, formula expressions, cache metadata, or blank-cell markers. All sheets (including hidden sheets) are included by default. Rows and columns without content are removed. Zero, false and spreadsheet errors remain content. Formulas use saved results without recalculation. Markdown displays `[Result unavailable]` for missing saved results and empty scalars with no typed value. A saved empty or whitespace-only string contributes no content on its own. Supported calendar dates, clock times and elapsed durations are rendered readably. Unknown formats retain their raw values.
+
+`--exclude-hidden` omits hidden and very hidden sheets, cells in hidden rows
+or columns, and comments and hyperlink details attached to those cells.
+A selected hidden sheet returns `hidden_sheet_excluded`. The export omits
+shapes and pictures that are marked hidden or anchored entirely in hidden
+cells. It keeps other shapes and pictures at their saved anchors. Unanchored
+content on visible sheets is retained with placement unknown. Merges retain
+the visible values stored within their ranges. Use `export::markdown_visible`
+for the same filter in Rust.
 
 Empty source rows can separate content blocks when their retained column sets differ. Each block omits its own empty columns, so unrelated parts of a sheet do not add blank table cells to one another. A vertical merge prevents a break through its span; consecutive blocks with identical column sets stay together. Comment and hyperlink content participates in these decisions. These are presentation breaks, not inferred table boundaries: column positions are local to each block. Use `read` or `read-table` when original coordinates and alignment across empty rows matter.
 

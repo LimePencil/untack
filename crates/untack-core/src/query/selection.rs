@@ -298,7 +298,7 @@ impl VisibilityIndex {
         Ok(index)
     }
 
-    pub(super) fn address_visible(&self, address: CellAddress) -> bool {
+    pub(crate) fn address_visible(&self, address: CellAddress) -> bool {
         !self.row_hidden(address.row()) && !self.column_hidden(address.column())
     }
 

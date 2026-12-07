@@ -90,6 +90,9 @@ pub(crate) enum Command {
         /// Require the SHA-256 of the original workbook bytes to match.
         #[arg(long, value_name = "HASH")]
         expected_file_hash: Option<FileHash>,
+        /// Omit hidden sheets, rows, columns, and their attached content.
+        #[arg(long)]
+        exclude_hidden: bool,
         /// Save Markdown atomically; without this option, write Markdown to stdout.
         #[arg(long)]
         output: Option<PathBuf>,

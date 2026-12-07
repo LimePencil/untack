@@ -2,13 +2,14 @@
 mod merges;
 
 use crate::{
-    address::{CellAddress, MAX_COLUMNS},
+    address::{CellAddress, CellRange, MAX_COLUMNS},
     date_display::cell_date_or_time,
     limits::{LimitError, Limits},
     model::{
         Cell, CellStorageType, CellValue, Comment, ImageFormat, ImageSource, RawValue, Sheet,
-        SheetImage, ThreadedComment, Workbook,
+        SheetImage, SheetVisibility, ThreadedComment, Workbook,
     },
+    query::VisibilityIndex,
     tables::{MAX_HTML_COLUMN_SPAN, MAX_HTML_ROW_SPAN},
 };
 use merges::MergeIndex;
@@ -26,6 +27,14 @@ pub enum ExportError {
     UnknownSheet(String),
     #[error("overlapping merged cells in sheet {0}")]
     OverlappingMerges(String),
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum VisibleExportError {
+    #[error("selected sheet is hidden. Remove --exclude-hidden to export it")]
+    HiddenSheet,
+    #[error(transparent)]
+    Export(#[from] ExportError),
 }
 
 struct Budget<'a> {
@@ -90,6 +99,32 @@ pub fn markdown(
     sheet_id: Option<&str>,
     limits: &Limits,
 ) -> Result<String, ExportError> {
+    render_markdown(workbook, sheet_id, limits, true)
+}
+
+/// Export Markdown from visible sheets and cells using the saved visibility settings.
+/// Cell annotations stay at their saved anchor. Unanchored content and visible
+/// drawings or pictures with at least one visible anchor coordinate are retained.
+pub fn markdown_visible(
+    workbook: &Workbook,
+    sheet_id: Option<&str>,
+    limits: &Limits,
+) -> Result<String, VisibleExportError> {
+    if sheet_id
+        .and_then(|id| workbook.sheet_by_id(id))
+        .is_some_and(|sheet| sheet.visibility != SheetVisibility::Visible)
+    {
+        return Err(VisibleExportError::HiddenSheet);
+    }
+    Ok(render_markdown(workbook, sheet_id, limits, false)?)
+}
+
+fn render_markdown(
+    workbook: &Workbook,
+    sheet_id: Option<&str>,
+    limits: &Limits,
+    include_hidden: bool,
+) -> Result<String, ExportError> {
     let budget = Budget {
         limits,
         start: Instant::now(),
@@ -102,13 +137,24 @@ pub fn markdown(
     let mut output = String::new();
     for sheet in &workbook.sheets {
         budget.time()?;
-        if sheet_id.is_some_and(|id| id != sheet.id) {
+        if sheet_id.is_some_and(|id| id != sheet.id)
+            || (!include_hidden && sheet.visibility != SheetVisibility::Visible)
+        {
             continue;
         }
+        let visibility = (!include_hidden)
+            .then(|| VisibilityIndex::from_sheet(sheet, || budget.time()))
+            .transpose()?;
+        let attachment_visible = |hidden, anchor: Option<CellRange>| {
+            visibility.as_ref().is_none_or(|visibility| {
+                hidden != Some(true)
+                    && anchor.is_none_or(|range| visibility.range_has_visible_coordinate(range))
+            })
+        };
         budget.push(&mut output, "## ")?;
         escape(&sheet.name, false, &mut output, &budget)?;
         budget.push(&mut output, "\n\n")?;
-        render_sheet(sheet, workbook, &mut output, &budget)?;
+        render_sheet(sheet, workbook, visibility.as_ref(), &mut output, &budget)?;
         for comment in &sheet.threaded_comments {
             budget.time()?;
             if comment.range.is_none()
@@ -119,6 +165,12 @@ pub fn markdown(
             }
         }
         for drawing in &sheet.drawing_text {
+            if !include_hidden {
+                budget.time()?;
+                if !attachment_visible(drawing.hidden, drawing.anchor) {
+                    continue;
+                }
+            }
             for paragraph in &drawing.paragraphs {
                 budget.time()?;
                 if paragraph.trim().is_empty() {
@@ -130,7 +182,9 @@ pub fn markdown(
         }
         for image in &sheet.images {
             budget.time()?;
-            render_image(image, &mut output, &budget)?;
+            if attachment_visible(image.hidden, image.anchor) {
+                render_image(image, &mut output, &budget)?;
+            }
         }
     }
     budget.time()?;
@@ -266,13 +320,18 @@ fn threaded_comment_detail(comment: &ThreadedComment) -> Option<String> {
 fn render_sheet(
     sheet: &Sheet,
     workbook: &Workbook,
+    visibility: Option<&VisibilityIndex>,
     output: &mut String,
     budget: &Budget<'_>,
 ) -> Result<(), ExportError> {
+    let cell_visible = |address| visibility.is_none_or(|index| index.address_visible(address));
     let mut values = BTreeMap::<CellAddress, String>::new();
     let mut text_bytes = 0usize;
     for cell in &sheet.cells {
         budget.time()?;
+        if !cell_visible(cell.address) {
+            continue;
+        }
         let mut text = cell_text(cell, workbook);
         for comment in &cell.comments {
             append_comment(&mut text, comment);
@@ -286,6 +345,9 @@ fn render_sheet(
     }
     for item in &sheet.unattached_comments {
         budget.time()?;
+        if !cell_visible(item.address) {
+            continue;
+        }
         let text = values.entry(item.address).or_default();
         let before = text.len();
         append_comment(text, &item.comment);
@@ -295,6 +357,7 @@ fn render_sheet(
     for comment in &sheet.threaded_comments {
         budget.time()?;
         if let Some(range) = comment.range
+            && cell_visible(range.start())
             && let Some(detail) = threaded_comment_detail(comment)
         {
             let text = values.entry(range.start()).or_default();
@@ -308,6 +371,9 @@ fn render_sheet(
     for link in &sheet.hyperlinks {
         budget.time()?;
         let anchor = link.range.start();
+        if !cell_visible(anchor) {
+            continue;
+        }
         let mut pending = String::new();
         let text = values.get_mut(&anchor).unwrap_or(&mut pending);
         let before = text.len();
