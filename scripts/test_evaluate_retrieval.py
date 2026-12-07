@@ -83,6 +83,9 @@ class EvaluationTests(unittest.TestCase):
         }
         self.source_overrides = {}
         self.read_addresses = []
+        self.expected_chunk_args = []
+        self.chunk_calls = []
+        self.other_workbooks = {}
         self.chunk_exit = 2
         subprocess_patch = patch("evaluate_retrieval.subprocess.run", side_effect=self.run_cli)
         subprocess_patch.start()
@@ -93,29 +96,34 @@ class EvaluationTests(unittest.TestCase):
         if args[1:] == ["--version"]:
             return subprocess.CompletedProcess(args, 0, b"untack 1.0.0\n", b"")
         operation, path, *flags = args[1:]
-        self.assertEqual(Path(path), self.workbook)
+        path = Path(path)
+        if path == self.workbook:
+            file_hash, chunks = self.file_hash, self.chunks
+        else:
+            file_hash, chunks = self.other_workbooks[path]
         if operation == "chunks":
-            self.assertEqual(flags, [])
+            self.assertEqual(flags, self.expected_chunk_args)
+            self.chunk_calls.append(path)
             if self.chunk_exit != 2:
                 return subprocess.CompletedProcess(args, self.chunk_exit, b"", b"cannot open workbook")
-            stdout = "\n".join(json.dumps(row, ensure_ascii=False) for row in self.chunks) + "\n"
+            stdout = "\n".join(json.dumps(row, ensure_ascii=False) for row in chunks) + "\n"
             return subprocess.CompletedProcess(args, 2, stdout.encode("utf-8"), b"")
 
         self.assertEqual(operation, "read")
         self.assertIn("--cells-only", flags)
-        self.assertEqual(flags[flags.index("--expected-file-hash") + 1], self.file_hash)
+        self.assertEqual(flags[flags.index("--expected-file-hash") + 1], file_hash)
         self.assertEqual(flags[flags.index("--sheet-id") + 1], "sheet1")
         address = flags[flags.index("--range") + 1]
         self.read_addresses.append(address)
         body = {
             "schema_version": "untack.query.v1", "operation": "read",
             "response_status": "complete", "extraction_status": "partial",
-            "continuation": None, "total_items": 1, "file_hash": self.file_hash,
+            "continuation": None, "total_items": 1, "file_hash": file_hash,
             "read_scope": {"cells_only": True, "sheet_id": "sheet1", "range": address},
             "items": [{
                 "kind": "cell",
                 "source": {
-                    "file_hash": self.file_hash, "sheet_id": "sheet1", "range": address,
+                    "file_hash": file_hash, "sheet_id": "sheet1", "range": address,
                     **self.source_overrides,
                 },
                 "data": {"address": address, **self.values[address]},
@@ -123,13 +131,15 @@ class EvaluationTests(unittest.TestCase):
         }
         return subprocess.CompletedProcess(args, 2, json.dumps(body).encode("utf-8"), b"")
 
-    def run_evaluation(self):
+    def run_evaluation(self, **options):
         self.manifest_path.write_text(json.dumps(self.manifest), encoding="utf-8")
-        return evaluate(self.binary, self.manifest_path)
+        return evaluate(self.binary, self.manifest_path, **options)
 
     def test_sheet_name_can_recover_cells_and_zero_scores_stay_misses(self):
         result = self.run_evaluation()
         self.assertEqual(result, self.run_evaluation())
+        self.assertNotIn("chunk_bytes", result)
+        self.assertEqual(list(result["overall"]), ["questions", "text_only", "text_and_sheet_name"])
         self.assertEqual(result["overall"]["text_only"], {"found": 0, "top1": 0, "top5": 0})
         self.assertEqual(result["overall"]["text_and_sheet_name"], {"found": 1, "top1": 1, "top5": 1})
         self.assertEqual(result["by_language"]["ko"]["text_and_sheet_name"]["top1"], 1)
@@ -141,6 +151,46 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(result["binary"]["sha256"], hashlib.sha256(b"a binary").hexdigest())
         self.assertEqual(result["manifest_sha256"], hashlib.sha256(self.manifest_path.read_bytes()).hexdigest())
         self.assertEqual(self.read_addresses, ["A1", "B1", "A1", "B1"])
+
+    def test_workbook_name_disambiguates_duplicate_sheets_without_using_the_expected_target(self):
+        other = self.workbook.with_name("intake-actual.cell")
+        other.write_bytes(b"a different workbook with the same sheet and cells")
+        other_hash = hashlib.sha256(other.read_bytes()).hexdigest()
+        self.other_workbooks[other] = (other_hash, [{**self.chunks[0], "file_hash": other_hash}])
+        self.manifest["workbooks"]["control"] = {"path": str(other), "sha256": other_hash}
+        question = self.manifest["questions"][0]
+        self.manifest["questions"] = [
+            {**question, "id": "first-hash", "query": "actual 보관에서"},
+            {**question, "id": "second-hash", "query": "actual 보관에서", "workbook": "control"},
+        ]
+        self.expected_chunk_args = ["--chunk-bytes", "64"]
+        base = self.run_evaluation(chunk_bytes=64)
+        result = self.run_evaluation(include_workbook_names=True, chunk_bytes=64)
+
+        arm = "text_and_sheet_and_workbook_name"
+        rows = result["results"]
+        self.assertEqual([row["text_and_sheet_name"]["rank"] for row in rows], [1, 2])
+        self.assertEqual([row[arm]["rank"] for row in rows], [2, 1])
+        for row in rows:
+            self.assertEqual(
+                [passage["file_hash"] for passage in row[arm]["top_results"]],
+                [other_hash, self.file_hash],
+            )
+        self.assertEqual(self.chunk_calls, [self.workbook, other, self.workbook, other])
+        self.assertEqual(result["chunk_bytes"], 64)
+        self.assertEqual(result["overall"].pop(arm), {"found": 2, "top1": 1, "top5": 2})
+        self.assertEqual(result["by_language"]["ko"].pop(arm)["top1"], 1)
+        for row in rows:
+            row.pop(arm)
+        self.assertEqual(result, base)
+
+    def test_rejects_invalid_chunk_sizes_before_reading_passages(self):
+        for size in (0, 3, True, 4.5):
+            with self.subTest(size=size):
+                with self.assertRaisesRegex(ValueError, "integer of at least 4"):
+                    self.run_evaluation(chunk_bytes=size)
+        self.assertEqual(self.chunk_calls, [])
+        self.assertEqual(self.read_addresses, [])
 
     def test_rejects_a_read_from_the_wrong_workbook_sheet_or_address(self):
         for field, value in [("file_hash", "different"), ("sheet_id", "sheet2"), ("range", "A2")]:

@@ -1,0 +1,81 @@
+{
+  "workbooks": {
+    "orders-native": {
+      "path": "fixtures/hancell/orders-native.cell",
+      "sha256": "0941b3e85d9c0269212497b18c1b39d57db763e512441c7b24f238fda6aff2da"
+    },
+    "orders-ooxml": {
+      "path": "fixtures/hancell/orders-ooxml.cell",
+      "sha256": "d6f585a00fee933852c2da7d8905d12b7b7199c7c1a007fefaa8790b2efbbb9b"
+    },
+    "orders-biff8": {
+      "path": "fixtures/hancell/orders-biff8.xls",
+      "sha256": "a2e00b8d4d6e9114b079f0d213cd4746476b52e356228833a509015758fd01b3"
+    },
+    "linked-report-native": {
+      "path": "fixtures/hancell/linked-report-native.cell",
+      "sha256": "b9b6911cb4b7991a4baa7826d16ee40dd24f750c5cd0373e2ce87ebfb528d14d"
+    },
+    "linked-report-ooxml": {
+      "path": "fixtures/hancell/linked-report-ooxml.cell",
+      "sha256": "5a79fa2df0ba5b74b3bd16d26b8c7f046a3d635e4533698a30af7d237e6494e7"
+    },
+    "linked-report-biff8": {
+      "path": "fixtures/hancell/linked-report-biff8.xls",
+      "sha256": "108495aae195571a661bdf3257e8e8c54f20543073a79ecd6cccdf8b14a60f16"
+    },
+    "pivot-native": {
+      "path": "fixtures/hancell/pivot-native.cell",
+      "sha256": "214cdbb386b89b1e472447ea8d458bd14aaf9318b06bae238c769bd43bee2145"
+    },
+    "pivot-ooxml": {
+      "path": "fixtures/hancell/pivot-ooxml.cell",
+      "sha256": "6469377ab8a8dd846d1df44d7f4f61de7555bff4c902096cc494dfc2da08b27c"
+    }
+  },
+  "questions": [
+    {
+      "id": "orders-native-total", "language": "en", "workbook": "orders-native", "sheet_id": "sheet1",
+      "query": "What grand total is saved on Orders 2026 in orders-native?",
+      "cells": {"B10": {"kind": "string", "value": "Total"}, "F10": {"kind": "number", "value": 30.5}}
+    },
+    {
+      "id": "orders-ooxml-total", "language": "en", "workbook": "orders-ooxml", "sheet_id": "sheet:1",
+      "query": "What grand total is saved on Orders 2026 in orders-ooxml?",
+      "cells": {"B10": {"kind": "string", "value": "Total"}, "F10": {"kind": "number", "value": 30.5}}
+    },
+    {
+      "id": "orders-biff8-total", "language": "ko", "workbook": "orders-biff8", "sheet_id": "sheet1",
+      "query": "orders-biff8의 Orders 2026 시트에 저장된 총합은 얼마인가요?",
+      "cells": {"B10": {"kind": "string", "value": "Total"}, "F10": {"kind": "number", "value": 30.5}}
+    },
+    {
+      "id": "linked-report-native-first-two", "language": "ko",
+      "workbook": "linked-report-native", "sheet_id": "sheet2",
+      "query": "linked-report-native의 Linked Report 시트에 저장된 첫 두 외부 참조 값은 얼마인가요?",
+      "cells": {"B2": {"kind": "number", "value": 23}, "B3": {"kind": "number", "value": 46}}
+    },
+    {
+      "id": "linked-report-ooxml-first-two", "language": "ko",
+      "workbook": "linked-report-ooxml", "sheet_id": "sheet:2",
+      "query": "linked-report-ooxml의 Linked Report 시트에 저장된 첫 두 외부 참조 값은 얼마인가요?",
+      "cells": {"B2": {"kind": "number", "value": 23}, "B3": {"kind": "number", "value": 46}}
+    },
+    {
+      "id": "linked-report-biff8-first-two", "language": "en",
+      "workbook": "linked-report-biff8", "sheet_id": "sheet2",
+      "query": "What are the first two saved values from the external source on Linked Report in linked-report-biff8?",
+      "cells": {"B2": {"kind": "number", "value": 23}, "B3": {"kind": "number", "value": 46}}
+    },
+    {
+      "id": "pivot-native-total", "language": "en", "workbook": "pivot-native", "sheet_id": "sheet1",
+      "query": "What grand total is saved on Pilot Summary in pivot-native?",
+      "cells": {"C8": {"kind": "number", "value": 455}}
+    },
+    {
+      "id": "pivot-ooxml-total", "language": "ko", "workbook": "pivot-ooxml", "sheet_id": "sheet:1",
+      "query": "pivot-ooxml의 Pilot Summary 시트에 저장된 전체 합계는 얼마인가요?",
+      "cells": {"C8": {"kind": "number", "value": 455}}
+    }
+  ]
+}
