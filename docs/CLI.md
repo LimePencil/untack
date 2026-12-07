@@ -43,7 +43,7 @@ Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-
 | Command | Flags (defaults where applicable) |
 | --- | --- |
 | `chunks` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9` (requires a sheet), `--exclude-hidden`, `--include-pictures`, `--chunk-bytes 2048`, `--output PATH`, `--page-size N`, `--continuation TOKEN`, `--expected-file-hash HASH`, `--max-output-bytes 8388608` |
-| `sheets` | `--exclude-hidden`, `--max-output-bytes 65536` |
+| `sheets` | `--exclude-hidden`, `--page-size COUNT`, `--continuation TOKEN` (requires `--page-size`), `--max-output-bytes 65536` |
 | `images` | `--sheet NAME_OR_ID` or `--sheet-id ID`, repeatable `--image ID`, `--output-dir DIR`, `--exclude-hidden`, `--max-output-bytes 1048576` |
 | `charts` | Common query flags; optional `--sheet NAME_OR_ID` or `--sheet-id ID` |
 | `links` | Common query flags, optional `--sheet NAME_OR_ID` or `--sheet-id ID`, optional `--query TEXT` |
@@ -171,9 +171,38 @@ For a session, supply the password file at startup. The session decrypts the wor
 
 `sheets FILE` returns a compact, complete inventory with each sheet's stable `id`, exact `name`, original `order`, `visibility`, `declared_bounds`, `observed_bounds`, `stored_cell_count`, and `merged_range_count`. Use its names or IDs with `find`, `read`, `tables`, or `read-table`. Observed bounds enclose sparse stored records; they do not establish that every coordinate exists. Empty sheets retain null bounds where appropriate.
 
-The inventory includes hidden and very hidden sheets by default. `--exclude-hidden` removes those sheets; counts on retained sheets still include records in hidden rows or columns. The response includes the original file hash, extraction status, coverage overview, `include_hidden`, and `response_status: "complete"`. Partial extraction still produces exit `2` even when this inventory is complete.
+The inventory includes hidden and very hidden sheets by default. `--exclude-hidden` removes those sheets. Counts on retained sheets still include records in hidden rows or columns. The response includes the original file hash, extraction status, coverage overview, and `include_hidden`.
 
-`sheets` defaults to `--max-output-bytes 65536` and accepts `--limits FILE`. It returns every selected sheet with full names under the exact JSON-plus-newline budget, or fails with `output_limit` and empty stdout. It has no previews, pagination, or text windows. Use `inspect` for detailed metadata, coverage, and diagnostics.
+`sheets` defaults to `--max-output-bytes 65536` and accepts `--limits FILE`.
+Without `--page-size`, it returns every selected sheet in one
+`untack.sheets.v1` response or fails with `output_limit` and empty stdout.
+A successful unpaged response has `response_status: "complete"`. Partial
+extraction still produces exit code 2.
+The byte budget includes the trailing newline. Use `inspect` for detailed
+metadata, coverage, and diagnostics.
+
+Use `--page-size COUNT` to get up to that many sheet summaries in one
+`untack.sheets.page.v1` response. The page can contain fewer summaries to fit
+the byte budget. Every summary retains the full sheet name. If the page
+cannot fit the next summary and its envelope, `sheets` returns `output_limit`
+with empty stdout. The page size must fit `max_response_items` in the configured
+limits, which defaults to 1000.
+
+```bash
+untack sheets fixtures/synthetic/settlement.cell --page-size 1
+untack sheets fixtures/synthetic/settlement.cell --page-size 1 --continuation "$TOKEN"
+```
+
+Copy the first response's `continuation` into `TOKEN`. The first page lists
+`Summary`, and the second lists `Archive`. Append each `sheets` array in
+`start_index` order to reconstruct the `total_items` selected summaries.
+`start_index` is zero-based and `total_items` counts only the selected sheets.
+When another page exists, `response_status` is `truncated` and the command
+exits with code 2. The last page has `response_status: "complete"` and
+`continuation: null`. Partial extraction still yields exit code 2.
+
+Keep the same workbook bytes, page size, and `--exclude-hidden` setting
+while resuming. You can change `--max-output-bytes` between pages.
 
 ## Pictures
 

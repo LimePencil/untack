@@ -163,6 +163,12 @@ pub(crate) enum Command {
         /// Omit hidden and very hidden sheets from the inventory.
         #[arg(long)]
         exclude_hidden: bool,
+        /// Emit one resumable JSON page with up to this many sheets.
+        #[arg(long)]
+        page_size: Option<NonZeroU64>,
+        /// Resume from the previous page's continuation token.
+        #[arg(long, requires = "page_size")]
+        continuation: Option<String>,
         /// Exact stdout JSON byte budget, including its trailing newline.
         #[arg(long, default_value_t = 64 * 1024)]
         max_output_bytes: u64,

@@ -2,18 +2,21 @@ use crate::{
     args::{Cli, Command, FormulaViewArg, SheetArgs, TableFormat},
     canonical, images,
     input::{check_expected_file_hash, check_output_limit, load_limits, read_password},
-    output, session, sheets,
+    output, session,
 };
 use std::mem::ManuallyDrop;
 use untack_core::{
     chunks::{self, ChunkError, ChunkPageError, ChunkPageRequest, ChunkSelection},
     extract::{
-        ExtractOptions, extract_canonical_with_output_limit, extract_compact_canonical_path,
-        extract_path_with_options, extract_range_read_path, extract_sheet_inventory_path,
+        ExtractOptions, SheetInventory, extract_canonical_with_output_limit,
+        extract_compact_canonical_path, extract_path_with_options, extract_range_read_path,
+        extract_sheet_inventory_path,
     },
     limits::Limits,
     model::{ExtractionStatus, Workbook},
-    query::{self, FindRequest, InspectRequest, ReadRequest, ResponseStatus},
+    query::{
+        self, FindRequest, InspectRequest, ReadRequest, ResponseStatus, SheetInventoryPageRequest,
+    },
     tables::{self, FormulaView, MarkdownLimits, TableOptions},
 };
 
@@ -170,17 +173,47 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             .map_err(|error| extract_output_error(error, *charts))?;
         return Ok(CommandOutput::Written(exit));
     }
-    if let Command::Sheets { exclude_hidden, .. } = &cli.command
-        && password.is_none()
+    if let Command::Sheets {
+        exclude_hidden,
+        page_size,
+        continuation,
+        ..
+    } = &cli.command
     {
-        let snapshot = ManuallyDrop::new(
-            extract_sheet_inventory_path(file, &limits)
-                .map_err(|error| ("extraction_failed".into(), error.to_string()))?,
-        );
-        let inventory = snapshot.summary();
+        let page = page_size.map(|page_size| SheetInventoryPageRequest {
+            page_size,
+            continuation: continuation.as_deref(),
+        });
+        if let Some(page) = &page {
+            Limits::check(
+                "response items",
+                page.page_size.get(),
+                limits.max_response_items,
+            )
+            .map_err(|error| ("invalid_limit".into(), error.to_string()))?;
+        }
+        let inventory = if let Some(password) = &password {
+            let workbook = ManuallyDrop::new(
+                untack_core::password::extract_path(file, password, &limits)
+                    .map_err(|error| ("extraction_failed".into(), error.to_string()))?,
+            );
+            SheetInventory::from(&*workbook)
+        } else {
+            let snapshot = ManuallyDrop::new(
+                extract_sheet_inventory_path(file, &limits)
+                    .map_err(|error| ("extraction_failed".into(), error.to_string()))?,
+            );
+            snapshot.summary()
+        };
         let exit = extraction_exit(inventory.extraction_status);
-        let bytes = sheets::summary_json(inventory, !exclude_hidden, max_output)
-            .map_err(|error| (error.code, error.message))?;
+        let (bytes, status) =
+            query::sheet_inventory_json(inventory, !exclude_hidden, max_output, page)
+                .map_err(|error| (error.code, error.message))?;
+        let exit = if exit == 0 && status == ResponseStatus::Truncated {
+            2
+        } else {
+            exit
+        };
         return Ok(CommandOutput::Bytes(bytes, exit));
     }
     if password.is_none()
@@ -401,11 +434,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
         }
         Command::View { .. } => unreachable!("view was normalized to HTML read-table"),
         Command::Session(_) => unreachable!("session uses streaming dispatch"),
-        Command::Sheets { exclude_hidden, .. } => {
-            let bytes = sheets::inventory_json(&workbook, !exclude_hidden, max_output)
-                .map_err(|error| (error.code, error.message))?;
-            return Ok(CommandOutput::Bytes(bytes, extraction_exit));
-        }
+        Command::Sheets { .. } => unreachable!("handled by sheet inventory dispatch"),
         Command::Charts { output, sheet, .. } => {
             query::charts(workbook, &output.into_options(), sheet.selector(), &limits)
         }
