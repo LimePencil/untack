@@ -202,6 +202,9 @@ pub(crate) enum Command {
         query: String,
         #[command(flatten)]
         sheet: SheetArgs,
+        /// Search within this A1 rectangle on the selected sheet.
+        #[arg(long, requires = "sheet_selection")]
+        range: Option<CellRange>,
         #[arg(long)]
         ignore_case: bool,
         /// Match canonically equivalent Unicode text using NFC.

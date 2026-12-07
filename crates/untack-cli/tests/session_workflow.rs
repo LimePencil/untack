@@ -1133,3 +1133,171 @@ fn session_find_nfc_preserves_formula_text_and_respects_sheet_visibility() {
     assert_eq!(error["error"]["code"], "hidden_sheet_excluded");
     assert!(lines.next().is_none());
 }
+
+#[test]
+fn ranged_find_exchanges_cursors_between_session_and_one_shot() {
+    let path = synthetic("agent-tables");
+    let range = "A1:C7";
+    let bounds: untack_core::address::CellRange = range.parse().unwrap();
+    let run_find = |continuation: Option<&str>| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_untack"));
+        command.arg("find").arg(&path).args([
+            "--query",
+            "항목",
+            "--sheet-id",
+            "sheet:1",
+            "--range",
+            range,
+            "--context",
+            "10",
+            "--page-size",
+            "1",
+        ]);
+        if let Some(token) = continuation {
+            command.args(["--continuation", token]);
+        }
+        command.output().unwrap()
+    };
+    let one_shot_first = run_find(None);
+    assert_eq!(one_shot_first.status.code(), Some(2));
+    let first: Value = serde_json::from_slice(&one_shot_first.stdout).unwrap();
+    let token = first["continuation"].as_str().unwrap();
+    let one_shot_second = run_find(Some(token));
+    assert_eq!(one_shot_second.status.code(), Some(0));
+
+    let first_request = json!({"operation":"find","query":"항목","sheet_id":"sheet:1",
+        "range":"$a$1:$c$7","context_radius":10,"options":{"page_size":1}});
+    let mut resume = first_request.clone();
+    resume["options"]["continuation"] = json!(token);
+    let mut changed = resume.clone();
+    changed["range"] = json!("A1:D7");
+    let mut unbounded = resume.clone();
+    unbounded.as_object_mut().unwrap().remove("range");
+    let mut no_selector = first_request.clone();
+    no_selector.as_object_mut().unwrap().remove("sheet_id");
+    let mut reversed = first_request.clone();
+    reversed["range"] = json!("C7:A1");
+    let mut unknown_id = first_request.clone();
+    unknown_id["sheet_id"] = json!("표문맥");
+    let output = session_at(
+        &path,
+        format!("{first_request}\n{changed}\n{unbounded}\n{no_selector}\n{reversed}\n{unknown_id}\n{resume}\n")
+            .as_bytes(),
+        &[],
+    );
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stderr.is_empty());
+    let lines: Vec<_> = output
+        .stdout
+        .split_inclusive(|byte| *byte == b'\n')
+        .collect();
+    assert_eq!(lines.len(), 7);
+    assert_eq!(lines[0], one_shot_first.stdout);
+    assert_eq!(lines[6], one_shot_second.stdout);
+    for (line, code) in lines[1..6].iter().zip([
+        "changed_request",
+        "changed_request",
+        "invalid_request",
+        "invalid_request",
+        "unknown_sheet",
+    ]) {
+        let error: Value = serde_json::from_slice(line).unwrap();
+        assert_eq!(error["error"]["code"], code);
+    }
+    let second: Value = serde_json::from_slice(lines[6]).unwrap();
+    assert_eq!(first["items"][0]["source"]["range"], "A3");
+    assert_eq!(second["items"][0]["source"]["range"], "A7");
+    assert_eq!(first["total_items"], 2);
+    assert_eq!(second["total_items"], 2);
+    assert_eq!(second["start_index"], 1);
+    assert!(second["continuation"].is_null());
+    for page in [first, second] {
+        let item = &page["items"][0];
+        assert_eq!(item["source"]["sheet_id"], "sheet:1");
+        assert_eq!(item["source"]["file_hash"], page["file_hash"]);
+        let context = item["data"]["context"].as_array().unwrap();
+        assert!(!context.is_empty());
+        for item in context {
+            assert!(bounds.contains(item["source"]["range"].as_str().unwrap().parse().unwrap()));
+        }
+    }
+}
+
+#[test]
+fn ranged_find_preserves_sparse_formula_and_visibility_evidence() {
+    let find = |book, args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_untack"))
+            .arg("find")
+            .arg(synthetic(book))
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let matches = |output: Output| -> Value {
+        assert_eq!(output.status.code(), Some(0), "{:?}", output.stderr);
+        serde_json::from_slice(&output.stdout).unwrap()
+    };
+    let query = ["--query", "0.5", "--sheet", "사업비", "--range", "C5:D6"];
+    let visible = matches(find(
+        "agent-report",
+        &[&query[..], &["--exclude-hidden"]].concat(),
+    ));
+    let all = matches(find("agent-report", &query));
+    assert_eq!(all["items"][0]["source"]["range"], "C5");
+    assert_eq!(all["items"][1]["source"]["range"], "D5");
+    assert_eq!(visible["total_items"], 1);
+    assert_eq!(visible["items"][0]["source"]["range"], "C5");
+    assert_eq!(visible["items"][0]["data"]["context"], json!([]));
+
+    let row = [
+        "--query",
+        "예비",
+        "--sheet-id",
+        "sheet:1",
+        "--range",
+        "A6:B6",
+    ];
+    assert_eq!(
+        matches(find("agent-report", &row))["items"][0]["source"]["range"],
+        "A6"
+    );
+    assert_eq!(
+        matches(find(
+            "agent-report",
+            &[&row[..], &["--exclude-hidden"]].concat()
+        ))["total_items"],
+        0
+    );
+
+    let query = [
+        "--query",
+        "SUM(B4:B5)",
+        "--formulas",
+        "--sheet-id",
+        "sheet:1",
+        "--range",
+    ];
+    let sparse = matches(find(
+        "agent-report",
+        &[&query[..], &["A1:XFD1048576"]].concat(),
+    ));
+    assert_eq!(sparse["total_items"], 1);
+    assert_eq!(sparse["items"][0]["source"]["range"], "B8");
+    assert_eq!(
+        sparse["items"][0]["data"]["matched_fields"],
+        json!(["formula.text"])
+    );
+    let empty = matches(find(
+        "agent-report",
+        &[&query[..], &["XFD1048576"]].concat(),
+    ));
+    assert_eq!(empty["total_items"], 0);
+    for args in [
+        &["--query", "항목", "--range", "A1:C7"][..],
+        &["--query", "항목", "--sheet-id", "sheet:1", "--range", "A:C"][..],
+    ] {
+        let error = find("agent-tables", args);
+        assert_eq!(error.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&error.stderr).contains("invalid_arguments"));
+    }
+}

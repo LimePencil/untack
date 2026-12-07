@@ -70,6 +70,7 @@ enum Request {
         sheet: Option<String>,
         #[serde(default)]
         sheet_id: Option<String>,
+        range: Option<CellRange>,
         #[serde(default)]
         options: QueryOptions,
         #[serde(default = "yes")]
@@ -286,6 +287,7 @@ fn response(
             query,
             sheet,
             sheet_id,
+            range,
             options,
             case_sensitive,
             normalize_nfc,
@@ -307,7 +309,30 @@ fn response(
                 .as_deref()
                 .filter(|_| exact_id)
                 .map(query::SheetSelector::Id);
-            if normalize_nfc {
+            if let Some(range) = range {
+                let name = request.sheet.as_deref().ok_or_else(|| {
+                    (
+                        "invalid_request".into(),
+                        "find range requires sheet or sheet_id".into(),
+                    )
+                })?;
+                let selector = if exact_id {
+                    query::SheetSelector::Id(name)
+                } else {
+                    query::SheetSelector::NameOrId(name)
+                };
+                if normalize_nfc {
+                    find_pager.find_in_range_with_nfc(
+                        &request,
+                        limits,
+                        selector,
+                        range,
+                        include_annotations,
+                    )
+                } else {
+                    find_pager.find_in_range(&request, limits, selector, range, include_annotations)
+                }
+            } else if normalize_nfc {
                 find_pager.find_with_nfc(&request, limits, selector, include_annotations)
             } else if include_annotations {
                 find_pager.find_with_annotations(&request, limits, selector)

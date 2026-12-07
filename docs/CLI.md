@@ -48,7 +48,7 @@ Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-
 | `charts` | Common query flags; optional `--sheet NAME_OR_ID` or `--sheet-id ID` |
 | `links` | Common query flags, optional `--sheet NAME_OR_ID` or `--sheet-id ID`, optional `--query TEXT` |
 | `inspect` | Common query flags below; `--preview-cells 5`, `--charts`, repeatable `--kind KIND` |
-| `find` | Common query flags; required `--query TEXT`; optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--ignore-case`, `--normalize-nfc`, `--formulas`, `--annotations`, `--context 1` |
+| `find` | Common query flags; required `--query TEXT`; optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9` (requires a sheet), `--ignore-case`, `--normalize-nfc`, `--formulas`, `--annotations`, `--context 1` |
 | `read` | Common query flags; required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range RANGE`; optional `--cells-only` |
 | `formula-caches` | Common query flags and optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--state missing\|empty\|error\|value` |
 | `extract` | `--charts`, `--format json` (only format), `--max-output-bytes 8388608` |
@@ -297,10 +297,21 @@ continuation.
 
 `find --context 1` includes other stored cells within one row/column of each match. The allowed radius is 0–10. Context is sparse and every context cell has its own source reference. Lower context to reduce response size.
 
+Supply `--range` and a sheet selector to limit both cell matches and context to
+an inclusive A1 rectangle. A single cell such as `A3` is also accepted.
+
+```bash
+untack find fixtures/synthetic/agent-tables.cell --query '항목' --sheet '표문맥' --range A1:C7
+```
+
 Use `find --annotations` to also search saved comments, threaded comments, and
 drawing text. An annotation match carries its own source part and saved cell or
 anchor when available. `--context` adds neighboring cells to cell matches only.
-Keep the annotation option the same when following a continuation.
+With `--range`, an annotation's saved anchor must intersect the rectangle. With
+`--exclude-hidden`, the intersection must include a visible coordinate.
+Citations keep the full saved anchor. Unanchored annotations are available in
+whole-sheet searches. Keep the range and annotation option the same when
+following a continuation.
 
 When present, workbook `calculation_properties` appears in canonical `extract` output and the workbook metadata returned by `inspect`/`read`. It retains the source part and the observed `calcPr` attribute map, including calculation mode and requests to recalculate. Absent settings stay absent, and omitted attributes receive no invented defaults. These settings do not prove cache freshness or trigger calculation. Large maps use the existing metadata windows.
 
@@ -509,7 +520,7 @@ In Rust, pass `ExtractOptions { include_charts: true }` to
 
 All commands accept `--limits FILE`, a bounded JSON configuration with any subset of the [Limits fields](LIMITS.md). Unspecified fields retain defaults. For example, a configuration with `{"max_output_bytes":16777216}` permits `--max-output-bytes 16777216`. The output flag by itself cannot exceed the configuration's ceiling. Processing deadlines are checked separately during extraction and during each bounded query. They limit processing work.
 
-The public library exposes `extract_path`, `query::inspect`, `query::find`, `query::read`, `query::charts`, `query::bounded_json`, `chunks::jsonl`, and `chunks::page_json`. Use `query::find_by_sheet_id` and `query::read_by_sheet_id` to match the request's sheet field against stable IDs only. Pass a `SheetSelector` to `query::charts` to select one sheet. Request/response structs and exact source references are described in [SCHEMA.md](SCHEMA.md). End-to-end tests check lookup, aggregation, formula/cache distinctions, hidden policies, Unicode recovery, exact budgets, and changed-file continuation.
+The public library exposes `extract_path`, `query::inspect`, `query::find`, `query::read`, `query::charts`, `query::bounded_json`, `chunks::jsonl`, and `chunks::page_json`. Use `query::find_by_sheet_id` and `query::read_by_sheet_id` to match the request's sheet field against stable IDs only. Pass a `SheetSelector` to `query::charts` to select one sheet, or pass a `SheetSelector` and a `CellRange` to `query::find_in_range` to search a rectangle. Request/response structs and exact source references are described in [SCHEMA.md](SCHEMA.md). End-to-end tests check lookup, aggregation, formula/cache distinctions, hidden policies, Unicode recovery, exact budgets, and changed-file continuation.
 
 ## Optional table conveniences
 
@@ -644,11 +655,11 @@ printf '%s\n' \
 `case_sensitive` (default true), `context_radius` (default 1), and
 `include_formulas`, `include_annotations`, and `normalize_nfc` (all default false).
 Set `normalize_nfc` to true for the same Unicode matching as
-`find --normalize-nfc`. Results retain the original evidence.
+`find --normalize-nfc`. Results retain the original evidence. An optional A1 `range` confines `find` to one worksheet rectangle.
 `read` requires `range` and accepts `cells_only`.
 Use `sheet` for an exact name or stable ID, or `sheet_id` for a stable ID
-only. Supply one selector for `read`. For `find` and `charts`, you can omit both selectors.
-Keep the same selector and normalization mode when resuming a paginated query.
+only. Supply one selector for `read` or when using `range` with `find`. You can omit both selectors for `charts` and unscoped `find`.
+Keep the same selector, range, and normalization mode when resuming a paginated query.
 
 `inspect`, `find`, `read`, and `charts` accept an `options` object with the documented
 `QueryOptions` fields for pagination, visibility, output budget, and expected file hash.
