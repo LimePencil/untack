@@ -297,15 +297,15 @@ impl<'a> FindMatcher<'a> {
             (
                 formula.cache.value.as_ref(),
                 &formula.cache.raw,
-                "formula.cache.value",
-                "formula.cache.raw",
+                MatchField::CacheValue,
+                MatchField::CacheRaw,
             )
         } else {
             (
                 cell.stored.value.as_ref(),
                 &cell.stored.raw_value,
-                "stored.value",
-                "stored.raw_value",
+                MatchField::StoredValue,
+                MatchField::StoredRaw,
             )
         };
         if matches!(value, Some(CellValue::Number(_))) {
@@ -323,33 +323,61 @@ impl<'a> FindMatcher<'a> {
             && let Some(formula) = &cell.formula
         {
             if self.matches_literal(&formula.text) {
-                fields.push("formula.text");
+                fields.push(MatchField::FormulaText);
             }
             if formula
                 .derived_expression_text()
                 .is_some_and(|text| self.matches_literal(text))
             {
-                fields.push("formula.derived_expression.value");
+                fields.push(MatchField::DerivedExpression);
             }
         }
         fields
     }
 }
 
-#[derive(Default)]
-pub(super) struct MatchFields {
-    fields: [&'static str; 3],
-    count: usize,
+#[derive(Clone, Copy)]
+enum MatchField {
+    StoredValue,
+    StoredRaw,
+    CacheValue,
+    CacheRaw,
+    FormulaText,
+    DerivedExpression,
 }
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct MatchFields(u8);
+
 impl MatchFields {
-    fn push(&mut self, field: &'static str) {
-        self.fields[self.count] = field;
-        self.count += 1;
+    fn push(&mut self, field: MatchField) {
+        self.0 |= 1 << field as u8;
     }
 
-    pub(super) fn as_slice(&self) -> &[&'static str] {
-        &self.fields[..self.count]
+    pub(super) fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    pub(super) fn names(self) -> impl Iterator<Item = &'static str> {
+        [
+            (MatchField::StoredValue, "stored.value"),
+            (MatchField::StoredRaw, "stored.raw_value"),
+            (MatchField::CacheValue, "formula.cache.value"),
+            (MatchField::CacheRaw, "formula.cache.raw"),
+            (MatchField::FormulaText, "formula.text"),
+            (
+                MatchField::DerivedExpression,
+                "formula.derived_expression.value",
+            ),
+        ]
+        .into_iter()
+        .filter_map(move |(field, name)| (self.0 & (1 << field as u8) != 0).then_some(name))
+    }
+}
+
+impl Serialize for MatchFields {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.names())
     }
 }
 
@@ -519,8 +547,9 @@ struct FindHits<'a> {
     count: usize,
 }
 
-// Bound retained match records even for searches matching most cells.
-const MAX_CACHED_FIND_HITS: usize = 8192;
+// A cell pointer and field flags use a quarter of the former tuple size.
+const MAX_CACHED_FIND_HITS: usize = 32_768;
+const MAX_CACHED_FIND_SHEETS: usize = 8_192;
 
 fn add_match(
     page: &mut Page<'_>,
@@ -548,7 +577,7 @@ fn add_match(
             })
             .collect();
         Ok(json!({
-            "sheet_name": sheet.name, "matched_fields": fields.as_slice(),
+            "sheet_name": sheet.name, "matched_fields": fields,
             "cell": cell, "context": context
         }))
     })
@@ -648,12 +677,17 @@ fn find_selected<'a>(
     {
         page.check_time()?;
         for hits in &memo.sheets {
+            let skipped = page.skip_unrequested_records(hits.matches.len(), 1)?;
+            let mut remaining = &hits.matches[skipped..];
+            if remaining.is_empty() {
+                continue;
+            }
             let visibility =
                 VisibilityIndex::new(hits.sheet, request.options.include_hidden, || {
                     page.check_time()
                 })?;
             let cells = OrderedCells::Stored(&hits.sheet.cells);
-            for (cell, fields) in &hits.matches {
+            while let Some(((cell, fields), suffix)) = remaining.split_first() {
                 add_match(
                     &mut page,
                     hits.sheet,
@@ -663,6 +697,7 @@ fn find_selected<'a>(
                     fields,
                     request.context_radius,
                 )?;
+                remaining = &suffix[page.skip_unrequested_records(suffix.len(), 1)?..];
             }
         }
         return page.finish();
@@ -691,7 +726,7 @@ fn find_selected<'a>(
                 continue;
             }
             let fields = matcher.matching_fields(cell);
-            if fields.as_slice().is_empty() {
+            if fields.is_empty() {
                 continue;
             }
             add_match(
@@ -744,10 +779,14 @@ fn find_selected<'a>(
         if let Some(snapshot) = &mut pending
             && !sheet_matches.is_empty()
         {
-            snapshot.sheets.push(SheetHits {
-                sheet,
-                matches: sheet_matches,
-            });
+            if snapshot.sheets.len() == MAX_CACHED_FIND_SHEETS {
+                pending = None;
+            } else {
+                snapshot.sheets.push(SheetHits {
+                    sheet,
+                    matches: sheet_matches,
+                });
+            }
         }
     }
     let response = page.finish()?;
@@ -976,4 +1015,37 @@ fn read_selected<'a>(
         )?;
     }
     page.finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{cell, find_request, workbook};
+    use super::*;
+
+    #[test]
+    fn find_memo_retains_more_hits_with_the_previous_reference_budget() {
+        assert!(
+            MAX_CACHED_FIND_HITS * size_of::<(&Cell, MatchFields)>()
+                <= 8_192 * size_of::<(&Cell, ([&str; 3], usize))>()
+        );
+        let mut workbook = workbook();
+        let capacity = 32_768;
+        let cells = &mut workbook.sheets[0].cells;
+        *cells = (1..=capacity)
+            .map(|row| cell(&format!("A{row}"), "approved"))
+            .collect();
+        cells.push(cell("A32769", "approve"));
+
+        let mut request = find_request("approved");
+        request.options.page_size = 1;
+        let limits = Limits::default();
+        let mut pager = FindPager::new(&workbook);
+        let response = pager.find(&request, &limits).unwrap();
+        assert_eq!(response.total_items, capacity as u64);
+        assert_eq!(pager.hits.as_ref().unwrap().count, capacity);
+        request.query = "approve".into();
+        let too_many = pager.find(&request, &limits).unwrap();
+        assert_eq!(too_many.total_items, capacity as u64 + 1);
+        assert!(pager.hits.is_none());
+    }
 }
