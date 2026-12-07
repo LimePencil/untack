@@ -655,6 +655,36 @@ fn inspect_filters_chart_coverage_and_previews_in_order() {
     assert_eq!(filtered["total_items"], expected.len());
     assert_eq!(filtered["coverage"], full["coverage"]);
     assert_eq!(filtered["items"], json!(expected));
+
+    let selected = json_output(
+        &cli("inspect", &path)
+            .args(flags)
+            .args([
+                "--sheet-id",
+                "sheet:8",
+                "--kind",
+                "coverage",
+                "--kind",
+                "preview_cell",
+            ])
+            .output()
+            .unwrap(),
+        2,
+    );
+    let selected_items: Vec<_> = expected
+        .into_iter()
+        .filter(|item| {
+            if item["kind"] == "coverage" {
+                let ids = item["data"]["sheet_ids"].as_array().unwrap();
+                ids.is_empty() || ids.iter().any(|id| id == "sheet:8")
+            } else {
+                item["source"]["sheet_id"] == "sheet:8"
+            }
+        })
+        .collect();
+    assert_eq!(selected["items"], json!(selected_items));
+    assert_eq!(selected["total_items"], selected_items.len());
+    assert_eq!(selected["coverage"], full["coverage"]);
 }
 
 #[test]

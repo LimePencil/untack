@@ -4,7 +4,10 @@ use std::collections::BTreeSet;
 use untack_core::{
     limits::Limits,
     model::*,
-    query::{InspectRequest, QueryItem, QueryOptions, ReadRequest, bounded_json, inspect, read},
+    query::{
+        InspectRequest, QueryItem, QueryOptions, ReadRequest, SheetSelector, bounded_json, inspect,
+        inspect_selected, read,
+    },
 };
 
 fn model<T: DeserializeOwned>(value: Value) -> T {
@@ -692,6 +695,104 @@ fn generic_extensions_use_known_part_ownership_for_sheet_visibility_and_reads() 
     );
     assert!(!response.items.iter().any(|item| item.kind == "cell"));
     assert_eq!(book.sheets[0].cells.len(), 1);
+}
+
+#[test]
+fn selected_inspection_scopes_details_but_counts_all_workbook_coverage() {
+    let mut book = workbook();
+    let mut hidden = Sheet::new("sheet:hidden", "Hidden", 1, "xl/worksheets/hidden.xml");
+    hidden.visibility = SheetVisibility::Hidden;
+    hidden
+        .diagnostics
+        .push(Diagnostic::new("sheet_notice", Severity::Info, ""));
+    book.sheets.push(hidden);
+    for (name, id, part) in [
+        ("global", None, "xl/workbook.xml"),
+        ("first", Some("sheet:1"), "xl/worksheets/sheet1.xml"),
+        ("hidden", Some("sheet:hidden"), "xl/worksheets/hidden.xml"),
+    ] {
+        let mut detail = FeatureCoverage::new(name, CoverageStatus::Extracted);
+        let mut diagnostic = Diagnostic::new(name, Severity::Info, "");
+        if let Some(id) = id {
+            detail.sheet_ids.push(id.into());
+            diagnostic.source = Some(book.source_ref(id, "A1".parse().unwrap()));
+        }
+        book.coverage.push(detail);
+        book.diagnostics.push(diagnostic);
+        book.extension_content
+            .push(extension(part, extension_element("Vendor", vec![])));
+    }
+    let scope = inspect_selected(
+        &book,
+        &InspectRequest::default(),
+        Some(SheetSelector::Id("sheet:hidden")),
+        &Limits::default(),
+        false,
+        ["coverage", "diagnostic", "extension_content", "sheet"],
+    )
+    .unwrap();
+    for (kind, key, expected) in [
+        ("coverage", "feature", &["global", "hidden"][..]),
+        (
+            "diagnostic",
+            "code",
+            &["global", "hidden", "sheet_notice"][..],
+        ),
+        (
+            "extension_content",
+            "source_part",
+            &["xl/workbook.xml", "xl/worksheets/hidden.xml"][..],
+        ),
+        ("sheet", "id", &["sheet:hidden"][..]),
+    ] {
+        let values: Vec<_> = scope
+            .items
+            .iter()
+            .filter(|item| item.kind == kind)
+            .map(|item| item.data[key].as_str().unwrap())
+            .collect();
+        assert_eq!(values, expected, "{kind}");
+    }
+    assert_eq!(scope.coverage.extracted, 3);
+    assert_eq!(scope.file_hash, book.source.sha256);
+}
+
+#[test]
+fn selected_inspection_only_binds_default_hidden_rows_for_its_sheet() {
+    let mut book = workbook();
+    book.sheets.push(Sheet::new(
+        "sheet:2",
+        "Other",
+        1,
+        "xl/worksheets/sheet2.xml",
+    ));
+    let options = QueryOptions {
+        include_hidden: false,
+        page_size: 1,
+        ..QueryOptions::default()
+    };
+    let request = InspectRequest {
+        options,
+        preview_cells: 0,
+    };
+    let first_page = |book: &Workbook| {
+        inspect_selected(
+            book,
+            &request,
+            Some(SheetSelector::Id("sheet:1")),
+            &Limits::default(),
+            false,
+            ["workbook", "sheet"],
+        )
+        .unwrap()
+        .continuation
+        .unwrap()
+    };
+    let token = first_page(&book);
+    book.sheets[1].rows_hidden_by_default = true;
+    assert_eq!(first_page(&book), token);
+    book.sheets[0].rows_hidden_by_default = true;
+    assert_ne!(first_page(&book), token);
 }
 
 #[test]

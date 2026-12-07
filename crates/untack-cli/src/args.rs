@@ -185,6 +185,8 @@ pub(crate) enum Command {
     Inspect {
         file: PathBuf,
         #[command(flatten)]
+        sheet: SheetArgs,
+        #[command(flatten)]
         output: OutputArgs,
         /// Return this exact item kind. Repeat to select additional kinds.
         #[arg(long = "kind", value_name = "KIND")]

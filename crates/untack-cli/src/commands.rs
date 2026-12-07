@@ -498,13 +498,15 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             preview_cells,
             charts,
             kinds,
+            sheet,
             ..
-        } => query::inspect_with_kinds(
+        } => query::inspect_selected(
             workbook,
             &InspectRequest {
                 options: output.into_options(),
                 preview_cells,
             },
+            sheet.selector(),
             &limits,
             charts,
             kinds.iter().map(String::as_str),

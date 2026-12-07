@@ -71,7 +71,7 @@ pub fn inspect(
     request: &InspectRequest,
     limits: &Limits,
 ) -> Result<QueryResponse, QueryError> {
-    inspect_workbook(workbook, request, limits, false, None)
+    inspect_workbook(workbook, request, None, limits, false, None)
 }
 
 /// Inspect a workbook extracted with `ExtractOptions::include_charts`.
@@ -80,7 +80,7 @@ pub fn inspect_with_charts(
     request: &InspectRequest,
     limits: &Limits,
 ) -> Result<QueryResponse, QueryError> {
-    inspect_workbook(workbook, request, limits, true, None)
+    inspect_workbook(workbook, request, None, limits, true, None)
 }
 
 /// Inspect exact item kinds in ordinary inspection order.
@@ -93,9 +93,23 @@ pub fn inspect_with_kinds<'a>(
     include_charts: bool,
     kinds: impl IntoIterator<Item = &'a str>,
 ) -> Result<QueryResponse, QueryError> {
+    inspect_selected(workbook, request, None, limits, include_charts, kinds)
+}
+
+/// Inspect the selected sheet and applicable workbook metadata in ordinary
+/// inspection order. Omit the selector to inspect the entire workbook.
+/// An empty kind set selects all kinds.
+pub fn inspect_selected<'a>(
+    workbook: &Workbook,
+    request: &InspectRequest,
+    selector: Option<SheetSelector<'_>>,
+    limits: &Limits,
+    include_charts: bool,
+    kinds: impl IntoIterator<Item = &'a str>,
+) -> Result<QueryResponse, QueryError> {
     let kinds: BTreeSet<_> = kinds.into_iter().collect();
     let kinds = (!kinds.is_empty()).then_some(&kinds);
-    inspect_workbook(workbook, request, limits, include_charts, kinds)
+    inspect_workbook(workbook, request, selector, limits, include_charts, kinds)
 }
 
 #[derive(Serialize)]
@@ -106,11 +120,14 @@ struct InspectBinding<'a> {
     include_charts: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     kinds: Option<&'a BTreeSet<&'a str>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sheet: Option<&'a str>,
 }
 
 fn inspect_workbook(
     workbook: &Workbook,
     request: &InspectRequest,
+    selector: Option<SheetSelector<'_>>,
     limits: &Limits,
     include_charts: bool,
     kinds: Option<&BTreeSet<&str>>,
@@ -133,11 +150,17 @@ fn inspect_workbook(
             ),
         ));
     }
+    let selected = selector
+        .map(|selector| selector.resolve(workbook))
+        .transpose();
+    let visible_with_hidden_rows =
+        |sheet: &Sheet| sheet_visible(sheet, &request.options) && sheet.rows_hidden_by_default;
     let default_hidden_rows = !request.options.include_hidden
-        && workbook
-            .sheets
-            .iter()
-            .any(|sheet| sheet_visible(sheet, &request.options) && sheet.rows_hidden_by_default);
+        && match &selected {
+            Ok(Some(sheet)) => visible_with_hidden_rows(sheet),
+            Ok(None) => workbook.sheets.iter().any(visible_with_hidden_rows),
+            Err(_) => false,
+        };
     let mut page = Page::new(
         workbook,
         "inspect",
@@ -146,16 +169,26 @@ fn inspect_workbook(
             request,
             include_charts: include_charts.then_some(true),
             kinds,
+            sheet: selector.map(|selector| match selector {
+                SheetSelector::NameOrId(value) | SheetSelector::Id(value) => value,
+            }),
         },
         limits,
-        None,
+        selector,
         default_hidden_rows,
     )?;
+    let selected = selected?;
+    if selected.is_some_and(|sheet| !sheet_visible(sheet, &request.options)) {
+        return Err(QueryError::new(
+            "hidden_sheet_excluded",
+            "selected sheet is hidden; remove --exclude-hidden to retrieve it",
+        ));
+    }
     page.item_kinds = kinds;
     if include_charts {
         page.coverage_details_operation = CHART_COVERAGE_OPERATION;
     }
-    add_workbook_metadata(&mut page, None, ExtensionRecords::Full)?;
+    add_workbook_metadata(&mut page, selected, ExtensionRecords::Full)?;
     for part in &workbook.package_parts {
         page.add("package_part", document_source(workbook), part)?;
     }
@@ -171,7 +204,8 @@ fn inspect_workbook(
     for derived in &workbook.derived {
         page.add("derived", document_source(workbook), derived)?;
     }
-    for sheet in ordered_sheets(workbook)
+    for sheet in selected
+        .map_or_else(|| ordered_sheets(workbook), |sheet| vec![sheet])
         .into_iter()
         .filter(|sheet| sheet_visible(sheet, &request.options))
     {
