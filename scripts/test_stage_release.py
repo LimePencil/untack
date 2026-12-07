@@ -11,6 +11,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "0.1.6"
+RELEASE_TEXT = ("CHANGELOG.md", "LICENSE")
 GNU = "x86_64-unknown-linux-gnu"
 WINDOWS = "x86_64-pc-windows-msvc"
 WASI = "wasm32-wasip1"
@@ -35,7 +36,7 @@ class StageReleaseTests(unittest.TestCase):
             self.archives[target] = self.write_archive(target)
 
     def payloads(self, target):
-        files = {name: (ROOT / name).read_bytes() for name in ("CHANGELOG.md", "LICENSE")}
+        files = {name: (ROOT / name).read_bytes().replace(b"\r\n", b"\n") for name in RELEASE_TEXT}
         files["settlement.cell"] = (ROOT / "fixtures/synthetic/settlement.cell").read_bytes()
         files[TARGETS[target][1]] = b"placeholder executable"
         if target == WASI:
@@ -68,9 +69,9 @@ class StageReleaseTests(unittest.TestCase):
                     archive.addfile(entry, BytesIO(content))
         return destination
 
-    def stage(self, version=VERSION):
+    def stage(self, version=VERSION, checkout=ROOT):
         return subprocess.run(
-            [sys.executable, str(ROOT / "scripts/stage_release.py"), "--version", version,
+            [sys.executable, str(checkout / "scripts/stage_release.py"), "--version", version,
              "--artifacts", str(self.downloads), "--output", str(self.output)],
             capture_output=True, text=True,
         )
@@ -112,13 +113,28 @@ class StageReleaseTests(unittest.TestCase):
         self.archives[WINDOWS].write_bytes(b"invalid archive")
         self.assert_rejected(f"{self.archives[WINDOWS].name}: File is not a zip file")
 
-    def test_rejects_a_corrupt_executable_member(self):
+    def corrupt_zip_member(self, payload):
         archive = self.archives[WINDOWS]
         data = bytearray(archive.read_bytes())
-        offset = data.index(b"placeholder executable")
+        offset = data.index(payload)
         data[offset] ^= 1
         archive.write_bytes(data)
+
+    def test_rejects_a_corrupt_executable_member(self):
+        self.corrupt_zip_member(b"placeholder executable")
         self.assert_rejected("Bad CRC-32")
+
+    def test_rejects_a_corrupt_nested_zip_member(self):
+        files = self.payloads(WINDOWS)
+        files["licenses/dependency/LICENSE"] = b"nested dependency license"
+        self.write_archive(WINDOWS, files)
+        self.corrupt_zip_member(b"nested dependency license")
+        self.assert_rejected("Bad CRC-32")
+
+    def test_rejects_a_truncated_gzip_trailer(self):
+        archive = self.archives[GNU]
+        archive.write_bytes(archive.read_bytes()[:-8])
+        self.assert_rejected("end-of-stream marker")
 
     def test_rejects_a_root_named_for_another_version(self):
         self.write_archive(GNU, root=f"untack-v0.1.5-{GNU}")
@@ -148,8 +164,8 @@ class StageReleaseTests(unittest.TestCase):
 
     def test_accepts_windows_crlf_in_release_text(self):
         files = self.payloads(WINDOWS)
-        for name in ("CHANGELOG.md", "LICENSE"):
-            files[name] = files[name].replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+        for name in RELEASE_TEXT:
+            files[name] = files[name].replace(b"\n", b"\r\n")
         self.write_archive(WINDOWS, files)
         result = self.stage()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -163,6 +179,20 @@ class StageReleaseTests(unittest.TestCase):
         files["LICENSE"] = files["LICENSE"].replace(b"\n", b"\r\n")
         self.write_archive(GNU, files)
         self.assert_rejected("/LICENSE' differs from the checkout")
+
+    def test_accepts_crlf_release_text_in_the_checkout(self):
+        checkout = self.root / "checkout"
+        for name in (*RELEASE_TEXT, "scripts/stage_release.py", "scripts/package_release.py",
+                     "fixtures/synthetic/settlement.cell", "fixtures/hancell/linked-report-native.cell"):
+            content = (ROOT / name).read_bytes()
+            if name in RELEASE_TEXT:
+                content = content.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+            path = checkout / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+        result = self.stage(checkout=checkout)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.output / "SHA256SUMS").is_file())
 
     def test_refuses_an_existing_output_directory(self):
         self.output.mkdir()

@@ -159,8 +159,8 @@ test -n "$checkout_sha" && test "$run_head" = "$checkout_sha success" &&
     --artifacts "$release_dir/downloads" --output "$release_dir/assets"
 ```
 
-The staging command checks the archive and executable names, the bundled
-workbooks, and the release text against the checkout. It copies the five
-archives and writes `SHA256SUMS` in the new `assets` directory. Attach those
-six files to a GitHub release draft that targets the same commit. Keep the
-draft until the release is ready to publish.
+The staging command verifies archive integrity and checks executable and
+module names. It compares bundled workbooks and release text against the
+checkout. It copies the five archives and writes `SHA256SUMS` in the new
+`assets` directory. Attach those six files to a GitHub release draft that
+targets the same commit. Keep the draft until the release is ready to publish.
