@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    address::{CellAddress, CellRange},
+    address::{CellAddress, CellRange, MAX_COLUMNS},
     annotations::{self, Annotation, AnnotationSelection},
     extract::ExtractOptions,
     limits::Limits,
@@ -1158,10 +1158,27 @@ fn read_selected<'a>(
     };
     page.check_time()?;
     let rows = request.range.start().row()..=request.range.end().row();
-    for cell in cells.iter(Some(rows)) {
-        page.check_time()?;
-        if request.range.contains(cell.address) && visibility.address_visible(cell.address) {
+    let selected_cells = cells.iter(Some(rows));
+    let (count, upper) = selected_cells.size_hint();
+    if request.range.width() == MAX_COLUMNS
+        && !visibility.has_hidden_coordinates()
+        && upper == Some(count)
+    {
+        let prefix = page.skip_unrequested_records(count, 1)?;
+        let mut remaining = count - prefix;
+        for cell in selected_cells.skip(prefix) {
             page.add("cell", cell_source(workbook, sheet, cell), cell)?;
+            remaining -= 1;
+            if page.skip_unrequested_records(remaining, 1)? != 0 {
+                break;
+            }
+        }
+    } else {
+        for cell in selected_cells {
+            page.check_time()?;
+            if request.range.contains(cell.address) && visibility.address_visible(cell.address) {
+                page.add("cell", cell_source(workbook, sheet, cell), cell)?;
+            }
         }
     }
     if request.cells_only {
