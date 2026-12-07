@@ -19,6 +19,8 @@ use std::{
     time::Instant,
 };
 
+const OUTPUT_BYTES: &str = "export output bytes";
+
 #[derive(Debug, thiserror::Error)]
 pub enum ExportError {
     #[error(transparent)]
@@ -27,6 +29,13 @@ pub enum ExportError {
     UnknownSheet(String),
     #[error("overlapping merged cells in sheet {0}")]
     OverlappingMerges(String),
+}
+
+impl ExportError {
+    /// Whether the rendered Markdown exceeded the configured output byte limit.
+    pub fn is_output_limit(&self) -> bool {
+        matches!(self, Self::Limit(error) if error.resource == OUTPUT_BYTES)
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -66,11 +75,7 @@ impl Budget<'_> {
         Ok(())
     }
     fn bytes(&self, count: usize) -> Result<(), ExportError> {
-        Limits::check(
-            "export output bytes",
-            count as u64,
-            self.limits.max_output_bytes,
-        )?;
+        Limits::check(OUTPUT_BYTES, count as u64, self.limits.max_output_bytes)?;
         Ok(())
     }
     fn push(&self, output: &mut String, text: &str) -> Result<(), ExportError> {

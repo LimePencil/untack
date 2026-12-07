@@ -132,14 +132,38 @@ pub extern "C" fn alloc_spreadsheet_sheets(count: u32) -> *mut u32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn export_markdown() -> u32 {
-    export_input(|input| {
-        let limits = Limits::default();
+    render_markdown(Limits::default().max_output_bytes, Status::Error)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn export_markdown_with_limit(max_output_bytes: u32) -> u32 {
+    if !(1..=MAX_WORKBOOK_OUTPUT_BYTES).contains(&max_output_bytes) {
+        return export_input(|_| {
+            Err(format!(
+                "max_output_bytes must be between 1 and {MAX_WORKBOOK_OUTPUT_BYTES}"
+            ))
+        });
+    }
+    render_markdown(u64::from(max_output_bytes), Status::OutputLimit)
+}
+
+fn render_markdown(max_output_bytes: u64, output_limit_status: Status) -> u32 {
+    export_input_with_status(|input| {
+        let mut limits = Limits::default();
         let content = content::extract_saved_values_bytes(input, &limits)
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| (Status::Error, error.to_string()))?;
         let workbook = content.workbook();
-        let status = extraction_status(&workbook.extraction_status)?;
-        let markdown =
-            export::markdown(workbook, None, &limits).map_err(|error| error.to_string())?;
+        let status = extraction_status(&workbook.extraction_status)
+            .map_err(|error| (Status::Error, error))?;
+        limits.max_output_bytes = max_output_bytes;
+        let markdown = export::markdown(workbook, None, &limits).map_err(|error| {
+            let status = if error.is_output_limit() {
+                output_limit_status
+            } else {
+                Status::Error
+            };
+            (status, error.to_string())
+        })?;
         Ok((status, markdown.into_bytes()))
     })
 }
@@ -405,13 +429,19 @@ fn spreadsheet_error(status: Status, error: impl std::fmt::Display) -> u32 {
 }
 
 fn export_input(export: impl FnOnce(Vec<u8>) -> Result<(Status, Vec<u8>), String>) -> u32 {
+    export_input_with_status(|input| export(input).map_err(|error| (Status::Error, error)))
+}
+
+fn export_input_with_status(
+    export: impl FnOnce(Vec<u8>) -> Result<(Status, Vec<u8>), (Status, String)>,
+) -> u32 {
     let (input, _) = take_staged_workbook();
     let result = input
-        .ok_or_else(|| "missing workbook input".into())
+        .ok_or_else(|| (Status::Error, "missing workbook input".into()))
         .and_then(export);
     let (status, output) = match result {
         Ok(result) => result,
-        Err(error) => (Status::Error, error.into_bytes()),
+        Err((status, error)) => (status, error.into_bytes()),
     };
     write_output(status, output)
 }
