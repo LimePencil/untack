@@ -1,0 +1,172 @@
+{
+  "workbooks": {
+    "ledger": {
+      "path": "fixtures/hancell/ledger-native.cell",
+      "sha256": "14a19d17da924abe2e47be16cdff3305e51b61045cd0367f1ed62e5f6b893951"
+    },
+    "orders": {
+      "path": "fixtures/hancell/orders-native.cell",
+      "sha256": "0941b3e85d9c0269212497b18c1b39d57db763e512441c7b24f238fda6aff2da"
+    },
+    "pivot": {
+      "path": "fixtures/hancell/pivot-native.cell",
+      "sha256": "214cdbb386b89b1e472447ea8d458bd14aaf9318b06bae238c769bd43bee2145"
+    },
+    "linked": {
+      "path": "fixtures/hancell/linked-report-native.cell",
+      "sha256": "b9b6911cb4b7991a4baa7826d16ee40dd24f750c5cd0373e2ce87ebfb528d14d"
+    },
+    "identity": {
+      "path": "fixtures/hancell/sheet-identity-native.cell",
+      "sha256": "e4faf151d43aa31ce866fd4c3af2b8295aadb282429f25032a4f0e11f2e0d36a"
+    },
+    "visibility": {
+      "path": "fixtures/hancell/visibility-links-native.cell",
+      "sha256": "2682fa4e07f627ec2f6e1fada5ba6ee2b789939ffbdbb503d42731207bf4b1cd"
+    },
+    "escapes": {
+      "path": "fixtures/hancell/formula-escapes-shared-control.xlsx",
+      "sha256": "f183276ec6e304c818220b0741daa1809ce67d16796f12e303b5fc468ad1ccd8"
+    },
+    "settlement": {
+      "path": "fixtures/synthetic/settlement.cell",
+      "sha256": "80107c72cbdc4122dad9ecb63e15486456cdbb7cef40e67374bb619e503b79e1"
+    },
+    "budget": {
+      "path": "fixtures/synthetic/agent-report.cell",
+      "sha256": "ef94c2c0399b8108d3387a9e75724a12ce4f28344b4627e7870490a363914918"
+    }
+  },
+  "questions": [
+    {
+      "id": "ledger-total", "language": "en", "workbook": "ledger", "sheet_id": "sheet2",
+      "query": "What grand total did the Ledger sheet save?",
+      "cells": {"B8": {"kind": "string", "value": "Grand total"}, "E8": {"kind": "number", "value": 12.5}}
+    },
+    {
+      "id": "ledger-notes", "language": "en", "workbook": "ledger", "sheet_id": "sheet1",
+      "query": "What value is recorded on the Private Notes tab?",
+      "cells": {"A1": {"kind": "string", "value": "hidden sheet value"}}
+    },
+    {
+      "id": "ledger-cafe", "language": "ko", "workbook": "ledger", "sheet_id": "sheet2",
+      "query": "Ledger에서 한글 café 항목의 수량과 단가는 각각 얼마인가요?",
+      "cells": {"B4": {"kind": "string", "value": "한글 café"}, "C4": {"kind": "number", "value": 2}, "D4": {"kind": "number", "value": 4.5}}
+    },
+    {
+      "id": "ledger-second-line", "language": "ko", "workbook": "ledger", "sheet_id": "sheet2",
+      "query": "둘째 줄이 들어 있는 원장의 메모 전문을 보여 주세요.",
+      "cells": {"B10": {"kind": "string", "value": "First line\n둘째 줄"}}
+    },
+    {
+      "id": "orders-total", "language": "en", "workbook": "orders", "sheet_id": "sheet1",
+      "query": "What's the saved overall total on Orders 2026?",
+      "cells": {"B10": {"kind": "string", "value": "Total"}, "F10": {"kind": "number", "value": 30.5}}
+    },
+    {
+      "id": "orders-units-and-price", "language": "en", "workbook": "orders", "sheet_id": "sheet1",
+      "query": "How many units of A-001 were ordered, and what was its unit price?",
+      "cells": {"D4": {"kind": "string", "value": "Units"}, "E4": {"kind": "string", "value": "Unit price"}, "B5": {"kind": "string", "value": "A-001"}, "D5": {"kind": "number", "value": 2}, "E5": {"kind": "number", "value": 2.25}}
+    },
+    {
+      "id": "orders-line-total", "language": "ko", "workbook": "orders", "sheet_id": "sheet1",
+      "query": "Orders 2026에서 A-001의 줄 합계는 얼마인가요?",
+      "cells": {"F4": {"kind": "string", "value": "Line total"}, "B5": {"kind": "string", "value": "A-001"}, "F5": {"kind": "number", "value": 4.5}}
+    },
+    {
+      "id": "pivot-east", "language": "en", "workbook": "pivot", "sheet_id": "sheet1",
+      "query": "What sum did the Pilot Summary report for East?",
+      "cells": {"B5": {"kind": "string", "value": "East"}, "C5": {"kind": "number", "value": 305}}
+    },
+    {
+      "id": "pivot-source-east", "language": "en", "workbook": "pivot", "sheet_id": "sheet2",
+      "query": "What was the revenue on the East Ink line in Pilot Source?",
+      "cells": {"D1": {"kind": "string", "value": "Revenue"}, "A7": {"kind": "string", "value": "East"}, "B7": {"kind": "string", "value": "Ink"}, "D7": {"kind": "number", "value": 300}}
+    },
+    {
+      "id": "pivot-north", "language": "ko", "workbook": "pivot", "sheet_id": "sheet1",
+      "query": "Pilot Summary에서 North의 매출 합계는 얼마인가요?",
+      "cells": {"B6": {"kind": "string", "value": "North"}, "C6": {"kind": "number", "value": 105}}
+    },
+    {
+      "id": "linked-open-source", "language": "en", "workbook": "linked", "sheet_id": "sheet2",
+      "query": "What were the first two values saved while the linked source was open?",
+      "cells": {"B2": {"kind": "number", "value": 23}, "B3": {"kind": "number", "value": 46}}
+    },
+    {
+      "id": "linked-local", "language": "en", "workbook": "linked", "sheet_id": "sheet1",
+      "query": "What number is stored in D1 of Local Data?",
+      "cells": {"D1": {"kind": "number", "value": 11}}
+    },
+    {
+      "id": "linked-sum", "language": "ko", "workbook": "linked", "sheet_id": "sheet2",
+      "query": "외부 원본 범위의 합계를 저장한 Linked Report의 B4 값은 얼마인가요?",
+      "cells": {"B4": {"kind": "number", "value": 42}}
+    },
+    {
+      "id": "identity-name", "language": "ko", "workbook": "identity", "sheet_id": "sheet1",
+      "query": "Renamed value 한글 시트의 A1에는 어떤 숫자가 있나요?",
+      "cells": {"A1": {"kind": "number", "value": 73}}
+    },
+    {
+      "id": "identity-hidden", "language": "en", "workbook": "identity", "sheet_id": "sheet4",
+      "query": "What is in A1 of the hidden tab named sheet1?",
+      "cells": {"A1": {"kind": "number", "value": 37}}
+    },
+    {
+      "id": "visibility-draft", "language": "en", "workbook": "visibility", "sheet_id": "sheet2",
+      "query": "Find the Quality tag in Draft Data and give the number saved on that tab.",
+      "cells": {"B3": {"kind": "string", "value": "Quality tag hidden sheet"}, "C4": {"kind": "number", "value": 123}}
+    },
+    {
+      "id": "visibility-original", "language": "ko", "workbook": "visibility", "sheet_id": "sheet1",
+      "query": "보관 원본 탭의 Quality tag 문구와 같은 탭에 저장된 숫자를 찾아 주세요.",
+      "cells": {"B3": {"kind": "string", "value": "Quality tag very hidden"}, "C4": {"kind": "number", "value": 456}}
+    },
+    {
+      "id": "visibility-ops", "language": "en", "workbook": "visibility", "sheet_id": "sheet3",
+      "query": "What's the Count next to the visible Quality tag in Ops' Review?",
+      "cells": {"C2": {"kind": "string", "value": "Count"}, "B3": {"kind": "string", "value": "Quality tag visible detail"}, "C3": {"kind": "number", "value": 17}}
+    },
+    {
+      "id": "xlsx-literal", "language": "en", "workbook": "escapes", "sheet_id": "sheet:1",
+      "query": "In Escapes, what was saved between left and right in the formula result?",
+      "cells": {"C2": {"kind": "string", "value": "left _x0041_ & right"}}
+    },
+    {
+      "id": "xlsx-shared", "language": "ko", "workbook": "escapes", "sheet_id": "sheet:1",
+      "query": "Escapes 시트에서 _x0062_가 들어 있는 공유 수식 결과 세 개를 찾아 주세요.",
+      "cells": {"C14": {"kind": "string", "value": "14_x0062_"}, "C15": {"kind": "string", "value": "15_x0062_"}, "C16": {"kind": "string", "value": "16_x0062_"}}
+    },
+    {
+      "id": "settlement-travel", "language": "en", "workbook": "settlement", "sheet_id": "sheet:2",
+      "query": "Which two Travel allowance results were saved in Archive?",
+      "cells": {"A3": {"kind": "string", "value": "Travel allowance"}, "B3": {"kind": "number", "value": 12}, "C3": {"kind": "number", "value": 16}}
+    },
+    {
+      "id": "settlement-adjustment", "language": "en", "workbook": "settlement", "sheet_id": "sheet:1",
+      "query": "What error is saved for Rate adjustment?",
+      "cells": {"A2": {"kind": "string", "value": "Rate adjustment"}, "B2": {"kind": "error", "value": "#NAME?"}}
+    },
+    {
+      "id": "budget-total", "language": "ko", "workbook": "budget", "sheet_id": "sheet:1",
+      "query": "연구개발 사업비의 총사업비는 얼마로 저장되어 있나요?",
+      "cells": {"A8": {"kind": "string", "value": "총사업비"}, "B8": {"kind": "number", "value": 3000}}
+    },
+    {
+      "id": "budget-columns", "language": "ko", "workbook": "budget", "sheet_id": "sheet:1",
+      "query": "연구 항목의 금액과 집행률을 각각 찾아 주세요.",
+      "cells": {"B3": {"kind": "string", "value": "금액(원)"}, "C3": {"kind": "string", "value": "집행률"}, "A4": {"kind": "string", "value": "연구"}, "B4": {"kind": "number", "value": 1200}, "C4": {"kind": "number", "value": 0.25}}
+    },
+    {
+      "id": "budget-reserve", "language": "ko", "workbook": "budget", "sheet_id": "sheet:1",
+      "query": "사업비 시트에서 예비 항목에 배정된 금액은 얼마인가요?",
+      "cells": {"A6": {"kind": "string", "value": "예비"}, "B6": {"kind": "number", "value": 500}}
+    },
+    {
+      "id": "budget-internal", "language": "ko", "workbook": "budget", "sheet_id": "sheet:3",
+      "query": "숨겨진 내부 시트에 기록된 숫자를 알려 주세요.",
+      "cells": {"B2": {"kind": "number", "value": 88}}
+    }
+  ]
+}
