@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    address::CellAddress,
+    address::{CellAddress, CellRange},
     annotations::{self, Annotation, AnnotationSelection},
     extract::ExtractOptions,
     limits::Limits,
@@ -472,6 +472,43 @@ fn find_nfc<'a>(
     find_selected(workbook, request, limits, selector, mode, memo)
 }
 
+/// Search stored cells within a rectangle on one explicitly selected sheet.
+/// Context stays within the rectangle. Optional annotations qualify when their
+/// saved anchor intersects it, subject to the requested visibility filter.
+pub fn find_in_range(
+    workbook: &Workbook,
+    request: &FindRequest,
+    limits: &Limits,
+    selector: SheetSelector<'_>,
+    range: CellRange,
+    include_annotations: bool,
+) -> Result<QueryResponse, QueryError> {
+    let mode = FindMode {
+        range: Some(range),
+        include_annotations,
+        ..FindMode::default()
+    };
+    find_selected(workbook, request, limits, Some(selector), mode, None)
+}
+
+/// Search within a selected rectangle using Unicode NFC.
+pub fn find_in_range_with_nfc(
+    workbook: &Workbook,
+    request: &FindRequest,
+    limits: &Limits,
+    selector: SheetSelector<'_>,
+    range: CellRange,
+    include_annotations: bool,
+) -> Result<QueryResponse, QueryError> {
+    let mode = FindMode {
+        range: Some(range),
+        include_annotations,
+        normalize_nfc: true,
+        ..FindMode::default()
+    };
+    find_selected(workbook, request, limits, Some(selector), mode, None)
+}
+
 /// Page through repeated evidence searches on one immutable workbook.
 pub struct FindPager<'a> {
     workbook: &'a Workbook,
@@ -501,7 +538,7 @@ impl<'a> FindPager<'a> {
         limits: &Limits,
     ) -> Result<QueryResponse, QueryError> {
         let selector = request.sheet.as_deref().map(SheetSelector::NameOrId);
-        self.find_selected(request, limits, selector)
+        self.find_selected(request, limits, selector, FindMode::default())
     }
 
     /// Match `request.sheet` only against stable IDs.
@@ -511,7 +548,50 @@ impl<'a> FindPager<'a> {
         limits: &Limits,
     ) -> Result<QueryResponse, QueryError> {
         let selector = request.sheet.as_deref().map(SheetSelector::Id);
-        self.find_selected(request, limits, selector)
+        self.find_selected(request, limits, selector, FindMode::default())
+    }
+
+    /// Page through a search confined to a rectangle on one selected sheet.
+    /// Searches that include annotations do not use the cached cell matches.
+    pub fn find_in_range(
+        &mut self,
+        request: &FindRequest,
+        limits: &Limits,
+        selector: SheetSelector<'_>,
+        range: CellRange,
+        include_annotations: bool,
+    ) -> Result<QueryResponse, QueryError> {
+        self.find_in_range_mode(request, limits, selector, range, include_annotations, false)
+    }
+
+    /// Search within a selected rectangle using Unicode NFC.
+    pub fn find_in_range_with_nfc(
+        &mut self,
+        request: &FindRequest,
+        limits: &Limits,
+        selector: SheetSelector<'_>,
+        range: CellRange,
+        include_annotations: bool,
+    ) -> Result<QueryResponse, QueryError> {
+        self.find_in_range_mode(request, limits, selector, range, include_annotations, true)
+    }
+
+    fn find_in_range_mode(
+        &mut self,
+        request: &FindRequest,
+        limits: &Limits,
+        selector: SheetSelector<'_>,
+        range: CellRange,
+        include_annotations: bool,
+        normalize_nfc: bool,
+    ) -> Result<QueryResponse, QueryError> {
+        let mode = FindMode {
+            range: Some(range),
+            include_annotations,
+            include_charts: include_annotations && self.extract_options.include_charts,
+            normalize_nfc,
+        };
+        self.find_selected(request, limits, Some(selector), mode)
     }
 
     /// Search cell evidence and saved annotations with the workbook's extraction options.
@@ -564,14 +644,15 @@ impl<'a> FindPager<'a> {
         request: &FindRequest,
         limits: &Limits,
         selector: Option<SheetSelector<'_>>,
+        mode: FindMode,
     ) -> Result<QueryResponse, QueryError> {
         find_selected(
             self.workbook,
             request,
             limits,
             selector,
-            FindMode::default(),
-            Some(&mut self.hits),
+            mode,
+            (!mode.include_annotations).then_some(&mut self.hits),
         )
     }
 }
@@ -596,19 +677,24 @@ fn add_match(
     sheet: &Sheet,
     cells: &OrderedCells<'_>,
     visibility: &VisibilityIndex,
-    cell: &Cell,
-    fields: &MatchFields,
+    (cell, fields): (&Cell, &MatchFields),
     radius: u32,
+    range: Option<CellRange>,
 ) -> Result<(), QueryError> {
     let workbook = page.workbook;
     page.add_lazy("match", cell_source(workbook, sheet, cell), || {
-        let min_row = cell.address.row().saturating_sub(radius);
-        let max_row = cell.address.row().saturating_add(radius);
+        let mut min_row = cell.address.row().saturating_sub(radius);
+        let mut max_row = cell.address.row().saturating_add(radius);
+        if let Some(range) = range {
+            min_row = min_row.max(range.start().row());
+            max_row = max_row.min(range.end().row());
+        }
         let context: Vec<_> = cells
             .iter(Some(min_row..=max_row))
             .filter(|other| {
                 other.address != cell.address
                     && nearby(cell.address, other.address, radius)
+                    && range.is_none_or(|range| range.contains(other.address))
                     && visibility.address_visible(other.address)
             })
             .map(|other| {
@@ -623,8 +709,9 @@ fn add_match(
     })
 }
 
-#[derive(Default)]
+#[derive(Default, Clone, Copy)]
 struct FindMode {
+    range: Option<CellRange>,
     include_annotations: bool,
     include_charts: bool,
     normalize_nfc: bool,
@@ -640,6 +727,8 @@ struct FindCursorRequest<'a> {
     sheet: Option<FindSheetBinding<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     normalization: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    range: Option<CellRange>,
 }
 
 #[derive(Serialize)]
@@ -686,13 +775,16 @@ fn find_selected<'a>(
         annotation_order: mode
             .include_annotations
             .then_some("cells_then_annotations_v1"),
-        sheet: (mode.include_annotations || mode.normalize_nfc).then(|| FindSheetBinding {
-            selected_sheet: selector.map(|selector| match selector {
-                SheetSelector::Id(sheet) | SheetSelector::NameOrId(sheet) => sheet,
-            }),
-            include_charts: mode.include_charts.then_some(true),
-        }),
+        sheet: (mode.include_annotations || mode.normalize_nfc || mode.range.is_some()).then(
+            || FindSheetBinding {
+                selected_sheet: selector.map(|selector| match selector {
+                    SheetSelector::Id(sheet) | SheetSelector::NameOrId(sheet) => sheet,
+                }),
+                include_charts: mode.include_charts.then_some(true),
+            },
+        ),
         normalization: mode.normalize_nfc.then_some("nfc_v1"),
+        range: mode.range,
     };
     let mut page = Page::new(
         workbook,
@@ -733,9 +825,9 @@ fn find_selected<'a>(
                     hits.sheet,
                     &cells,
                     &visibility,
-                    cell,
-                    fields,
+                    (cell, fields),
                     request.context_radius,
+                    mode.range,
                 )?;
                 remaining = &suffix[page.skip_unrequested_records(suffix.len(), 1)?..];
             }
@@ -749,6 +841,9 @@ fn find_selected<'a>(
         count: 0,
     });
     let mut matcher = FindMatcher::new(request, mode.normalize_nfc);
+    let rows = mode
+        .range
+        .map(|range| range.start().row()..=range.end().row());
     for sheet in ordered_sheets(workbook).into_iter().filter(|sheet| {
         selected.is_none_or(|selected| selected.id == sheet.id)
             && sheet_visible(sheet, &request.options)
@@ -760,9 +855,13 @@ fn find_selected<'a>(
         if matches!(cells, OrderedCells::Reordered(_)) {
             pending = None;
         }
-        for cell in cells.iter(None) {
+        for cell in cells.iter(rows.clone()) {
             page.check_time()?;
-            if !visibility.address_visible(cell.address) {
+            if mode
+                .range
+                .is_some_and(|range| !range.contains(cell.address))
+                || !visibility.address_visible(cell.address)
+            {
                 continue;
             }
             let fields = matcher.matching_fields(cell);
@@ -774,9 +873,9 @@ fn find_selected<'a>(
                 sheet,
                 &cells,
                 &visibility,
-                cell,
-                &fields,
+                (cell, &fields),
                 request.context_radius,
+                mode.range,
             )?;
             if let Some(snapshot) = &mut pending {
                 if snapshot.count == MAX_CACHED_FIND_HITS {
@@ -791,10 +890,10 @@ fn find_selected<'a>(
         if mode.include_annotations {
             annotations::visit(
                 sheet,
-                cells.iter(None),
+                cells.iter(rows.clone()),
                 &AnnotationSelection {
                     visibility: &visibility,
-                    range: None,
+                    range: mode.range,
                     include_hidden: request.options.include_hidden,
                 },
                 &mut page,

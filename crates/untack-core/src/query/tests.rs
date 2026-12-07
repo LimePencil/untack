@@ -538,6 +538,40 @@ fn find_pager_tracks_sheet_selector_in_the_request() {
     let other = pager.find(&request, &limits).unwrap();
     assert_eq!(other.items[0].source.sheet_id.as_deref(), Some("sheet:2"));
     assert_eq!(other.items[0].source.range.unwrap().to_string(), "C4");
+
+    request.sheet = None;
+    let range = "A1:D4".parse().unwrap();
+    let first = pager
+        .find_in_range(
+            &request,
+            &limits,
+            SheetSelector::Id("sheet:1"),
+            range,
+            false,
+        )
+        .unwrap();
+    let other = pager
+        .find_in_range(
+            &request,
+            &limits,
+            SheetSelector::Id("sheet:2"),
+            range,
+            false,
+        )
+        .unwrap();
+    assert_eq!(other.items[0].source.sheet_id.as_deref(), Some("sheet:2"));
+    assert!(first.continuation.is_some());
+    request.options.continuation = first.continuation;
+    let stale = pager
+        .find_in_range(
+            &request,
+            &limits,
+            SheetSelector::Id("sheet:2"),
+            range,
+            false,
+        )
+        .unwrap_err();
+    assert_eq!(stale.code, "changed_request");
 }
 
 #[test]
@@ -1672,4 +1706,40 @@ fn annotation_find_preserves_anchors_and_excludes_fully_hidden_evidence() {
     assert_eq!(all.total_items, 5);
     assert_eq!(all.items[0].source.range, Some("A1".parse().unwrap()));
     assert_eq!(all.items[3].source.range, Some("D1:E1".parse().unwrap()));
+
+    let selector = selector.unwrap();
+    let bounded = |bounds: &str, request: &FindRequest| {
+        find_in_range(
+            &workbook,
+            request,
+            &limits,
+            selector,
+            bounds.parse().unwrap(),
+            true,
+        )
+        .unwrap()
+    };
+    let intersecting = bounded("E1", &request);
+    assert_eq!(intersecting.total_items, 2);
+    assert_eq!(
+        intersecting.items[0].source.range,
+        Some("D1:E1".parse().unwrap())
+    );
+    assert_eq!(
+        intersecting.items[1].source.range,
+        Some("D1:E3".parse().unwrap())
+    );
+
+    request.options.include_hidden = false;
+    assert_eq!(bounded("E1", &request).total_items, 0);
+    let intersecting = bounded("C2:E3", &request);
+    assert_eq!(intersecting.total_items, 2);
+    assert_eq!(
+        intersecting.items[0].source.range,
+        Some("C3".parse().unwrap())
+    );
+    assert_eq!(
+        intersecting.items[1].source.range,
+        Some("D1:E3".parse().unwrap())
+    );
 }

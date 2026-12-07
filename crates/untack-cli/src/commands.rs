@@ -513,6 +513,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             output,
             query,
             sheet,
+            range,
             ignore_case,
             normalize_nfc,
             formulas,
@@ -534,7 +535,29 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
                 .as_deref()
                 .filter(|_| exact_id)
                 .map(query::SheetSelector::Id);
-            if normalize_nfc {
+            if let Some(range) = range {
+                let name = request
+                    .sheet
+                    .as_deref()
+                    .expect("find range requires a sheet selector");
+                let selector = if exact_id {
+                    query::SheetSelector::Id(name)
+                } else {
+                    query::SheetSelector::NameOrId(name)
+                };
+                if normalize_nfc {
+                    query::find_in_range_with_nfc(
+                        &workbook,
+                        &request,
+                        &limits,
+                        selector,
+                        range,
+                        annotations,
+                    )
+                } else {
+                    query::find_in_range(&workbook, &request, &limits, selector, range, annotations)
+                }
+            } else if normalize_nfc {
                 query::find_with_nfc(&workbook, &request, &limits, selector, annotations)
             } else if annotations {
                 query::find_with_annotations(&workbook, &request, &limits, selector)
