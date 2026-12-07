@@ -429,6 +429,79 @@ fn long_cell_text_is_recoverable_and_missing_hash_or_changed_bytes_are_rejected(
 }
 
 #[test]
+fn text_pointer_offset_overrides_only_the_named_long_field() {
+    let input = fixture("agent-report");
+    let common = [
+        "--sheet-id",
+        "sheet:1",
+        "--range",
+        "B11",
+        "--cells-only",
+        "--text-limit",
+        "20",
+    ];
+    let read = |options: &[&str]| cli("read", &input, &[&common[..], options].concat());
+    let baseline = decoded(&read(&[]));
+    let hash = baseline["file_hash"].as_str().unwrap();
+    let missing_hash = read(&["--window-offset", "/stored/source_text=1001"]);
+    assert_eq!(missing_hash.status.code(), Some(1));
+    assert!(missing_hash.stdout.is_empty());
+    let error: Value = serde_json::from_slice(&missing_hash.stderr).unwrap();
+    assert_eq!(error["error"]["code"], "missing_expected_hash");
+
+    let source = "한글😀".repeat(2000);
+    for offset in [1001, 0] {
+        let pointer = format!("/stored/source_text={offset}");
+        let options = [
+            "--expected-file-hash",
+            hash,
+            "--text-offset",
+            "1",
+            "--window-offset",
+            &pointer,
+            "--window-offset",
+            "/stored/type_attribute=5",
+        ];
+        let output = read(&options);
+        assert_eq!(output.status.code(), Some(2));
+        let response = decoded(&output);
+        let item = &response["items"][0];
+        assert_eq!(item["source"], baseline["items"][0]["source"]);
+        assert_eq!(item["data"]["stored"]["type_attribute"], "inlineStr");
+        let windows = item["text_windows"].as_array().unwrap();
+        assert_eq!(windows.len(), 2);
+        for (path, start) in [("/stored/source_text", offset), ("/stored/value/value", 1)] {
+            let expected: String = source.chars().skip(start).take(20).collect();
+            assert_eq!(item["data"].pointer(path).unwrap(), &expected);
+            let window = windows
+                .iter()
+                .find(|window| window["path"] == path)
+                .unwrap();
+            assert_eq!(window["original_path"], path);
+            assert_eq!(window["offset"], start);
+            assert_eq!(window["next_offset"], start + 20);
+        }
+        if offset == 1001 {
+            let size = output.stdout.len();
+            let exact = read(&[&options[..], &["--max-output-bytes", &size.to_string()]].concat());
+            assert_eq!(exact.status, output.status);
+            assert_eq!(exact.stdout, output.stdout);
+            let smaller = read(
+                &[
+                    &options[..],
+                    &["--max-output-bytes", &(size - 1).to_string()],
+                ]
+                .concat(),
+            );
+            assert_eq!(smaller.status.code(), Some(1));
+            assert!(smaller.stdout.is_empty());
+            let error: Value = serde_json::from_slice(&smaller.stderr).unwrap();
+            assert_eq!(error["error"]["code"], "output_limit");
+        }
+    }
+}
+
+#[test]
 fn queries_reject_changed_workbooks_and_cross_operation_tokens() {
     let directory = TestDirectory::new("untack-cli-query");
     let path = directory.path.join("workbook.cell");

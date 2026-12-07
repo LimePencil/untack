@@ -20,7 +20,7 @@ pub struct QueryOptions {
     pub array_limit: u64,
     pub object_offset: u64,
     pub object_limit: u64,
-    /// Per-original-JSON-pointer array/object offsets, overriding global offsets.
+    /// Per-field offsets for text, arrays, and objects, keyed by original JSON pointer.
     pub window_offsets: BTreeMap<String, u64>,
     pub max_output_bytes: u64,
     pub continuation: Option<String>,
