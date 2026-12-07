@@ -64,6 +64,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
                 file,
                 sheet,
                 range,
+                expected_file_hash,
                 output,
                 max_rows,
                 max_columns,
@@ -74,6 +75,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
                 file,
                 sheet,
                 range,
+                expected_file_hash,
                 output,
                 max_rows,
                 max_columns,
@@ -598,12 +600,14 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
         }
         Command::Tables {
             sheet,
+            expected_file_hash,
             max_scanned_cells,
             max_candidates,
             max_label_bytes,
             nearby_rows,
             ..
         } => {
+            check_expected_file_hash(&workbook.source.sha256, expected_file_hash.as_ref())?;
             let sheet_id = sheet_id(&workbook, &sheet)?;
             if max_scanned_cells as u64 > limits.max_cells
                 || max_candidates as u64 > limits.max_response_items
@@ -637,6 +641,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             file,
             sheet,
             range,
+            expected_file_hash,
             format,
             formula_view,
             output,
@@ -645,6 +650,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             max_cell_bytes,
             ..
         } => {
+            check_expected_file_hash(&workbook.source.sha256, expected_file_hash.as_ref())?;
             let formula_view = FormulaView::from(formula_view);
             let sheet_id =
                 sheet_id(&workbook, &sheet)?.expect("read-table requires a sheet selector");
