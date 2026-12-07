@@ -7,6 +7,7 @@ mod values;
 use crate::{
     address::{CellAddress, CellRange, MAX_ROWS},
     annotations::{AnnotationSelection, Hidden},
+    extract::ExtractOptions,
     limits::{LimitError, Limits},
     model::{ExtractionStatus, FileHash, Sheet, SheetVisibility, Workbook},
     query::{OrderedCells, ResponseStatus, SheetQueryCache, VisibilityIndex, ordered_sheets},
@@ -92,15 +93,22 @@ pub struct ChunkPager<'w> {
     workbook: &'w Workbook,
     cache: Option<SheetQueryCache<'w>>,
     bookmark: Option<RowBookmark>,
+    include_charts: bool,
 }
 
 impl<'w> ChunkPager<'w> {
     /// Start with no saved boundary.
     pub fn new(workbook: &'w Workbook) -> Self {
+        Self::new_with_options(workbook, ExtractOptions::default())
+    }
+
+    /// Bind continuations to the chart option used to extract the workbook.
+    pub fn new_with_options(workbook: &'w Workbook, options: ExtractOptions) -> Self {
         Self {
             workbook,
             cache: Some(SheetQueryCache::default()),
             bookmark: None,
+            include_charts: options.include_charts,
         }
     }
 
@@ -109,6 +117,7 @@ impl<'w> ChunkPager<'w> {
             workbook,
             cache: None,
             bookmark: None,
+            include_charts: false,
         }
     }
 
@@ -145,8 +154,14 @@ impl<'w> ChunkPager<'w> {
             limits.max_response_items,
         )
         .map_err(ChunkPageError::PageSizeLimit)?;
-        let mut output =
-            Output::for_page(self.workbook, selection, request, limits, include_pictures)?;
+        let mut output = Output::for_page(
+            self.workbook,
+            selection,
+            request,
+            limits,
+            include_pictures,
+            self.include_charts,
+        )?;
         validate_selection(self.workbook, selection)?;
         let resume = output.resume_at(self.bookmark.as_ref());
         let result = emit(

@@ -3,9 +3,9 @@ mod support;
 use serde_json::{Value, json};
 use std::{
     fs,
-    io::{Cursor, Read, Write},
+    io::{BufRead, BufReader, Cursor, Read, Write},
     path::{Path, PathBuf},
-    process::{Command, Output},
+    process::{Child, Command, Output, Stdio},
 };
 use support::TestDirectory;
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
@@ -178,10 +178,270 @@ fn write_workbook(directory: &TestDirectory) -> (PathBuf, String) {
     (path, hash)
 }
 
+fn start_session(command: &mut Command) -> Child {
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap()
+}
+
+fn session_batch(command: &mut Command, requests: &[Value]) -> Output {
+    let mut child = start_session(command);
+    let mut input = child.stdin.take().unwrap();
+    for request in requests {
+        writeln!(input, "{request}").unwrap();
+    }
+    drop(input);
+    child.wait_with_output().unwrap()
+}
+
+fn session_replies(output: &Output, expected_exit: i32) -> Vec<Value> {
+    assert_eq!(output.status.code(), Some(expected_exit));
+    assert!(output.stderr.is_empty());
+    serde_json::Deserializer::from_slice(&output.stdout)
+        .into_iter()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+#[test]
+fn session_chart_pages_and_coverage_match_one_shot_queries() {
+    let directory = TestDirectory::new("untack-session-charts");
+    let (path, hash) = write_workbook(&directory);
+    let mut child = start_session(cli("session", &path).arg("--charts"));
+    let mut input = child.stdin.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut send = |request: &Value| {
+        writeln!(input, "{request}").unwrap();
+        input.flush().unwrap();
+        let mut line = Vec::new();
+        assert_ne!(output.read_until(b'\n', &mut line).unwrap(), 0);
+        line
+    };
+
+    let mut request = json!({
+        "operation": "charts",
+        "sheet_id": "sheet:8",
+        "options": {"page_size": 1, "expected_file_hash": hash},
+    });
+    let mut continuation = Value::Null;
+    for title in ["한😀매출", "Column A", "Absolute"] {
+        let mut one_shot = cli("charts", &path);
+        one_shot.args([
+            "--sheet-id",
+            "sheet:8",
+            "--page-size",
+            "1",
+            "--expected-file-hash",
+            &hash,
+        ]);
+        if let Some(token) = continuation.as_str() {
+            one_shot.args(["--continuation", token]);
+            request["options"]["continuation"] = json!(token);
+        }
+        let one_shot = one_shot.output().unwrap();
+        json_output(&one_shot, 2);
+        let response = send(&request);
+        assert_eq!(response, one_shot.stdout);
+        let page: Value = serde_json::from_slice(&response).unwrap();
+        let item = &page["items"][0];
+        assert_eq!(item["data"]["title"], title);
+        assert_eq!(item["source"]["file_hash"], hash);
+        continuation = page["continuation"].clone();
+    }
+    assert!(continuation.is_null());
+
+    let by_name = send(&json!({"operation": "charts", "sheet": "Archive"}));
+    let by_id = send(&json!({"operation": "charts", "sheet_id": "sheet:2"}));
+    assert_eq!(by_name, by_id);
+    let archive: Value = serde_json::from_slice(&by_name).unwrap();
+    assert_eq!(archive["items"][0]["source"]["sheet_id"], "sheet:2");
+    let coverage = cli("inspect", &path)
+        .args(["--charts", "--preview-cells", "0"])
+        .output()
+        .unwrap();
+    let inspection = json_output(&coverage, 2);
+    assert!(
+        inspection["items"].as_array().unwrap().iter().any(|item| {
+            item["kind"] == "coverage" && item["data"]["feature"] == "chart_content"
+        })
+    );
+    assert_eq!(
+        send(&json!({"operation": "inspect", "preview_cells": 0})),
+        coverage.stdout
+    );
+    drop(input);
+    let exit = child.wait_with_output().unwrap();
+    assert!(exit.stderr.is_empty());
+    assert_eq!(exit.status.code(), Some(2));
+
+    let conflicting = session_batch(
+        cli("session", &path).arg("--charts"),
+        &[json!({"operation": "charts", "sheet": "Report", "sheet_id": "sheet:2"})],
+    );
+    assert_eq!(
+        json_output(&conflicting, 1)["error"]["code"],
+        "invalid_request"
+    );
+}
+
+#[test]
+fn metadata_cursors_stay_with_the_chart_extraction_mode() {
+    let directory = TestDirectory::new("untack-session-chart-metadata-cursors");
+    let (path, _) = write_workbook(&directory);
+    assert_session_metadata_cursors(&path, "sheet:8");
+}
+
+fn assert_session_metadata_cursors(path: &Path, sheet_id: &str) {
+    for (operation, flags, mut request) in [
+        (
+            "inspect",
+            &["--preview-cells", "0"][..],
+            json!({"operation": "inspect", "preview_cells": 0}),
+        ),
+        (
+            "read",
+            &["--sheet-id", sheet_id, "--range", "A1:D10"][..],
+            json!({"operation": "read", "sheet_id": sheet_id, "range": "A1:D10"}),
+        ),
+    ] {
+        request["options"] = json!({"page_size": 1});
+        let plain = cli(operation, path)
+            .args(flags)
+            .args(["--page-size", "1"])
+            .output()
+            .unwrap();
+        let requests = std::slice::from_ref(&request);
+        let plain_session = session_batch(&mut cli("session", path), requests);
+        assert_eq!(plain_session.stdout, plain.stdout);
+        let plain = json_output(&plain, 2);
+        let enabled = session_batch(cli("session", path).arg("--charts"), requests);
+        if operation == "inspect" {
+            let chart_inspect = cli(operation, path)
+                .args(flags)
+                .args(["--charts", "--page-size", "1"])
+                .output()
+                .unwrap();
+            assert_eq!(enabled.stdout, chart_inspect.stdout);
+        }
+        let enabled = json_output(&enabled, 2);
+        assert_ne!(plain["total_items"], enabled["total_items"]);
+
+        let resume = |page: &Value| {
+            let mut request = request.clone();
+            request["options"]["continuation"] = json!(page["continuation"].as_str().unwrap());
+            request
+        };
+        let output = session_batch(
+            cli("session", path).arg("--charts"),
+            &[request.clone(), resume(&plain), resume(&enabled)],
+        );
+        let replies = session_replies(&output, 1);
+        let [first, crossed, continued] = replies.as_slice() else {
+            panic!("expected three replies, got {replies:?}");
+        };
+        assert_eq!(crossed["error"]["code"], "changed_request", "{operation}");
+        assert_eq!(first["continuation"], enabled["continuation"]);
+        assert_eq!(continued["start_index"], 1);
+        assert_eq!(continued["total_items"], enabled["total_items"]);
+    }
+}
+
+#[test]
+fn plain_sessions_report_the_missing_chart_flag_and_continue() {
+    let directory = TestDirectory::new("untack-session-missing-charts");
+    let (path, _) = write_workbook(&directory);
+    let output = session_batch(
+        &mut cli("session", &path),
+        &[
+            json!({"operation": "charts"}),
+            json!({"operation": "inspect", "preview_cells": 0}),
+        ],
+    );
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stderr.is_empty());
+    let mut lines = output.stdout.split_inclusive(|byte| *byte == b'\n');
+    let error: Value = serde_json::from_slice(lines.next().unwrap()).unwrap();
+    assert_eq!(error["error"]["code"], "charts_not_enabled");
+    assert!(
+        error["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("--charts")
+    );
+    let ordinary = cli("inspect", &path)
+        .args(["--preview-cells", "0"])
+        .output()
+        .unwrap();
+    assert_eq!(lines.next().unwrap(), ordinary.stdout);
+    assert!(lines.next().is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn session_cache_keeps_chart_and_plain_snapshots_separate_in_either_order() {
+    use std::{collections::BTreeMap, os::unix::fs::MetadataExt};
+
+    let directory = TestDirectory::new("untack-session-chart-cache");
+    let (path, _) = write_workbook(&directory);
+    let plain = json!({"operation": "inspect", "preview_cells": 0});
+    let charts = json!({"operation": "charts"});
+    let sessions = [(&[][..], plain), (&["--charts"][..], charts)];
+    let ordinary = sessions.each_ref().map(|(args, request)| {
+        session_batch(
+            cli("session", &path).args(*args),
+            std::slice::from_ref(request),
+        )
+    });
+    assert_eq!(
+        json_output(&ordinary[0], 2)["coverage"]["details_operation"],
+        "inspect"
+    );
+    assert_eq!(json_output(&ordinary[1], 2)["total_items"], 4);
+
+    for order in [[0, 1], [1, 0]] {
+        let cache = directory.path.join(format!("cache-{}", order[0]));
+        let entries = || {
+            fs::read_dir(&cache)
+                .unwrap()
+                .map(|entry| {
+                    let entry = entry.unwrap();
+                    (entry.file_name(), entry.metadata().unwrap().ino())
+                })
+                .collect::<BTreeMap<_, _>>()
+        };
+        let run = |index: usize| {
+            let (args, request) = &sessions[index];
+            let cached = session_batch(
+                cli("session", &path)
+                    .args(*args)
+                    .arg("--cache-dir")
+                    .arg(&cache),
+                std::slice::from_ref(request),
+            );
+            assert_eq!(cached.status.code(), ordinary[index].status.code());
+            assert!(cached.stderr.is_empty());
+            assert_eq!(cached.stdout, ordinary[index].stdout);
+        };
+        run(order[0]);
+        assert_eq!(entries().len(), 1);
+        run(order[1]);
+        let cold = entries();
+        assert_eq!(cold.len(), 2);
+        for index in order {
+            run(index);
+            assert_eq!(entries(), cold);
+        }
+    }
+}
+
 #[test]
 fn chart_mode_binds_inspection_when_only_a_drawing_choice_uses_it() {
     let directory = TestDirectory::new("untack-chart-dependent-drawing");
     let path = directory.path.join("drawing-choice.xlsx");
+    let caption = "Requires chart support 1";
     let mut template = ZipArchive::new(Cursor::new(include_bytes!(
         "../../../fixtures/synthetic/cell-semantics.cell"
     )))
@@ -208,7 +468,7 @@ fn chart_mode_binds_inspection_when_only_a_drawing_choice_uses_it() {
         (
             "xl/drawings/drawing1.xml",
             format!(
-                r#"<x:wsDr xmlns:x="{XDR}" xmlns:a="{A}" xmlns:c="{C}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:AlternateContent><mc:Choice Requires="c a"><x:oneCellAnchor><x:from><x:col>1</x:col><x:row>2</x:row></x:from><x:sp><x:txBody><a:p><a:r><a:t>Requires chart support</a:t></a:r></a:p></x:txBody></x:sp></x:oneCellAnchor></mc:Choice></mc:AlternateContent></x:wsDr>"#
+                r#"<x:wsDr xmlns:x="{XDR}" xmlns:a="{A}" xmlns:c="{C}" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:AlternateContent><mc:Choice Requires="c a"><x:oneCellAnchor><x:from><x:col>1</x:col><x:row>2</x:row></x:from><x:sp><x:txBody><a:p><a:r><a:t>{caption}</a:t></a:r></a:p></x:txBody></x:sp></x:oneCellAnchor></mc:Choice></mc:AlternateContent></x:wsDr>"#
             ),
         ),
     ] {
@@ -255,6 +515,99 @@ fn chart_mode_binds_inspection_when_only_a_drawing_choice_uses_it() {
         ]),
         "changed_request",
     );
+    assert_session_metadata_cursors(&path, "sheet:1");
+    assert_session_annotation_cursors(&path, caption);
+
+    let read = cli("read", &path)
+        .args([
+            "--sheet-id",
+            "sheet:1",
+            "--range",
+            "A1:D10",
+            "--cells-only",
+            "--page-size",
+            "1",
+        ])
+        .output()
+        .unwrap();
+    let plain = json_output(&read, 2);
+    let mut cells_only = json!({
+        "operation": "read", "sheet_id": "sheet:1", "range": "A1:D10",
+        "cells_only": true, "options": {"page_size": 1},
+    });
+    let first = session_batch(
+        cli("session", &path).arg("--charts"),
+        std::slice::from_ref(&cells_only),
+    );
+    assert_eq!(
+        json_output(&first, 2)["continuation"],
+        plain["continuation"]
+    );
+    assert!(plain["continuation"].is_string());
+    cells_only["options"]["continuation"] = plain["continuation"].clone();
+    let next = session_batch(cli("session", &path).arg("--charts"), &[cells_only]);
+    assert_eq!(json_output(&next, 2)["start_index"], 1);
+}
+
+fn assert_session_annotation_cursors(path: &Path, caption: &str) {
+    for (operation, args, item_key, text_pointer) in [
+        (
+            "find",
+            &["--query", "1", "--annotations"][..],
+            "items",
+            "/data/text",
+        ),
+        ("chunks", &["--chunk-bytes", "32"][..], "records", "/text"),
+    ] {
+        let request = |page_size, continuation: Option<&str>| {
+            let options = json!({"page_size": page_size, "continuation": continuation});
+            if operation == "find" {
+                json!({"operation": "find", "query": "1", "include_annotations": true, "options": options})
+            } else {
+                json!({"operation": "chunks", "chunk_bytes": 32, "page_size": page_size, "continuation": continuation})
+            }
+        };
+        let ordinary = cli(operation, path)
+            .args(args)
+            .args(["--page-size", "1"])
+            .output()
+            .unwrap();
+        let first_plain = session_batch(&mut cli("session", path), &[request(1, None)]);
+        assert_eq!(first_plain.stdout, ordinary.stdout);
+        let plain = json_output(&ordinary, 2);
+        let plain_token = plain["continuation"].as_str().unwrap();
+        let first_chart = session_batch(cli("session", path).arg("--charts"), &[request(1, None)]);
+        let chart = json_output(&first_chart, 2);
+        let chart_token = chart["continuation"].as_str().unwrap();
+
+        for (flags, current_token, other_token) in [
+            (&[][..], plain_token, chart_token),
+            (&["--charts"][..], chart_token, plain_token),
+        ] {
+            let output = session_batch(
+                cli("session", path).args(flags),
+                &[
+                    request(1000, None),
+                    request(1, Some(other_token)),
+                    request(1, Some(current_token)),
+                ],
+            );
+            let replies = session_replies(&output, 1);
+            let [full, crossed, resumed] = replies.as_slice() else {
+                panic!("expected three {operation} replies, got {replies:?}");
+            };
+            assert_eq!(crossed["error"]["code"], "changed_request", "{operation}");
+            let items = full[item_key].as_array().unwrap();
+            assert_eq!(
+                items.iter().any(|item| {
+                    item.pointer(text_pointer).and_then(Value::as_str) == Some(caption)
+                }),
+                !flags.is_empty(),
+                "{operation}"
+            );
+            assert_eq!(resumed[item_key], json!([items[1]]), "{operation}");
+        }
+    }
 }
 
 #[test]
@@ -541,14 +894,12 @@ fn password_protected_charts_cite_the_original_encrypted_file() {
     fs::write(password_file.as_path(), password).unwrap();
     fs::write(&path, encrypted).unwrap();
 
-    let response = json_output(
-        &cli("charts", &path)
-            .args(["--sheet-id", "sheet:2", "--password-file"])
-            .arg(&password_file)
-            .output()
-            .unwrap(),
-        2,
-    );
+    let one_shot = cli("charts", &path)
+        .args(["--sheet-id", "sheet:2", "--password-file"])
+        .arg(&password_file)
+        .output()
+        .unwrap();
+    let response = json_output(&one_shot, 2);
     assert_eq!(response["file_hash"], hash);
     assert_eq!(
         response["items"][0]["source"],
@@ -557,4 +908,17 @@ fn password_protected_charts_cite_the_original_encrypted_file() {
         })
     );
     assert_eq!(response["items"][0]["data"]["title"], "Archive");
+    let cache = directory.path.join("cache");
+    let session = session_batch(
+        cli("session", &path)
+            .args(["--charts", "--password-file"])
+            .arg(&password_file)
+            .arg("--cache-dir")
+            .arg(&cache),
+        &[json!({"operation": "charts", "sheet_id": "sheet:2"})],
+    );
+    assert_eq!(session.status.code(), one_shot.status.code());
+    assert!(session.stderr.is_empty());
+    assert_eq!(session.stdout, one_shot.stdout);
+    assert!(!cache.exists());
 }

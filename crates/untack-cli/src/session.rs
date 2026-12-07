@@ -1,6 +1,6 @@
 //! A bounded JSON-lines transport over one immutable, hash-identified workbook.
 use crate::{
-    args::{DEFAULT_CHUNK_BYTES, SheetArgs},
+    args::{DEFAULT_CHUNK_BYTES, SessionArgs, SheetArgs},
     cache::Cache,
     commands::{chunk_page_error, chunk_sheet_error},
     input::{check_expected_file_hash, check_output_limit},
@@ -10,12 +10,12 @@ use serde_json::json;
 use std::{
     io::{self, BufRead, Read, Write},
     num::NonZeroU64,
-    path::{Path, PathBuf},
+    path::Path,
 };
 use untack_core::{
     address::CellRange,
     chunks::{ChunkPageRequest, ChunkPager, ChunkSelection},
-    extract::extract_path,
+    extract::{ExtractOptions, extract_path_with_options},
     limits::Limits,
     model::{ExtractionStatus, FileHash, Workbook},
     query::{
@@ -54,6 +54,12 @@ enum Request {
         options: QueryOptions,
         #[serde(default = "preview")]
         preview_cells: u64,
+    },
+    Charts {
+        sheet: Option<String>,
+        sheet_id: Option<String>,
+        #[serde(default)]
+        options: QueryOptions,
     },
     Find {
         query: String,
@@ -116,6 +122,7 @@ fn response(
     find_pager: &mut FindPager<'_>,
     chunk_pager: &mut ChunkPager<'_>,
     limits: &Limits,
+    include_charts: bool,
     line: &[u8],
 ) -> Result<(Vec<u8>, bool), Error> {
     let request: Request = serde_json::from_slice(line)
@@ -194,14 +201,39 @@ fn response(
         Request::Inspect {
             options,
             preview_cells,
-        } => query::inspect(
-            workbook,
-            &InspectRequest {
-                options,
-                preview_cells,
-            },
-            limits,
-        ),
+        } => {
+            let inspect = if include_charts {
+                query::inspect_with_charts
+            } else {
+                query::inspect
+            };
+            inspect(
+                workbook,
+                &InspectRequest {
+                    options,
+                    preview_cells,
+                },
+                limits,
+            )
+        }
+        Request::Charts {
+            sheet,
+            sheet_id,
+            options,
+        } => {
+            if !include_charts {
+                return Err((
+                    "charts_not_enabled".into(),
+                    "start a new session with --charts to request saved charts".into(),
+                ));
+            }
+            query::charts(
+                workbook,
+                &options,
+                sheet_args(sheet, sheet_id)?.selector(),
+                limits,
+            )
+        }
         Request::Find {
             query,
             sheet,
@@ -227,7 +259,7 @@ fn response(
                     .as_deref()
                     .filter(|_| exact_id)
                     .map(query::SheetSelector::Id);
-                query::find_with_annotations(workbook, &request, limits, selector)
+                find_pager.find_with_annotations(&request, limits, selector)
             } else if exact_id {
                 find_pager.find_by_sheet_id(&request, limits)
             } else {
@@ -269,31 +301,36 @@ fn response(
         .map_err(|e| (e.code, e.message))
 }
 
-pub fn run(
-    file: &Path,
-    limits_path: Option<&PathBuf>,
-    password_path: Option<&Path>,
-    cache_dir: Option<&Path>,
-    max_cache_bytes: u64,
-    max_requests: u64,
-    max_request_bytes: u64,
-) -> Result<u8, Error> {
+pub fn run(args: SessionArgs, password_path: Option<&Path>) -> Result<u8, Error> {
+    let SessionArgs {
+        file,
+        charts,
+        cache_dir,
+        max_cache_bytes,
+        limits,
+        max_requests,
+        max_request_bytes,
+    } = args;
     if !(1..=1000).contains(&max_requests) || !(1..=65536).contains(&max_request_bytes) {
         return Err((
             "invalid_limit".into(),
             "session allows 1..1000 requests of 1..65536 bytes each".into(),
         ));
     }
-    let limits = crate::input::load_limits(limits_path)?;
+    let limits = crate::input::load_limits(limits.as_ref())?;
     if !(1024..=8 * 1024 * 1024 * 1024).contains(&max_cache_bytes) {
         return Err((
             "invalid_limit".into(),
             "cache entry limit must be between 1024 bytes and 8 GiB".into(),
         ));
     }
+    let options = ExtractOptions {
+        include_charts: charts,
+    };
     let cache = if password_path.is_none() {
         cache_dir
-            .map(|directory| Cache::prepare(directory, file, &limits, max_cache_bytes))
+            .as_deref()
+            .map(|directory| Cache::prepare(directory, &file, &limits, options, max_cache_bytes))
             .transpose()
             .map_err(|error| ("cache_io".into(), error.to_string()))?
     } else {
@@ -304,10 +341,10 @@ pub fn run(
     } else {
         let workbook = if let Some(path) = password_path {
             let password = crate::input::read_password(path)?;
-            untack_core::password::extract_path(file, &password, &limits)
+            untack_core::password::extract_path_with_options(&file, &password, &limits, options)
         } else {
             let remaining = cache.as_ref().map(|cache| cache.remaining_limits(&limits));
-            extract_path(file, remaining.as_ref().unwrap_or(&limits))
+            extract_path_with_options(&file, remaining.as_ref().unwrap_or(&limits), options)
         }
         .map_err(|e| ("extraction_failed".into(), e.to_string()))?;
         if let Some(cache) = &cache {
@@ -326,9 +363,9 @@ pub fn run(
     let mut output = io::stdout().lock();
     let mut count = 0;
     let mut line = Vec::new();
-    let mut range_reader = RangeReader::new(&workbook);
-    let mut find_pager = FindPager::new(&workbook);
-    let mut chunk_pager = ChunkPager::new(&workbook);
+    let mut range_reader = RangeReader::new_with_options(&workbook, options);
+    let mut find_pager = FindPager::new_with_options(&workbook, options);
+    let mut chunk_pager = ChunkPager::new_with_options(&workbook, options);
     loop {
         line.clear();
         // Take bounds allocation even when an input line has no newline.
@@ -353,6 +390,7 @@ pub fn run(
             &mut find_pager,
             &mut chunk_pager,
             &limits,
+            options.include_charts,
             &line,
         ) {
             Ok((bytes, truncated)) => {

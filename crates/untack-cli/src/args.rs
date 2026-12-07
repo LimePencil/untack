@@ -65,21 +65,7 @@ pub(crate) enum Command {
         limits: Option<PathBuf>,
     },
     /// Parse once and answer bounded JSON-line queries and chunk pages against that snapshot.
-    Session {
-        file: PathBuf,
-        /// Reuse a snapshot in this private cache directory. Password sessions bypass the cache.
-        #[arg(long)]
-        cache_dir: Option<PathBuf>,
-        /// Maximum bytes per cache entry. Larger snapshots are not cached.
-        #[arg(long, default_value_t = 512 * 1024 * 1024)]
-        max_cache_bytes: u64,
-        #[arg(long)]
-        limits: Option<PathBuf>,
-        #[arg(long, default_value_t = 1000)]
-        max_requests: u64,
-        #[arg(long, default_value_t = 65536)]
-        max_request_bytes: u64,
-    },
+    Session(SessionArgs),
     /// Export Markdown for reading. Use find and read --cells-only for citations.
     ///
     /// Merged tables use inline HTML.
@@ -265,6 +251,26 @@ pub(crate) enum Command {
         #[arg(long)]
         limits: Option<PathBuf>,
     },
+}
+
+#[derive(Args)]
+pub(crate) struct SessionArgs {
+    pub(crate) file: PathBuf,
+    /// Include saved chart data in the snapshot for charts and chart coverage requests.
+    #[arg(long)]
+    pub(crate) charts: bool,
+    /// Reuse a snapshot in this private cache directory. Password sessions bypass the cache.
+    #[arg(long)]
+    pub(crate) cache_dir: Option<PathBuf>,
+    /// Maximum bytes per cache entry. Larger snapshots are not cached.
+    #[arg(long, default_value_t = 512 * 1024 * 1024)]
+    pub(crate) max_cache_bytes: u64,
+    #[arg(long)]
+    pub(crate) limits: Option<PathBuf>,
+    #[arg(long, default_value_t = 1000)]
+    pub(crate) max_requests: u64,
+    #[arg(long, default_value_t = 65536)]
+    pub(crate) max_request_bytes: u64,
 }
 
 #[derive(Clone, Copy, ValueEnum)]

@@ -66,8 +66,15 @@ impl<'a> Output<'a> {
         request: ChunkPageRequest<'_>,
         limits: &'a Limits,
         include_pictures: bool,
+        include_charts: bool,
     ) -> Result<Self, ChunkPageError> {
-        let page = Page::new(workbook, selection, request, include_pictures)?;
+        let page = Page::new(
+            workbook,
+            selection,
+            request,
+            include_pictures,
+            include_charts,
+        )?;
         check_output_bytes(
             limits.max_output_bytes,
             PAGE_PREFIX.len(),
@@ -272,10 +279,11 @@ impl<'a> Page<'a> {
         selection: ChunkSelection<'_>,
         request: ChunkPageRequest<'_>,
         include_pictures: bool,
+        include_charts: bool,
     ) -> Result<Self, ChunkPageError> {
         let file_hash = &workbook.source.sha256;
         let cursor = request.cursor_for_input(file_hash)?;
-        let binding = CursorBinding::new(workbook, selection, include_pictures)?;
+        let binding = CursorBinding::new(workbook, selection, include_pictures, include_charts)?;
         let start_index = if let Some(cursor) = cursor {
             if !cursor
                 .selection_hash
@@ -436,6 +444,7 @@ impl<'a> CursorBinding<'a> {
         workbook: &'a Workbook,
         selection: ChunkSelection<'_>,
         include_pictures: bool,
+        include_charts: bool,
     ) -> Result<Self, ChunkError> {
         let mut digest = Sha256::new();
         digest.update(b"chunk_content_v5\0");
@@ -448,6 +457,9 @@ impl<'a> CursorBinding<'a> {
         digest.update(serde_json::to_vec(&selection)?);
         if include_pictures {
             digest.update(b"\0include_pictures_v1\0");
+        }
+        if include_charts {
+            digest.update(b"\0include_charts_v1\0");
         }
         Ok(Self {
             file_hash: &workbook.source.sha256,
