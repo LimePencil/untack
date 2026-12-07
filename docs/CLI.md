@@ -46,7 +46,7 @@ Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-
 | `images` | `--sheet NAME_OR_ID` or `--sheet-id ID`, repeatable `--image ID`, `--output-dir DIR`, `--exclude-hidden`, `--max-output-bytes 1048576` |
 | `charts` | Common query flags; optional `--sheet NAME_OR_ID` or `--sheet-id ID` |
 | `inspect` | Common query flags below; `--preview-cells 5`, `--charts` |
-| `find` | Common query flags; required `--query TEXT`; optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--ignore-case`, `--formulas`, `--annotations`, `--context 1` |
+| `find` | Common query flags; required `--query TEXT`; optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--ignore-case`, `--normalize-nfc`, `--formulas`, `--annotations`, `--context 1` |
 | `read` | Common query flags; required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9`; optional `--cells-only` |
 | `extract` | `--charts`, `--format json` (only format), `--max-output-bytes 8388608` |
 | `export` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--exclude-hidden`, `--output PATH`, `--expected-file-hash HASH`, `--max-output-bytes 8388608` |
@@ -215,6 +215,13 @@ before this addition must restart for `inspect`/`read`; `find` is unchanged.
 When previews are enabled, `--text-limit` must not exceed the configured `max_preview_chars` (256 by default); larger requests fail with `invalid_limit`. Use `--preview-cells 0` for larger metadata text windows, or `read`/`find` to recover cell text under `max_content_chunk_chars`. A zero preview-character ceiling is usable with previews disabled. The preview ceiling does not restrict `read` or `find`.
 
 `find --query TEXT` performs literal substring search, case-sensitive by default. `--ignore-case` compares Unicode lowercase strings; it does not perform locale-specific collation or full Unicode case folding. Search includes strings, typed errors, date text, numeric values in their original stored spelling, and booleans as `true`/`false`. Numeric matching does not round or normalize: `9007199254740993` remains searchable exactly, and a stored `1e3` does not match `1000`. Numeric `matched_fields` names `stored.raw_value` or `formula.cache.raw`; other types keep their typed field names. Formula cells search their saved cache only. Missing caches do not become zero. `--formulas` also searches the stored formula text and any derived expression. Derived expressions include decoded OOXML formulas, reconstructed OOXML shared followers, and reconstructed binary formulas. Matches identify the field as `formula.text` or `formula.derived_expression.value`. No formula is evaluated. Use `--sheet NAME_OR_ID` or `--sheet-id ID` to restrict the search. Results name their `matched_fields`; coverage counts are in the envelope and detailed feature records are available through inspect.
+
+Use `find --normalize-nfc` to match canonically equivalent text, such as a
+precomposed Hangul syllable and its decomposed Jamo. The query and searched
+text use Unicode NFC for comparison. With `--ignore-case`, the search applies
+NFC before and after Unicode lowercasing. Results retain the saved text and
+source addresses. Use the same normalization setting when following a
+continuation.
 
 `find --context 1` includes other stored cells within one row/column of each match. The allowed radius is 0–10. Context is sparse and every context cell has its own source reference. Lower context to reduce response size.
 

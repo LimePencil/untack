@@ -432,6 +432,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             query,
             sheet,
             ignore_case,
+            normalize_nfc,
             formulas,
             annotations,
             context,
@@ -446,12 +447,14 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
                 include_formulas: formulas,
                 context_radius: context,
             };
-            if annotations {
-                let selector = request
-                    .sheet
-                    .as_deref()
-                    .filter(|_| exact_id)
-                    .map(query::SheetSelector::Id);
+            let selector = request
+                .sheet
+                .as_deref()
+                .filter(|_| exact_id)
+                .map(query::SheetSelector::Id);
+            if normalize_nfc {
+                query::find_with_nfc(&workbook, &request, &limits, selector, annotations)
+            } else if annotations {
                 query::find_with_annotations(&workbook, &request, &limits, selector)
             } else if exact_id {
                 query::find_by_sheet_id(&workbook, &request, &limits)

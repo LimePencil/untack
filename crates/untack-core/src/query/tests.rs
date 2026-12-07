@@ -385,14 +385,14 @@ fn numeric_search_uses_raw_evidence_without_rounded_or_normalized_matches() {
                 "stored.raw_value"
             };
             assert_eq!(
-                FindMatcher::new(&find_request(raw))
+                FindMatcher::new(&find_request(raw), false)
                     .matching_fields(&cell)
                     .as_slice(),
                 [field]
             );
             for absent in ["9007199254740992", "1000", "1.23000"] {
                 assert!(
-                    FindMatcher::new(&find_request(absent))
+                    FindMatcher::new(&find_request(absent), false)
                         .matching_fields(&cell)
                         .as_slice()
                         .is_empty()
@@ -400,14 +400,14 @@ fn numeric_search_uses_raw_evidence_without_rounded_or_normalized_matches() {
             }
             let mut request = find_request("E15");
             assert!(
-                FindMatcher::new(&request)
+                FindMatcher::new(&request, false)
                     .matching_fields(&cell)
                     .as_slice()
                     .is_empty()
             );
             request.case_sensitive = false;
             assert_eq!(
-                FindMatcher::new(&request)
+                FindMatcher::new(&request, false)
                     .matching_fields(&cell)
                     .as_slice()
                     .len(),
@@ -514,6 +514,115 @@ fn case_insensitive_find_preserves_the_three_formula_match_fields_in_order() {
 }
 
 #[test]
+fn nfc_find_matches_lowercased_formulas_and_annotations_with_original_evidence() {
+    let mut workbook = workbook();
+    let mut evidence = cell("A1", "unused");
+    let saved = "J\u{30c}";
+    evidence.formula = Some(Box::new(Formula {
+        text: saved.into(),
+        cache: CachedResult {
+            value: Some(CellValue::String(saved.into())),
+            ..CachedResult::default()
+        },
+        derived_expression: Some(DerivedContent {
+            kind: "generated_formula".into(),
+            value: json!(saved),
+            provenance: DerivationProvenance {
+                method: "test".into(),
+                version: None,
+                sources: Vec::new(),
+                assumptions: Vec::new(),
+            },
+        }),
+        ..Formula::default()
+    }));
+    evidence.comments.push(Comment {
+        source_part: "xl/comments1.xml".into(),
+        text: saved.into(),
+        author: None,
+        rich_text: None,
+    });
+    workbook.sheets[0].cells = vec![evidence];
+
+    let mut request = find_request("ǰ");
+    request.include_formulas = true;
+    let limits = Limits::default();
+    assert_eq!(
+        find_with_nfc(&workbook, &request, &limits, None, true)
+            .unwrap()
+            .total_items,
+        0
+    );
+    request.case_sensitive = false;
+    assert_eq!(
+        find_with_annotations(&workbook, &request, &limits, None)
+            .unwrap()
+            .total_items,
+        0
+    );
+
+    let response = find_with_nfc(&workbook, &request, &limits, None, true).unwrap();
+    let [cell, annotation] = response.items.as_slice() else {
+        panic!("expected a formula match and a comment match");
+    };
+    assert_eq!(
+        cell.data["matched_fields"],
+        json!([
+            "formula.cache.value",
+            "formula.text",
+            "formula.derived_expression.value"
+        ])
+    );
+    assert_eq!(cell.data["cell"]["formula"]["text"], saved);
+    assert_eq!(
+        cell.data["cell"]["formula"]["cache"]["value"]["value"],
+        saved
+    );
+    assert_eq!(
+        cell.data["cell"]["formula"]["derived_expression"]["value"],
+        saved
+    );
+    assert_eq!(annotation.kind, "annotation_match");
+    assert_eq!(annotation.data["text"], saved);
+    assert_eq!(annotation.data["source_part"], "xl/comments1.xml");
+    assert_eq!(annotation.source.range, Some("A1".parse().unwrap()));
+}
+
+#[test]
+fn nfc_find_keeps_compatibility_characters_distinct() {
+    let mut workbook = workbook();
+    workbook.sheets[0].cells = vec![cell("A1", "ｶ"), cell("B1", "カ")];
+    let request = find_request("カ");
+    let response = find_with_nfc(&workbook, &request, &Limits::default(), None, false).unwrap();
+    assert_eq!(response.total_items, 1);
+    assert_eq!(response.items[0].source.range, Some("B1".parse().unwrap()));
+}
+
+#[test]
+fn nfc_find_binds_an_explicit_sheet_to_the_continuation() {
+    let mut workbook = workbook();
+    let mut other = Sheet::new("sheet:2", "Other", 1, "other.xml");
+    other.cells = vec![cell("D1", "alpha"), cell("E1", "alpha")];
+    workbook.sheets.push(other);
+
+    let limits = Limits::default();
+    let mut request = find_request("alpha");
+    request.case_sensitive = false;
+    request.sheet = Some("Other".into());
+    request.options.page_size = 1;
+    let selector = Some(SheetSelector::Id("sheet:1"));
+    let first = find_with_nfc(&workbook, &request, &limits, selector, false).unwrap();
+    assert_eq!(first.items[0].source.range, Some("B1".parse().unwrap()));
+    request.options.continuation = Some(first.continuation.unwrap());
+
+    let second = find_with_nfc(&workbook, &request, &limits, selector, false).unwrap();
+    assert_eq!(second.items[0].source.range, Some("A3".parse().unwrap()));
+    let other = Some(SheetSelector::Id("sheet:2"));
+    let error = find_with_nfc(&workbook, &request, &limits, other, false).unwrap_err();
+    assert_eq!(error.code, "changed_request");
+}
+
+#[test]
 fn raw_numeric_matches_preserve_hidden_filter_and_pagination() {
     let mut workbook = workbook();
     workbook.sheets[0].cells.clear();
@@ -545,7 +654,7 @@ fn raw_numeric_matches_preserve_hidden_filter_and_pagination() {
 #[test]
 fn missing_numeric_evidence_and_non_numeric_values_keep_their_types() {
     let request = find_request("0");
-    let mut matcher = FindMatcher::new(&request);
+    let mut matcher = FindMatcher::new(&request, false);
     for raw in [RawValue::Missing, RawValue::Empty] {
         let mut cell = cell("A1", "0");
         cell.formula = Some(Box::new(Formula {

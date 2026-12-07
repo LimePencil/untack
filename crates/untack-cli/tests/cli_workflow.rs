@@ -842,6 +842,85 @@ fn cells_only_read_reports_extraction_failure_before_invalid_range() {
 }
 
 #[test]
+fn find_normalizes_decomposed_hangul_only_when_requested() {
+    let input = fixture("agent-report");
+    let args = ["--query", "총사업비", "--context", "0"];
+    assert_eq!(decoded(&cli("find", &input, &args))["total_items"], 0);
+
+    let response = decoded(&cli(
+        "find",
+        &input,
+        &[args.as_slice(), &["--normalize-nfc"]].concat(),
+    ));
+    assert_eq!(response["total_items"], 1);
+    let item = &response["items"][0];
+    assert_eq!(item["source"]["sheet_id"], "sheet:1");
+    assert_eq!(item["source"]["range"], "A8");
+    assert_eq!(item["source"]["file_hash"], response["file_hash"]);
+    assert_eq!(item["data"]["cell"]["stored"]["value"]["value"], "총사업비");
+}
+
+#[test]
+fn normalized_find_pages_through_composed_and_decomposed_accents() {
+    let input =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/hancell/csv-import-native.cell");
+    let legacy = decoded(&cli("find", &input, &["--query", "café", "--context", "0"]));
+    assert_eq!(legacy["total_items"], 1);
+    assert_eq!(legacy["items"][0]["source"]["range"], "B3");
+
+    let query = [
+        "--query",
+        "CAFE\u{301}",
+        "--ignore-case",
+        "--sheet-id",
+        "sheet1",
+        "--context",
+        "0",
+        "--page-size",
+        "1",
+    ];
+    let first = cli(
+        "find",
+        &input,
+        &[query.as_slice(), &["--normalize-nfc"]].concat(),
+    );
+    assert_eq!(first.status.code(), Some(2));
+    let first = decoded(&first);
+    assert_eq!(first["total_items"], 2);
+    let item = &first["items"][0];
+    assert_eq!(item["source"]["range"], "B3");
+    assert_eq!(item["data"]["cell"]["stored"]["value"]["value"], "café");
+
+    let token = first["continuation"].as_str().unwrap();
+    let second = decoded(&cli(
+        "find",
+        &input,
+        &[
+            query.as_slice(),
+            &["--normalize-nfc", "--continuation", token],
+        ]
+        .concat(),
+    ));
+    assert_eq!(second["start_index"], 1);
+    assert!(second["continuation"].is_null());
+    let item = &second["items"][0];
+    assert_eq!(item["source"]["range"], "B4");
+    assert_eq!(
+        item["data"]["cell"]["stored"]["value"]["value"],
+        "cafe\u{301}"
+    );
+
+    let wrong_mode = cli(
+        "find",
+        &input,
+        &[query.as_slice(), &["--continuation", token]].concat(),
+    );
+    assert_eq!(wrong_mode.status.code(), Some(1));
+    let error: Value = serde_json::from_slice(&wrong_mode.stderr).unwrap();
+    assert_eq!(error["error"]["code"], "changed_request");
+}
+
+#[test]
 fn find_annotations_cites_saved_drawing_and_cell_note() {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/hancell");
     let native = directory.join("drawings-native.cell");
