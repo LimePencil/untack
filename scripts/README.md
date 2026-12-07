@@ -24,7 +24,7 @@ script. Use `--binary` to select a different build. See
 | Feature audits | `audit_*.py`, `verify_*.py` | Targeted rule, codepage, extension, content and source-evidence checks. Inputs differ by audit; these are not interchangeable full-release gates. |
 | Retrieval evaluation | `evaluate_retrieval.py` | Compare passage text with and without sheet names in a lexical index. Verify the expected source cells with Untack. See the [retrieval evaluation](../docs/RETRIEVAL.md). |
 | Table evaluation | `measure_table_tasks.py`, `measure_genuine_tables.py`, `measure_table_holdout.py`, `verify_table_usability.py` | Fixed labeled tasks and boundaries. Adapted examples are regression evidence, not untouched holdouts. |
-| Performance | `benchmark_*.py` | Throughput, export, session and memory comparisons. Use `benchmark_paged_session.py` to compare full `chunks` or `find` continuation chains from two builds. |
+| Performance | `benchmark_*.py` | Throughput, export, session and memory comparisons. Use `benchmark_paged_session.py` to compare full session continuation chains from two builds. |
 | Agent evaluation | `prepare_evaluation.py`, `prepare_current_evaluation.py`, `eval_command.py`, `score_evaluation.py` | Freeze tasks, log commands and score submissions. Preparation does not run an agent. |
 | Harness tests | `test_*.py` | Run by the public check entry point. Some grader checks are standalone rather than unittest-discovered. |
 
@@ -50,7 +50,13 @@ python3 scripts/benchmark_paged_session.py --baseline /path/to/baseline/untack \
   --request data/paging/request.json > data/paging/paired.json
 ```
 
-For a `find` request, specify `query` and put `page_size` in `options`.
+For `chunks` and `sheets`, put `page_size` at the top level. For `charts`,
+`find`, `formula-caches`, `inspect`, `links`, and `read`, put it in `options`.
+Both binaries must support the requested operation and its paging options.
+The benchmark enables chart extraction for `charts` requests.
+The benchmark verifies complete item pagination and contiguous page indexes
+when the response reports them. Text, array, and object windows retain the
+offsets and limits in the original request.
 Select an input that produces enough pages to exercise the behavior under test.
 The Linux benchmark uses GNU time for process CPU and peak RSS. It warms up
 both builds, alternates run order, and records every sample plus the median.
