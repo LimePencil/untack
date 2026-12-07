@@ -641,13 +641,14 @@ retained-text budget.
 
 ## Reusing an immutable workbook snapshot
 
-`untack session FILE` parses the canonical workbook once. It reads one JSON object per stdin line and immediately writes one JSON response per line. Supported operations are `sheets`, `inspect`, `find`, `read`, `chunks`, and `charts`. Successful response bytes match the corresponding one-shot command when the extraction mode and query options match.
+`untack session FILE` parses the canonical workbook once. It reads one JSON object per stdin line and immediately writes one JSON response per line. Supported operations are `sheets`, `inspect`, `find`, `read`, `chunks`, `links`, and `charts`. Successful response bytes match the corresponding one-shot command when the extraction mode and query options match.
 
 ```bash
 printf '%s\n' \
   '{"operation":"sheets"}' \
   '{"operation":"find","query":"총사업비"}' \
   '{"operation":"read","sheet_id":"sheet:1","range":"A8:B8","cells_only":true}' \
+  '{"operation":"links","sheet_id":"sheet:1","query":"example.invalid"}' \
   | untack session fixtures/synthetic/agent-report.cell
 ```
 
@@ -657,12 +658,16 @@ printf '%s\n' \
 Set `normalize_nfc` to true for the same Unicode matching as
 `find --normalize-nfc`. Results retain the original evidence. An optional A1 `range` confines `find` to one worksheet rectangle.
 `read` requires `range` and accepts `cells_only`.
+`links` accepts an optional case-sensitive `query` on saved hyperlink fields.
 Use `sheet` for an exact name or stable ID, or `sheet_id` for a stable ID
-only. Supply one selector for `read` or when using `range` with `find`. You can omit both selectors for `charts` and unscoped `find`.
+only. Supply one selector for `read` or when using `range` with `find`. You can omit both selectors for `charts`, `links`, and unscoped `find`.
 Keep the same selector, range, and normalization mode when resuming a paginated query.
 
-`inspect`, `find`, `read`, and `charts` accept an `options` object with the documented
+`inspect`, `find`, `read`, `links`, and `charts` accept an `options` object with the documented
 `QueryOptions` fields for pagination, visibility, output budget, and expected file hash.
+To exchange a hyperlink continuation with the one-shot `links` command, keep
+the same workbook bytes, query, and options. Match `sheet` to `--sheet` or
+`sheet_id` to `--sheet-id`.
 `sheets` accepts `include_hidden` and `max_output_bytes` (defaults true and 65,536).
 Add `page_size` to page through the inventory.
 The session rejects unknown top-level fields.
