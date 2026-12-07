@@ -15,7 +15,6 @@ mod images;
 mod input;
 mod output;
 mod session;
-mod sheets;
 
 fn failure(code: &str, message: &str) -> ExitCode {
     let mut stderr = io::stderr().lock();

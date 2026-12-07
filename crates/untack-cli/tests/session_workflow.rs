@@ -49,6 +49,125 @@ fn one_shot_find(path: &Path, args: &[&str]) -> Output {
 }
 
 #[test]
+fn session_sheet_pages_exchange_tokens_with_one_shot_and_retain_the_snapshot() {
+    let directory = TestDirectory::new("untack-session-sheet-pages");
+    let path = directory.path.join("snapshot.cell");
+    std::fs::copy(fixture(), &path).unwrap();
+    let one_shot = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_untack"))
+            .arg("sheets")
+            .arg(&path)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let expected = one_shot(&["--page-size", "1"]);
+    assert_eq!(expected.status.code(), Some(2));
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_untack"))
+        .arg("session")
+        .arg(&path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap());
+    let mut send = |request: &Value| {
+        writeln!(input, "{request}").unwrap();
+        input.flush().unwrap();
+        let mut line = Vec::new();
+        assert_ne!(output.read_until(b'\n', &mut line).unwrap(), 0);
+        line
+    };
+    let first = send(&json!({
+        "operation": "sheets", "page_size": 1, "max_output_bytes": expected.stdout.len(),
+    }));
+    assert_eq!(first, expected.stdout);
+    let first: Value = serde_json::from_slice(&first).unwrap();
+    let first_token = first["continuation"].as_str().unwrap();
+    let second = one_shot(&["--page-size", "1", "--continuation", first_token]);
+    assert_eq!(second.status.code(), Some(2));
+    let second_page: Value = serde_json::from_slice(&second.stdout).unwrap();
+    let second_token = second_page["continuation"].as_str().unwrap();
+    let last = one_shot(&["--page-size", "1", "--continuation", second_token]);
+    assert_eq!(last.status.code(), Some(0));
+    let last_page: Value = serde_json::from_slice(&last.stdout).unwrap();
+    assert_eq!(last_page["start_index"], 2);
+    assert_eq!(last_page["sheets"][0]["visibility"], "very_hidden");
+    assert!(last_page["continuation"].is_null());
+
+    std::fs::copy(synthetic("cell-semantics"), &path).unwrap();
+    let resume =
+        |token: &str| json!({"operation": "sheets", "page_size": 1, "continuation": token});
+    assert_eq!(send(&resume(first_token)), second.stdout);
+    assert_eq!(send(&resume(second_token)), last.stdout);
+    drop(input);
+    assert_eq!(child.wait().unwrap().code(), Some(2));
+
+    let changed = session_at(&path, format!("{}\n", resume(first_token)).as_bytes(), &[]);
+    assert_eq!(changed.status.code(), Some(1));
+    assert!(changed.stderr.is_empty());
+    let error: Value = serde_json::from_slice(&changed.stdout).unwrap();
+    assert_eq!(error["error"]["code"], "changed_input");
+}
+
+#[test]
+fn session_sheet_page_errors_allow_later_inventory_and_cell_requests() {
+    let cases = [
+        (
+            json!({"operation": "sheets", "continuation": "bad"}),
+            "invalid_request",
+        ),
+        (
+            json!({"operation": "sheets", "page_size": 0}),
+            "invalid_request",
+        ),
+        (
+            json!({"operation": "sheets", "page_size": 1001}),
+            "invalid_limit",
+        ),
+        (
+            json!({"operation": "sheets", "page_size": 1, "max_output_bytes": 1}),
+            "output_limit",
+        ),
+        (
+            json!({"operation": "sheets", "page_size": 1, "continuation": "bad"}),
+            "invalid_continuation",
+        ),
+    ];
+    let requests: String = cases
+        .iter()
+        .map(|(request, _)| format!("{request}\n"))
+        .chain([
+            "{\"operation\":\"sheets\",\"page_size\":1,\"include_hidden\":false}\n".into(),
+            "{\"operation\":\"read\",\"sheet_id\":\"sheet:1\",\"range\":\"A1\",\"cells_only\":true}\n".into(),
+        ])
+        .collect();
+    let result = session(requests.as_bytes(), &[]);
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stderr.is_empty());
+    let replies = serde_json::Deserializer::from_slice(&result.stdout)
+        .into_iter::<Value>()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(replies.len(), cases.len() + 2);
+    for (reply, (_, error)) in replies.iter().zip(&cases) {
+        assert_eq!(reply["error"]["code"], *error);
+    }
+    let [inventory, read] = &replies[cases.len()..] else {
+        unreachable!()
+    };
+    assert_eq!(inventory["schema_version"], "untack.sheets.page.v1");
+    assert_eq!(inventory["total_items"], 1);
+    assert_eq!(inventory["sheets"][0]["name"], "사업비");
+    assert_eq!(inventory["include_hidden"], false);
+    assert!(inventory["continuation"].is_null());
+    assert_eq!(read["items"][0]["source"]["sheet_id"], "sheet:1");
+    assert_eq!(read["file_hash"], inventory["file_hash"]);
+}
+
+#[test]
 fn session_and_one_shot_chunk_pages_exchange_tokens_during_a_live_session() {
     let path = fixture();
     let mut child = Command::new(env!("CARGO_BIN_EXE_untack"))
