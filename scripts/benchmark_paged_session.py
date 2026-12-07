@@ -17,15 +17,28 @@ from benchmark_process import TIME_BINARY
 
 
 MAX_LINE_BYTES = 8 * 1024 * 1024
-OPERATIONS = {"chunks": "records", "find": "items"}
+OPERATIONS = {
+    "charts": "items",
+    "chunks": "records",
+    "find": "items",
+    "formula-caches": "items",
+    "inspect": "items",
+    "links": "items",
+    "read": "items",
+    "sheets": "sheets",
+}
+TOP_LEVEL_CURSOR = {"chunks", "sheets"}
 
 
 def read_request(raw):
     request = json.loads(raw)
-    if not isinstance(request, dict) or request.get("operation") not in ("chunks", "find"):
-        raise ValueError("request must be a session chunks or find object")
-    options = request.get("options", {}) if request["operation"] == "find" else request
-    if not isinstance(options, dict) or "continuation" in options:
+    operation = request.get("operation") if isinstance(request, dict) else None
+    if not isinstance(operation, str) or operation not in OPERATIONS:
+        raise ValueError(f"request operation must be one of {', '.join(OPERATIONS)}")
+    options = request if operation in TOP_LEVEL_CURSOR else request.get("options", {})
+    if not isinstance(options, dict):
+        raise ValueError("request options must be a JSON object")
+    if "continuation" in options:
         raise ValueError("the initial request must omit continuation")
     return request
 
@@ -37,20 +50,36 @@ def stop_session(group):
         pass
 
 
+def has_incomplete_field_window(items):
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        for key in ("text_windows", "array_windows", "object_windows"):
+            windows = item.get(key)
+            if isinstance(windows, list) and any(
+                isinstance(window, dict) and window.get("complete") is False for window in windows
+            ):
+                return True
+    return False
+
+
 def measure_session(binary, workbook, source_hash, request, max_pages, timeout=180):
     request = request.copy()
     operation = request["operation"]
-    if operation == "find":
-        request["options"] = request.get("options", {}).copy()
-    options = request["options"] if operation == "find" else request
+    options = request
+    if operation not in TOP_LEVEL_CURSOR:
+        options = request["options"] = request.get("options", {}).copy()
     continuations = set()
     wire = hashlib.sha256()
     size = count = 0
+    total = None
     incomplete = False
     with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryFile() as errors:
         report = Path(directory) / "child.time"
         command = [TIME_BINARY, "-q", "-f", "%M %U %S", "-o", report, binary,
                    "session", workbook, "--max-requests", str(max_pages)]
+        if operation == "charts":
+            command.append("--charts")
         started = monotonic()
         with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               stderr=errors, start_new_session=True,
@@ -70,8 +99,15 @@ def measure_session(binary, workbook, source_hash, request, max_pages, timeout=1
                     payload = body.get(OPERATIONS[operation])
                     if not isinstance(payload, list) or body.get("file_hash") != source_hash:
                         raise ValueError("session returned invalid items or a changed source hash")
-                    if operation == "find" and body.get("start_index") != count:
-                        raise ValueError("find returned a noncontiguous page")
+                    if operation != "chunks":
+                        start = body.get("start_index")
+                        reported_total = body.get("total_items")
+                        if type(start) is not int or start != count:
+                            raise ValueError(f"{operation} returned a noncontiguous page")
+                        if (type(reported_total) is not int or reported_total < count + len(payload)
+                                or (total is not None and reported_total != total)):
+                            raise ValueError(f"{operation} returned an inconsistent total")
+                        total = reported_total
                     status = body.get("response_status")
                     extraction = body.get("extraction_status")
                     if status not in ("complete", "truncated") or extraction not in (
@@ -84,11 +120,15 @@ def measure_session(binary, workbook, source_hash, request, max_pages, timeout=1
                     count += len(payload)
                     token = body["continuation"]
                     if token is None:
-                        if operation == "find" and count != body.get("total_items"):
-                            raise ValueError("find ended before returning its claimed total")
+                        windowed = (OPERATIONS[operation] == "items" and status == "truncated"
+                                    and has_incomplete_field_window(payload))
+                        if (status != "complete" and not windowed
+                                or total is not None and count != total):
+                            raise ValueError(f"{operation} ended without a complete response")
                         break
                     if (not isinstance(token, str) or not token or token in continuations
-                            or not payload or status != "truncated"):
+                            or not payload or status != "truncated"
+                            or (total is not None and count == total)):
                         raise ValueError("session returned an invalid or nonadvancing continuation")
                     continuations.add(token)
                     options["continuation"] = token
