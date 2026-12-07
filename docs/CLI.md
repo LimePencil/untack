@@ -47,7 +47,7 @@ Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-
 | `images` | `--sheet NAME_OR_ID` or `--sheet-id ID`, repeatable `--image ID`, `--output-dir DIR`, `--exclude-hidden`, `--max-output-bytes 1048576` |
 | `charts` | Common query flags; optional `--sheet NAME_OR_ID` or `--sheet-id ID` |
 | `links` | Common query flags, optional `--sheet NAME_OR_ID` or `--sheet-id ID`, optional `--query TEXT` |
-| `inspect` | Common query flags below; `--preview-cells 5`, `--charts`, repeatable `--kind KIND` |
+| `inspect` | Common query flags below; optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--preview-cells 5`, `--charts`, repeatable `--kind KIND` |
 | `find` | Common query flags; required `--query TEXT`; optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9` (requires a sheet), `--ignore-case`, `--normalize-nfc`, `--formulas`, `--annotations`, `--context 1` |
 | `read` | Common query flags; required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range RANGE`; optional `--cells-only` |
 | `formula-caches` | Common query flags and optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--state missing\|empty\|error\|value` |
@@ -267,6 +267,26 @@ Cursors issued
 before this addition must restart for `inspect`/`read`; `find` is unchanged.
 
 `inspect` pages workbook/package metadata, detailed coverage and diagnostics, names, external references, number formats, sheet inventory, merges, visibility definitions, supported hyperlinks/comments, and bounded cell previews. `--preview-cells 5` selects the first five eligible stored cells per sheet in row/column order; `0` disables previews. A `preview_policy` item states eligible counts and the recovery operation. Previews are explicitly sampled; read the sheet's observed range to retrieve the other stored cells. Inventory metadata also paginates, so follow continuation until it is null.
+
+Use `--sheet NAME_OR_ID` or `--sheet-id ID` to inspect one worksheet. The
+selection limits sheet items, previews, sheet-local names and diagnostics,
+and extensions with known sheet ownership. Detailed coverage includes
+workbook-level entries and entries that apply to the selected sheet.
+A selected inspection includes workbook-wide items such as package parts,
+styles, workbook names and diagnostics, external references, and shared
+metadata such as people, pivot caches, XML maps, and cell metadata. Package,
+style, and shared metadata can describe the complete workbook. The response
+envelope reports the original workbook hash, extraction status, and
+workbook-wide coverage.
+
+```bash
+untack inspect fixtures/synthetic/agent-report.cell --sheet-id sheet:2 \
+  --kind sheet --kind preview_cell --preview-cells 2
+```
+
+This request returns the hidden sheet `보관` and two of its stored cells.
+Selecting a hidden sheet with `--exclude-hidden` returns
+`hidden_sheet_excluded`. Keep the same selector flag and value to resume.
 
 When previews are enabled, `--text-limit` must not exceed the configured `max_preview_chars` (256 by default); larger requests fail with `invalid_limit`. Use `--preview-cells 0` for larger metadata text windows, or `read`/`find` to recover cell text under `max_content_chunk_chars`. A zero preview-character ceiling is usable with previews disabled. The preview ceiling does not restrict `read` or `find`.
 

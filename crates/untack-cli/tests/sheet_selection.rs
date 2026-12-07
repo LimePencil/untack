@@ -98,6 +98,26 @@ fn stable_ids_from_inventory_select_cells_when_original_names_collide() {
             result["items"][0]["data"]["stored"]["value"]["value"],
             number
         );
+        assert_eq!(
+            error_code(&run(
+                &file,
+                "inspect",
+                &["--sheet", id, "--kind", "preview_cell"]
+            )),
+            "ambiguous_sheet"
+        );
+        let inspected = json(
+            &run(
+                &file,
+                "inspect",
+                &["--sheet-id", id, "--kind", "preview_cell"],
+            ),
+            2,
+        );
+        assert_eq!(inspected["total_items"], 2);
+        assert!(inspected["items"].as_array().unwrap().iter().all(|item| {
+            item["source"]["sheet_id"] == id && item["data"]["stored"]["value"]["value"] == number
+        }));
     }
 }
 
@@ -108,6 +128,7 @@ fn cli_sheet_options_enforce_selection_where_required() {
         ("chunks", &["--range", "A1"][..], true),
         ("export", &[][..], false),
         ("find", &["--query", "17"][..], false),
+        ("inspect", &[][..], false),
         ("read", &["--range", "A1"][..], true),
         ("read-table", &["--range", "A1"][..], true),
         ("tables", &[][..], false),
@@ -144,6 +165,79 @@ fn cli_sheet_options_enforce_selection_where_required() {
             "read",
             &["--sheet-id", "보관", "--range", "A1"]
         )),
+        "unknown_sheet"
+    );
+}
+
+#[test]
+fn inspect_sheet_pages_keep_the_selector_and_workbook_coverage() {
+    let file = support::fixture("agent-report");
+    let flags = [
+        "--kind",
+        "sheet",
+        "--kind",
+        "preview_cell",
+        "--preview-cells",
+        "2",
+    ];
+    let exact = ["--sheet-id", "sheet:2"];
+    let first = run(
+        &file,
+        "inspect",
+        &[flags.as_slice(), &exact, &["--page-size", "1"]].concat(),
+    );
+    let budget = first.stdout.len().to_string();
+    let paging = ["--page-size", "2", "--max-output-bytes", budget.as_str()];
+    let capped = run(
+        &file,
+        "inspect",
+        &[flags.as_slice(), &exact, &paging].concat(),
+    );
+    assert_eq!(capped.stdout.len(), first.stdout.len());
+    let first = json(&capped, 2);
+    assert_eq!(first["total_items"], 3);
+    assert_eq!(first["items"][0]["data"]["name"], "보관");
+    assert_eq!(first["items"][0]["data"]["visibility"], "hidden");
+    let token = first["continuation"].as_str().unwrap();
+    let resume = ["--continuation", token];
+    let last = json(
+        &run(
+            &file,
+            "inspect",
+            &[flags.as_slice(), &exact, &paging, &resume].concat(),
+        ),
+        0,
+    );
+    assert_eq!(last["start_index"], 1);
+    assert!(last["continuation"].is_null());
+    assert!(
+        last["items"].as_array().unwrap().iter().all(|item| {
+            item["kind"] == "preview_cell" && item["source"]["sheet_id"] == "sheet:2"
+        })
+    );
+    let full = json(&run(&file, "inspect", &[]), 0);
+    assert_eq!(last["coverage"], full["coverage"]);
+    assert_eq!(last["file_hash"], full["file_hash"]);
+    for selected in [&[][..], &["--sheet", "sheet:2"], &["--sheet-id", "sheet:3"]] {
+        assert_eq!(
+            error_code(&run(
+                &file,
+                "inspect",
+                &[flags.as_slice(), selected, &paging, &resume].concat(),
+            )),
+            "changed_request"
+        );
+    }
+    assert_eq!(
+        error_code(&run(
+            &file,
+            "inspect",
+            &["--sheet-id", "sheet:2", "--exclude-hidden"]
+        )),
+        "hidden_sheet_excluded"
+    );
+    assert_eq!(
+        error_code(&run(&file, "inspect", &["--sheet-id", "보관"])),
         "unknown_sheet"
     );
 }
