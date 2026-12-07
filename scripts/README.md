@@ -24,7 +24,7 @@ script. Use `--binary` to select a different build. See
 | Feature audits | `audit_*.py`, `verify_*.py` | Targeted rule, codepage, extension, content and source-evidence checks. Inputs differ by audit; these are not interchangeable full-release gates. |
 | Retrieval evaluation | `evaluate_retrieval.py` | Compare passage text with and without sheet names in a lexical index. Verify the expected source cells with Untack. See the [retrieval evaluation](../docs/RETRIEVAL.md). |
 | Table evaluation | `measure_table_tasks.py`, `measure_genuine_tables.py`, `measure_table_holdout.py`, `verify_table_usability.py` | Fixed labeled tasks and boundaries. Adapted examples are regression evidence, not untouched holdouts. |
-| Performance | `benchmark_*.py` | Throughput, export, session and memory comparisons; before/after binaries and local originals may be required. |
+| Performance | `benchmark_*.py` | Throughput, export, session and memory comparisons. Use `benchmark_paged_session.py` to compare full `chunks` or `find` continuation chains from two builds. |
 | Agent evaluation | `prepare_evaluation.py`, `prepare_current_evaluation.py`, `eval_command.py`, `score_evaluation.py` | Freeze tasks, log commands and score submissions. Preparation does not run an agent. |
 | Harness tests | `test_*.py` | Run by the public check entry point. Some grader checks are standalone rather than unittest-discovered. |
 
@@ -34,6 +34,26 @@ Versioned schemas in new research reports use the `untack.` prefix. Archived
 reports retain their recorded schema tags.
 The [documentation index](../docs/README.md) links the evidence reports that
 explain each research batch's prerequisites and interpretation.
+
+### Benchmark session pages
+
+Build both Untack revisions in release mode on the same machine. Save the
+first [session request](../docs/CLI.md#reusing-an-immutable-workbook-snapshot)
+in a JSON file. The benchmark follows each continuation and requires identical
+response bytes and process exit codes from both binaries.
+
+```bash
+mkdir -p data/paging
+printf '%s\n' '{"operation":"chunks","page_size":3,"chunk_bytes":512}' > data/paging/request.json
+python3 scripts/benchmark_paged_session.py --baseline /path/to/baseline/untack \
+  --candidate /path/to/candidate/untack --input fixtures/synthetic/settlement.cell \
+  --request data/paging/request.json > data/paging/paired.json
+```
+
+For a `find` request, specify `query` and put `page_size` in `options`.
+Select an input that produces enough pages to exercise the behavior under test.
+The Linux benchmark uses GNU time for process CPU and peak RSS. It warms up
+both builds, alternates run order, and records every sample plus the median.
 
 ### Rare legacy candidate inventory
 
