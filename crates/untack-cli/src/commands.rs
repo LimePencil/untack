@@ -7,6 +7,7 @@ use crate::{
 use std::mem::ManuallyDrop;
 use untack_core::{
     chunks::{self, ChunkError, ChunkPageError, ChunkPageRequest, ChunkSelection},
+    export::{self, MarkdownRecoveryError},
     extract::{
         ExtractOptions, SheetInventory, extract_canonical_with_output_limit,
         extract_compact_canonical_path, extract_path_with_options, extract_range_read_path,
@@ -17,6 +18,7 @@ use untack_core::{
     query::{
         self, FindRequest, InspectRequest, ReadRequest, ResponseStatus, SheetInventoryPageRequest,
     },
+    spreadsheet::OpenOptions,
     tables::{self, FormulaView, MarkdownLimits, TableOptions},
 };
 
@@ -246,9 +248,18 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
                 | Command::Charts { .. }
         ),
     };
+    let export_options = match &cli.command {
+        Command::Export { recover_sheets, .. } => Some(OpenOptions {
+            recover_sheets: *recover_sheets,
+            ..OpenOptions::default()
+        }),
+        _ => None,
+    };
     let workbook = if let Some(password) = &password {
-        let result = if matches!(&cli.command, Command::Export { .. }) {
-            untack_core::password::extract_saved_values_path(file, password, &limits)
+        let result = if let Some(options) = export_options {
+            untack_core::password::extract_saved_values_path_with_options(
+                file, password, &limits, options,
+            )
         } else {
             untack_core::password::extract_path_with_options(file, password, &limits, options)
         };
@@ -256,9 +267,9 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             result.map_err(|error| ("extraction_failed".into(), error.to_string()))?,
         );
         &evidence_workbook
-    } else if matches!(&cli.command, Command::Export { .. }) {
+    } else if let Some(options) = export_options {
         content_workbook = ManuallyDrop::new(
-            untack_core::content::extract_saved_values_path(file, &limits)
+            untack_core::content::extract_saved_values_path_with_options(file, &limits, options)
                 .map_err(|error| ("extraction_failed".into(), error.to_string()))?,
         );
         content_workbook.workbook()
@@ -392,6 +403,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             sheet,
             expected_file_hash,
             exclude_hidden,
+            recover_sheets,
             output,
             ..
         } => {
@@ -401,7 +413,25 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
                 max_output_bytes: max_output,
                 ..limits.clone()
             };
-            let document = if exclude_hidden {
+            let document = if recover_sheets {
+                let recovered = if exclude_hidden {
+                    export::markdown_visible_with_sheet_diagnostics(
+                        workbook,
+                        selected,
+                        &export_limits,
+                    )
+                } else {
+                    export::markdown_with_sheet_diagnostics(workbook, selected, &export_limits)
+                };
+                recovered.map_err(|error| {
+                    let code = if matches!(error, MarkdownRecoveryError::HiddenSheet) {
+                        "hidden_sheet_excluded"
+                    } else {
+                        "export_failed"
+                    };
+                    (code.into(), error.to_string())
+                })?
+            } else if exclude_hidden {
                 untack_core::export::markdown_visible(workbook, selected, &export_limits).map_err(
                     |error| {
                         let code = match error {

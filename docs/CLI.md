@@ -52,7 +52,7 @@ Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-
 | `read` | Common query flags; required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9`; optional `--cells-only` |
 | `formula-caches` | Common query flags and optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--state missing\|empty\|error\|value` |
 | `extract` | `--charts`, `--format json` (only format), `--max-output-bytes 8388608` |
-| `export` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--exclude-hidden`, `--output PATH`, `--expected-file-hash HASH`, `--max-output-bytes 8388608` |
+| `export` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--exclude-hidden`, `--recover-sheets`, `--output PATH`, `--expected-file-hash HASH`, `--max-output-bytes 8388608` |
 | `view` | Required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9`; `--output PATH`, `--max-rows 100`, `--max-columns 32`, `--max-cell-bytes 4096`, `--max-output-bytes 131072` |
 | `tables` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--max-scanned-cells 100000`, `--max-candidates 100`, `--max-label-bytes 4096`, `--nearby-rows 2`, `--max-output-bytes 262144` |
 | `read-table` | Required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9`; `--format markdown` (`markdown`/`html`), `--formula-view evidence` (`evidence`/`saved-values`), `--output PATH`, `--max-rows 100`, `--max-columns 32`, `--max-cell-bytes 4096`, `--max-output-bytes 131072` |
@@ -490,6 +490,14 @@ cells. It keeps other shapes and pictures at their saved anchors. Unanchored
 content on visible sheets is retained with placement unknown. Merges retain
 the visible values stored within their ranges. Use `export::markdown_visible`
 for the same filter in Rust.
+
+Use `untack export FILE --recover-sheets` to keep readable sheets in an OOXML
+workbook with missing or malformed worksheets. A skipped or unsupported sheet
+keeps its original name and position. Its heading is followed by a
+`Sheet unavailable` notice with the diagnostic code. Unsupported sheets include
+macro and dialog sheets. If a sheet is unavailable, the export exits with
+status 2 and a successful save reports `extraction_status: "partial"`.
+Recovery requires a readable worksheet or chart sheet and honors resource limits.
 
 Empty source rows can separate content blocks when their retained column sets differ. Each block omits its own empty columns, so unrelated parts of a sheet do not add blank table cells to one another. A vertical merge prevents a break through its span; consecutive blocks with identical column sets stay together. Comment and hyperlink content participates in these decisions. These are presentation breaks, not inferred table boundaries: column positions are local to each block. Use `read` or `read-table` when original coordinates and alignment across empty rows matter.
 

@@ -37,6 +37,17 @@ pub enum VisibleExportError {
     Export(#[from] ExportError),
 }
 
+/// Errors from recovery-mode Markdown rendering.
+#[derive(Debug, thiserror::Error)]
+pub enum MarkdownRecoveryError {
+    #[error(transparent)]
+    Export(#[from] ExportError),
+    #[error("no readable sheet is available for Markdown export")]
+    NoReadableSheets,
+    #[error("selected sheet is hidden. Remove --exclude-hidden to export it")]
+    HiddenSheet,
+}
+
 struct Budget<'a> {
     limits: &'a Limits,
     start: Instant,
@@ -99,7 +110,8 @@ pub fn markdown(
     sheet_id: Option<&str>,
     limits: &Limits,
 ) -> Result<String, ExportError> {
-    render_markdown(workbook, sheet_id, limits, true)
+    let (document, _) = render_markdown(workbook, sheet_id, limits, true, false)?;
+    Ok(document)
 }
 
 /// Export Markdown from visible sheets and cells using the saved visibility settings.
@@ -110,13 +122,53 @@ pub fn markdown_visible(
     sheet_id: Option<&str>,
     limits: &Limits,
 ) -> Result<String, VisibleExportError> {
-    if sheet_id
-        .and_then(|id| workbook.sheet_by_id(id))
-        .is_some_and(|sheet| sheet.visibility != SheetVisibility::Visible)
-    {
+    if selected_sheet_hidden(workbook, sheet_id) {
         return Err(VisibleExportError::HiddenSheet);
     }
-    Ok(render_markdown(workbook, sheet_id, limits, false)?)
+    let (document, _) = render_markdown(workbook, sheet_id, limits, false, false)?;
+    Ok(document)
+}
+
+/// Render Markdown with a diagnostic beneath each unavailable sheet's heading.
+/// The workbook must contain at least one readable sheet.
+pub fn markdown_with_sheet_diagnostics(
+    workbook: &Workbook,
+    sheet_id: Option<&str>,
+    limits: &Limits,
+) -> Result<String, MarkdownRecoveryError> {
+    render_recovered_markdown(workbook, sheet_id, limits, true)
+}
+
+/// Render readable visible content and mark unavailable visible sheets.
+pub fn markdown_visible_with_sheet_diagnostics(
+    workbook: &Workbook,
+    sheet_id: Option<&str>,
+    limits: &Limits,
+) -> Result<String, MarkdownRecoveryError> {
+    if selected_sheet_hidden(workbook, sheet_id) {
+        return Err(MarkdownRecoveryError::HiddenSheet);
+    }
+    render_recovered_markdown(workbook, sheet_id, limits, false)
+}
+
+fn selected_sheet_hidden(workbook: &Workbook, sheet_id: Option<&str>) -> bool {
+    sheet_id
+        .and_then(|id| workbook.sheet_by_id(id))
+        .is_some_and(|sheet| sheet.visibility != SheetVisibility::Visible)
+}
+
+fn render_recovered_markdown(
+    workbook: &Workbook,
+    sheet_id: Option<&str>,
+    limits: &Limits,
+    include_hidden: bool,
+) -> Result<String, MarkdownRecoveryError> {
+    let (document, has_readable_sheet) =
+        render_markdown(workbook, sheet_id, limits, include_hidden, true)?;
+    if !has_readable_sheet {
+        return Err(MarkdownRecoveryError::NoReadableSheets);
+    }
+    Ok(document)
 }
 
 fn render_markdown(
@@ -124,7 +176,8 @@ fn render_markdown(
     sheet_id: Option<&str>,
     limits: &Limits,
     include_hidden: bool,
-) -> Result<String, ExportError> {
+    report_unavailable: bool,
+) -> Result<(String, bool), ExportError> {
     let budget = Budget {
         limits,
         start: Instant::now(),
@@ -135,8 +188,16 @@ fn render_markdown(
         }
     }
     let mut output = String::new();
+    let mut has_readable_sheet = false;
     for sheet in &workbook.sheets {
         budget.time()?;
+        let unavailable = if report_unavailable {
+            let code = unavailable_sheet_code(sheet, &budget)?;
+            has_readable_sheet |= code.is_none();
+            code
+        } else {
+            None
+        };
         if sheet_id.is_some_and(|id| id != sheet.id)
             || (!include_hidden && sheet.visibility != SheetVisibility::Visible)
         {
@@ -154,6 +215,11 @@ fn render_markdown(
         budget.push(&mut output, "## ")?;
         escape(&sheet.name, false, &mut output, &budget)?;
         budget.push(&mut output, "\n\n")?;
+        if let Some(code) = unavailable {
+            budget.push(&mut output, "> Sheet unavailable (`")?;
+            budget.push(&mut output, code)?;
+            budget.push(&mut output, "`).\n\n")?;
+        }
         render_sheet(sheet, workbook, visibility.as_ref(), &mut output, &budget)?;
         for comment in &sheet.threaded_comments {
             budget.time()?;
@@ -188,7 +254,28 @@ fn render_markdown(
         }
     }
     budget.time()?;
-    Ok(output)
+    Ok((output, has_readable_sheet))
+}
+
+fn unavailable_sheet_code<'a>(
+    sheet: &'a Sheet,
+    budget: &Budget<'_>,
+) -> Result<Option<&'a str>, ExportError> {
+    for diagnostic in &sheet.diagnostics {
+        budget.time()?;
+        let code = diagnostic.code.as_str();
+        if matches!(
+            code,
+            "missing_worksheet_part"
+                | "malformed_worksheet_part"
+                | "missing_worksheet_binding"
+                | "unavailable_chartsheet_part"
+                | "unsupported_sheet_type"
+        ) {
+            return Ok(Some(code));
+        }
+    }
+    Ok(None)
 }
 
 /// One placeholder line per picture, such as

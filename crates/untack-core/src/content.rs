@@ -12,6 +12,7 @@ use crate::{
     limits::Limits,
     model::{CellValue, RawValue, Sheet, Styles, Workbook},
     package::{Package, PackageError, TargetMode},
+    spreadsheet::OpenOptions,
     xml::{OFFICE_REL_NS, STRICT_OFFICE_REL_NS},
 };
 use calamine::{DataRef, Reader as _, Xlsx};
@@ -87,7 +88,7 @@ pub fn extract_path(
     path: impl AsRef<Path>,
     limits: &Limits,
 ) -> Result<ContentWorkbook, PackageError> {
-    crate::extract::extract_content_path(path.as_ref(), limits, true)
+    crate::extract::extract_content_path(path.as_ref(), limits, true, OpenOptions::default())
 }
 
 /// Byte-based counterpart, useful for applications that already own the input.
@@ -105,7 +106,16 @@ pub fn extract_saved_values_path(
     path: impl AsRef<Path>,
     limits: &Limits,
 ) -> Result<ContentWorkbook, PackageError> {
-    crate::extract::extract_content_path(path.as_ref(), limits, false)
+    extract_saved_values_path_with_options(path, limits, OpenOptions::default())
+}
+
+/// Read saved values with explicit spreadsheet open options.
+pub fn extract_saved_values_path_with_options(
+    path: impl AsRef<Path>,
+    limits: &Limits,
+    options: OpenOptions,
+) -> Result<ContentWorkbook, PackageError> {
+    crate::extract::extract_content_path(path.as_ref(), limits, false, options)
 }
 
 /// Byte-based counterpart of `extract_saved_values_path`.
@@ -113,7 +123,16 @@ pub fn extract_saved_values_bytes(
     bytes: Vec<u8>,
     limits: &Limits,
 ) -> Result<ContentWorkbook, PackageError> {
-    crate::extract::extract_content_bytes(bytes, limits, false, Default::default())
+    extract_saved_values_bytes_with_options(bytes, limits, OpenOptions::default())
+}
+
+/// Byte-based counterpart of `extract_saved_values_path_with_options`.
+pub(crate) fn extract_saved_values_bytes_with_options(
+    bytes: Vec<u8>,
+    limits: &Limits,
+    options: OpenOptions,
+) -> Result<ContentWorkbook, PackageError> {
+    crate::extract::extract_content_bytes(bytes, limits, false, options)
 }
 
 pub(crate) fn micros(start: Instant) -> u64 {
