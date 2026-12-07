@@ -39,24 +39,8 @@ fn extract_output_error(mut error: (String, String), charts: bool) -> (String, S
 
 pub(crate) fn run(cli: Cli) -> Result<CommandOutput, (String, String)> {
     let cli = match cli.command {
-        Command::Session {
-            file,
-            cache_dir,
-            max_cache_bytes,
-            limits,
-            max_requests,
-            max_request_bytes,
-        } => {
-            return session::run(
-                &file,
-                limits.as_ref(),
-                cli.password_file.as_deref(),
-                cache_dir.as_deref(),
-                max_cache_bytes,
-                max_requests,
-                max_request_bytes,
-            )
-            .map(CommandOutput::Written);
+        Command::Session(args) => {
+            return session::run(args, cli.password_file.as_deref()).map(CommandOutput::Written);
         }
         command => Cli {
             command,
@@ -146,7 +130,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             ..
         } => (file, limits.as_ref(), *max_output_bytes),
         Command::View { .. } => unreachable!("view was normalized to HTML read-table"),
-        Command::Session { .. } => unreachable!("session uses streaming dispatch"),
+        Command::Session(_) => unreachable!("session uses streaming dispatch"),
     };
     let limits = load_limits(limits_path)?;
     check_output_limit(max_output, &limits)?;
@@ -393,7 +377,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             return Ok(CommandOutput::Bytes(bytes, extraction_exit));
         }
         Command::View { .. } => unreachable!("view was normalized to HTML read-table"),
-        Command::Session { .. } => unreachable!("session uses streaming dispatch"),
+        Command::Session(_) => unreachable!("session uses streaming dispatch"),
         Command::Sheets { exclude_hidden, .. } => {
             let bytes = sheets::inventory_json(&workbook, !exclude_hidden, max_output)
                 .map_err(|error| (error.code, error.message))?;

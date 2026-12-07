@@ -468,7 +468,7 @@ retained-text budget.
 
 ## Reusing an immutable workbook snapshot
 
-`untack session FILE` parses the canonical workbook once, then reads one JSON object per stdin line and immediately writes one JSON response per line. Supported operations are `sheets`, `inspect`, `find`, `read`, and `chunks`. Successful response bytes match the corresponding one-shot command with the same options.
+`untack session FILE` parses the canonical workbook once. It reads one JSON object per stdin line and immediately writes one JSON response per line. Supported operations are `sheets`, `inspect`, `find`, `read`, `chunks`, and `charts`. Successful response bytes match the corresponding one-shot command when the extraction mode and query options match.
 
 ```bash
 printf '%s\n' \
@@ -483,15 +483,36 @@ printf '%s\n' \
 (both default false), and `context_radius` (default 1).
 `read` requires `range` and accepts `cells_only`.
 Use `sheet` for an exact name or stable ID, or `sheet_id` for a stable ID
-only. Supply one selector for `read`. For `find`, you can omit both selectors.
+only. Supply one selector for `read`. For `find` and `charts`, you can omit both selectors.
 Keep the same selector when resuming a paginated query.
 
-`inspect`, `find`, and `read` accept an `options` object with the documented
+`inspect`, `find`, `read`, and `charts` accept an `options` object with the documented
 `QueryOptions` fields for pagination, visibility, output budget, and expected file hash.
 `sheets` accepts `include_hidden` and `max_output_bytes` (defaults true and 65,536).
 The session rejects unknown top-level fields.
 
 The session is an explicit snapshot: every source reference identifies the bytes read when it started. Subsequent file changes/deletion do not alter that snapshot. Start a new session to observe new bytes. Continuations and expected-hash checks use the same snapshot identity.
+
+### Read saved charts in a session
+
+Start `untack session FILE --charts` to include saved chart data in the
+snapshot. In this session, `inspect` includes chart coverage and diagnostics.
+
+```json
+{"operation":"charts","sheet_id":"sheet:1","options":{"page_size":10}}
+{"operation":"inspect","preview_cells":0}
+```
+
+Pass the returned token as `options.continuation` to read the next page. Keep
+the same extraction mode for `inspect`, `read` with metadata, `find` with
+annotations, and `chunks`. A token from the other mode returns
+`changed_request`. Chart responses and continuation tokens work like the
+[one-shot chart commands](#read-saved-chart-data).
+
+A `charts` request returns `charts_not_enabled` if the session started without
+`--charts`. The session continues to read requests. Start a new session with
+`--charts` for chart queries. Chart extraction can affect workbook coverage,
+extraction status in other replies, and the session's exit status.
 
 ### Page chunks in a session
 
@@ -529,7 +550,7 @@ Do not use a symbolic link for the cache directory.
 untack session book.cell --cache-dir data/session-cache
 ```
 
-Each cache key includes the executable hash, original input hash, filename, size, and extraction limits.
+Each cache key includes the executable hash, original input hash, filename, size, extraction limits, and whether chart extraction is enabled.
 A changed key requires a new extraction.
 The CLI checks the snapshot checksum before it reads the JSON model.
 A damaged entry causes a new extraction.

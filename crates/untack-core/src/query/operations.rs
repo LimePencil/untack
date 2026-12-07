@@ -2,6 +2,7 @@ use super::*;
 use crate::{
     address::CellAddress,
     annotations::{self, Annotation, AnnotationSelection},
+    extract::ExtractOptions,
     limits::Limits,
     model::{Cell, CellValue, RawValue, Sheet, Workbook},
 };
@@ -316,7 +317,7 @@ pub fn find(
     limits: &Limits,
 ) -> Result<QueryResponse, QueryError> {
     let selector = request.sheet.as_deref().map(SheetSelector::NameOrId);
-    find_selected(workbook, request, limits, selector, false, None)
+    find_selected(workbook, request, limits, selector, None, None)
 }
 
 /// Run a literal search with `request.sheet` matched only against stable IDs.
@@ -327,7 +328,7 @@ pub fn find_by_sheet_id(
     limits: &Limits,
 ) -> Result<QueryResponse, QueryError> {
     let selector = request.sheet.as_deref().map(SheetSelector::Id);
-    find_selected(workbook, request, limits, selector, false, None)
+    find_selected(workbook, request, limits, selector, None, None)
 }
 
 /// Run a literal search over cell evidence and saved comment or drawing text.
@@ -339,22 +340,28 @@ pub fn find_with_annotations(
     limits: &Limits,
     selector: Option<SheetSelector<'_>>,
 ) -> Result<QueryResponse, QueryError> {
-    let selector = selector.or_else(|| request.sheet.as_deref().map(SheetSelector::NameOrId));
-    find_selected(workbook, request, limits, selector, true, None)
+    FindPager::new(workbook).find_with_annotations(request, limits, selector)
 }
 
 /// Page through repeated evidence searches on one immutable workbook.
 pub struct FindPager<'a> {
     workbook: &'a Workbook,
     hits: Option<FindHits<'a>>,
+    extract_options: ExtractOptions,
 }
 
 impl<'a> FindPager<'a> {
     /// Start a pager without scanning any cells.
     pub fn new(workbook: &'a Workbook) -> Self {
+        Self::new_with_options(workbook, ExtractOptions::default())
+    }
+
+    /// Bind annotation continuations to the chart option used to extract the workbook.
+    pub fn new_with_options(workbook: &'a Workbook, extract_options: ExtractOptions) -> Self {
         Self {
             workbook,
             hits: None,
+            extract_options,
         }
     }
 
@@ -378,6 +385,24 @@ impl<'a> FindPager<'a> {
         self.find_selected(request, limits, selector)
     }
 
+    /// Search cell evidence and saved annotations with the workbook's extraction options.
+    pub fn find_with_annotations(
+        &self,
+        request: &FindRequest,
+        limits: &Limits,
+        selector: Option<SheetSelector<'_>>,
+    ) -> Result<QueryResponse, QueryError> {
+        let selector = selector.or_else(|| request.sheet.as_deref().map(SheetSelector::NameOrId));
+        find_selected(
+            self.workbook,
+            request,
+            limits,
+            selector,
+            Some(self.extract_options),
+            None,
+        )
+    }
+
     fn find_selected(
         &mut self,
         request: &FindRequest,
@@ -389,7 +414,7 @@ impl<'a> FindPager<'a> {
             request,
             limits,
             selector,
-            false,
+            None,
             Some(&mut self.hits),
         )
     }
@@ -447,6 +472,8 @@ struct AnnotationFindRequest<'a> {
     request: &'a FindRequest,
     annotation_order: &'static str,
     selected_sheet: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    include_charts: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -463,7 +490,7 @@ fn find_selected<'a>(
     request: &FindRequest,
     limits: &Limits,
     selector: Option<SheetSelector<'_>>,
-    include_annotations: bool,
+    annotation_options: Option<ExtractOptions>,
     memo: Option<&mut Option<FindHits<'a>>>,
 ) -> Result<QueryResponse, QueryError> {
     if request.query.is_empty() {
@@ -481,13 +508,14 @@ fn find_selected<'a>(
             "context radius must be at most 10",
         ));
     }
-    let mut page = if include_annotations {
+    let mut page = if let Some(options) = annotation_options {
         let cursor_request = AnnotationFindRequest {
             request,
             annotation_order: "cells_then_annotations_v1",
             selected_sheet: selector.map(|selector| match selector {
                 SheetSelector::Id(sheet) | SheetSelector::NameOrId(sheet) => sheet,
             }),
+            include_charts: options.include_charts.then_some(true),
         };
         Page::new(
             workbook,
@@ -588,7 +616,7 @@ fn find_selected<'a>(
                 }
             }
         }
-        if include_annotations {
+        if annotation_options.is_some() {
             annotations::visit(
                 sheet,
                 cells.iter(None),
@@ -641,7 +669,7 @@ pub fn read(
 ) -> Result<QueryResponse, QueryError> {
     read_selected(
         workbook,
-        request,
+        request.into(),
         limits,
         SheetSelector::NameOrId(&request.sheet),
         None,
@@ -658,7 +686,7 @@ pub fn read_by_sheet_id(
 ) -> Result<QueryResponse, QueryError> {
     read_selected(
         workbook,
-        request,
+        request.into(),
         limits,
         SheetSelector::Id(&request.sheet),
         None,
@@ -673,15 +701,22 @@ pub struct RangeReader<'a> {
     workbook: &'a Workbook,
     cache: SheetQueryCache<'a>,
     extension_index: ExtensionIndex,
+    include_charts: bool,
 }
 
 impl<'a> RangeReader<'a> {
     /// Start a reader without checking any sheet's cell order yet.
     pub fn new(workbook: &'a Workbook) -> Self {
+        Self::new_with_options(workbook, ExtractOptions::default())
+    }
+
+    /// Bind metadata continuations to the chart option used to extract the workbook.
+    pub fn new_with_options(workbook: &'a Workbook, options: ExtractOptions) -> Self {
         Self {
             workbook,
             cache: SheetQueryCache::default(),
             extension_index: ExtensionIndex::default(),
+            include_charts: options.include_charts,
         }
     }
 
@@ -711,7 +746,10 @@ impl<'a> RangeReader<'a> {
     ) -> Result<QueryResponse, QueryError> {
         read_selected(
             self.workbook,
-            request,
+            ReadBinding {
+                request,
+                include_charts: (self.include_charts && !request.cells_only).then_some(true),
+            },
             limits,
             selector,
             Some(&mut self.cache),
@@ -731,7 +769,7 @@ pub(crate) fn read_range_snapshot(
 ) -> Result<QueryResponse, QueryError> {
     read_selected(
         workbook,
-        request,
+        request.into(),
         limits,
         selector,
         None,
@@ -740,15 +778,33 @@ pub(crate) fn read_range_snapshot(
     )
 }
 
+#[derive(Serialize)]
+struct ReadBinding<'a> {
+    #[serde(flatten)]
+    request: &'a ReadRequest,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    include_charts: Option<bool>,
+}
+
+impl<'a> From<&'a ReadRequest> for ReadBinding<'a> {
+    fn from(request: &'a ReadRequest) -> Self {
+        Self {
+            request,
+            include_charts: None,
+        }
+    }
+}
+
 fn read_selected<'a>(
     workbook: &'a Workbook,
-    request: &ReadRequest,
+    binding: ReadBinding<'_>,
     limits: &Limits,
     selector: SheetSelector<'_>,
     cache: Option<&mut SheetQueryCache<'a>>,
     omitted: Option<&BTreeMap<u32, u64>>,
     extension_records: ExtensionRecords<'_>,
 ) -> Result<QueryResponse, QueryError> {
+    let request = binding.request;
     let selected = selector.resolve(workbook);
     // OOXML cells always have explicit rows, so only metadata can change item offsets.
     let default_hidden_rows = !request.options.include_hidden
@@ -760,7 +816,7 @@ fn read_selected<'a>(
         workbook,
         "read",
         &request.options,
-        request,
+        &binding,
         limits,
         Some(selector),
         default_hidden_rows,
