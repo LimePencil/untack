@@ -1197,7 +1197,19 @@ pub(super) fn decode_cursor(
     workbook: &Workbook,
     request_hash: &str,
 ) -> Result<u64, QueryError> {
-    let Some(token) = &options.continuation else {
+    decode_file_cursor(
+        options.continuation.as_deref(),
+        &workbook.source.sha256,
+        request_hash,
+    )
+}
+
+pub(super) fn decode_file_cursor(
+    token: Option<&str>,
+    file_hash: &FileHash,
+    request_hash: &str,
+) -> Result<u64, QueryError> {
+    let Some(token) = token else {
         return Ok(0);
     };
     if token.len() > 4096 {
@@ -1218,7 +1230,7 @@ pub(super) fn decode_cursor(
             "unsupported continuation version",
         ));
     }
-    if cursor.file_hash != workbook.source.sha256 {
+    if &cursor.file_hash != file_hash {
         return Err(QueryError::new(
             "changed_input",
             "input SHA256 changed; restart the request without continuation",
@@ -1244,9 +1256,17 @@ pub(super) fn encode_cursor(
     request_hash: &str,
     next_index: u64,
 ) -> Result<String, QueryError> {
+    encode_file_cursor(&workbook.source.sha256, request_hash, next_index)
+}
+
+pub(super) fn encode_file_cursor(
+    file_hash: &FileHash,
+    request_hash: &str,
+    next_index: u64,
+) -> Result<String, QueryError> {
     let cursor = Cursor {
         version: 1,
-        file_hash: workbook.source.sha256.clone(),
+        file_hash: file_hash.clone(),
         request_hash: request_hash.into(),
         next_index,
     };

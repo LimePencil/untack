@@ -1,22 +1,24 @@
 //! Compact sheet discovery keeps the full inventory and extraction caveats visible.
 
+mod support;
+
 use serde_json::{Value, json};
 use std::{
+    fs,
     path::{Path, PathBuf},
     process::{Command, Output},
     sync::atomic::{AtomicU64, Ordering},
 };
-
-fn fixture(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../fixtures/synthetic")
-        .join(format!("{name}.cell"))
-}
+use support::{TestDirectory, fixture};
 
 fn cli(name: &str, arguments: &[&str]) -> Output {
+    sheets(&fixture(name), arguments)
+}
+
+fn sheets(path: &Path, arguments: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_untack"))
         .arg("sheets")
-        .arg(fixture(name))
+        .arg(path)
         .args(arguments)
         .output()
         .unwrap()
@@ -141,6 +143,171 @@ fn byte_budget_includes_newline_and_never_returns_a_truncated_inventory() {
     }
 }
 
+#[test]
+fn pages_fit_exact_budgets_and_reconstruct_the_complete_inventory() {
+    let full = decoded(&cli("agent-report", &[]), 0);
+    let single = cli("agent-report", &["--page-size", "1"]);
+    let exact = single.stdout.len().to_string();
+    let first = cli(
+        "agent-report",
+        &["--page-size", "2", "--max-output-bytes", &exact],
+    );
+    assert_eq!(first.stdout.len(), single.stdout.len());
+    let first = decoded(&first, 2);
+    assert_eq!(first["schema_version"], "untack.sheets.page.v1");
+    assert_eq!(first["operation"], "sheets");
+    assert_eq!(first["response_status"], "truncated");
+    assert_eq!(first["start_index"], 0);
+    assert_eq!(first["total_items"], 3);
+    assert_eq!(first["sheets"], json!([full["sheets"][0]]));
+    let token = first["continuation"].as_str().unwrap();
+    let last = decoded(
+        &cli(
+            "agent-report",
+            &["--page-size", "2", "--continuation", token],
+        ),
+        0,
+    );
+    assert_eq!(last["start_index"], 1);
+    assert_eq!(last["total_items"], 3);
+    assert_eq!(last["response_status"], "complete");
+    assert!(last.get("continuation").unwrap().is_null());
+    let mut all = Vec::new();
+    for page in [first, last] {
+        for key in [
+            "file_hash",
+            "extraction_status",
+            "coverage",
+            "include_hidden",
+        ] {
+            assert_eq!(page[key], full[key], "{key}");
+        }
+        all.extend_from_slice(page["sheets"].as_array().unwrap());
+    }
+    assert_eq!(all, *full["sheets"].as_array().unwrap());
+
+    let short = (single.stdout.len() - 1).to_string();
+    assert_error(
+        &cli(
+            "agent-report",
+            &["--page-size", "2", "--max-output-bytes", &short],
+        ),
+        "output_limit",
+    );
+}
+
+#[test]
+fn sheet_continuations_bind_the_source_bytes_and_request() {
+    let first = decoded(&cli("agent-report", &["--page-size", "1"]), 2);
+    let token = first["continuation"].as_str().unwrap();
+    for args in [
+        &["--page-size", "2", "--continuation", token][..],
+        &[
+            "--page-size",
+            "1",
+            "--continuation",
+            token,
+            "--exclude-hidden",
+        ][..],
+    ] {
+        assert_error(&cli("agent-report", args), "changed_request");
+    }
+    assert_error(
+        &cli(
+            "agent-report",
+            &["--page-size", "1", "--continuation", "not-hex"],
+        ),
+        "invalid_continuation",
+    );
+    assert_error(
+        &cli("agent-report", &["--continuation", token]),
+        "invalid_arguments",
+    );
+    assert_error(
+        &cli("agent-report", &["--page-size", "0"]),
+        "invalid_arguments",
+    );
+    assert_error(
+        &cli("agent-report", &["--page-size", "1001"]),
+        "invalid_limit",
+    );
+
+    let directory = TestDirectory::new("untack-sheet-inventory-zip-comment");
+    let changed = directory.path.join("comment.xlsx");
+    let mut bytes = fs::read(fixture("agent-report")).unwrap();
+    let end = bytes.len() - 22;
+    assert_eq!(&bytes[end..end + 4], b"PK\x05\x06");
+    assert_eq!(bytes[end + 20..], [0, 0]);
+    bytes[end + 20] = 1;
+    bytes.push(b'x');
+    fs::write(&changed, bytes).unwrap();
+    let with_comment = decoded(&sheets(&changed, &["--page-size", "1"]), 2);
+    assert_eq!(with_comment["sheets"], first["sheets"]);
+    assert_ne!(with_comment["file_hash"], first["file_hash"]);
+    assert_error(
+        &sheets(&changed, &["--page-size", "1", "--continuation", token]),
+        "changed_input",
+    );
+}
+
+#[test]
+fn pages_keep_hidden_filtering_and_partial_extraction_status() {
+    let visible = decoded(
+        &cli("agent-report", &["--page-size", "1", "--exclude-hidden"]),
+        0,
+    );
+    assert_eq!(visible["total_items"], 1);
+    assert_eq!(visible["sheets"][0]["name"], "사업비");
+    assert!(visible["continuation"].is_null());
+
+    let partial = decoded(
+        &cli(
+            "unsupported-features",
+            &["--page-size", "1", "--exclude-hidden"],
+        ),
+        2,
+    );
+    assert_eq!(partial["extraction_status"], "partial");
+    assert_eq!(partial["response_status"], "complete");
+    assert_eq!(partial["sheets"], json!([]));
+    assert_eq!(partial["total_items"], 0);
+    assert_eq!(partial["start_index"], 0);
+    assert!(partial["continuation"].is_null());
+}
+
+#[test]
+fn encrypted_pages_keep_the_encrypted_source_hash() {
+    let directory = TestDirectory::new("untack-sheet-inventory-encrypted");
+    let workbook = directory.path.join("encrypted.xlsx");
+    let password = directory.path.join("password");
+    let secret = "authored-inventory-password";
+    let bytes = msoffice_crypto::encrypt_ooxml(&fs::read(fixture("agent-report")).unwrap(), secret)
+        .unwrap();
+    let hash = untack_core::images::sha256_hex(&bytes);
+    fs::write(&workbook, bytes).unwrap();
+    fs::write(&password, format!("{secret}\r\n")).unwrap();
+    let mut args = vec![
+        "--password-file",
+        password.to_str().unwrap(),
+        "--page-size",
+        "2",
+    ];
+    let first = decoded(&sheets(&workbook, &args), 2);
+    let token = first["continuation"].as_str().unwrap();
+    args.extend(["--continuation", token]);
+    let last = decoded(&sheets(&workbook, &args), 0);
+    assert_eq!(first["file_hash"], hash);
+    assert_eq!(last["file_hash"], hash);
+    assert_eq!(last["start_index"], 2);
+    let expected = decoded(&cli("agent-report", &[]), 0);
+    let received = [
+        first["sheets"].as_array().unwrap().as_slice(),
+        last["sheets"].as_array().unwrap().as_slice(),
+    ]
+    .concat();
+    assert_eq!(received, *expected["sheets"].as_array().unwrap());
+}
+
 struct LimitsFile(PathBuf);
 
 impl LimitsFile {
@@ -185,6 +352,15 @@ fn configured_limits_apply_to_inventory_and_workbook_extraction() {
         ),
         0,
     );
+    let page_limit = LimitsFile::new(r#"{"max_response_items":1}"#);
+    assert_error(
+        &cli(
+            "agent-report",
+            &["--limits", page_limit.path(), "--page-size", "2"],
+        ),
+        "invalid_limit",
+    );
+    decoded(&cli("agent-report", &["--limits", page_limit.path()]), 0);
     let sheets_limit = LimitsFile::new(r#"{"max_sheets":2}"#);
     assert_error(
         &cli("agent-report", &["--limits", sheets_limit.path()]),
