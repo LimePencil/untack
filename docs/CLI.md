@@ -21,10 +21,11 @@ to save a file and print a JSON receipt with the workbook's `file_hash`.
 Runtime and argument failures write `{"error":{"code":"...","message":"..."}}` to stderr
 and leave stdout empty. Help and version information go to stdout.
 
-Use `--expected-file-hash HASH` with `chunks` or `export` to require a match
-before selecting content or writing output. The hash is the SHA-256 of the original
-workbook bytes, including the encrypted container when using `--password-file`.
-Supply 64 hexadecimal digits. A mismatch returns `changed_input`.
+Use `--expected-file-hash HASH` with `chunks`, `export`, `tables`, `read-table`,
+or `view` to require a match before selecting content or writing output.
+Supply the original workbook's SHA-256 as 64 hexadecimal digits. For
+`--password-file`, use the encrypted workbook's hash. A mismatch returns
+`changed_input` and preserves an existing output file.
 With `--output`, the `chunks` and `export` documents and receipts each have
 to fit `--max-output-bytes`. The receipt's trailing newline counts toward its limit.
 
@@ -53,9 +54,9 @@ Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-
 | `formula-caches` | Common query flags and optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--state missing\|empty\|error\|value` |
 | `extract` | `--charts`, `--format json` (only format), `--max-output-bytes 8388608` |
 | `export` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--exclude-hidden`, `--recover-sheets`, `--output PATH`, `--expected-file-hash HASH`, `--max-output-bytes 8388608` |
-| `view` | Required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range RANGE`; `--output PATH`, `--max-rows 100`, `--max-columns 32`, `--max-cell-bytes 4096`, `--max-output-bytes 131072` |
-| `tables` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--max-scanned-cells 100000`, `--max-candidates 100`, `--max-label-bytes 4096`, `--nearby-rows 2`, `--max-output-bytes 262144` |
-| `read-table` | Required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range RANGE`; `--format markdown` (`markdown`/`html`), `--formula-view evidence` (`evidence`/`saved-values`), `--output PATH`, `--max-rows 100`, `--max-columns 32`, `--max-cell-bytes 4096`, `--max-output-bytes 131072` |
+| `view` | Required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range RANGE`; `--expected-file-hash HASH`, `--output PATH`, `--max-rows 100`, `--max-columns 32`, `--max-cell-bytes 4096`, `--max-output-bytes 131072` |
+| `tables` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--expected-file-hash HASH`, `--max-scanned-cells 100000`, `--max-candidates 100`, `--max-label-bytes 4096`, `--nearby-rows 2`, `--max-output-bytes 262144` |
+| `read-table` | Required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range RANGE`; `--expected-file-hash HASH`, `--format markdown` (`markdown`/`html`), `--formula-view evidence` (`evidence`/`saved-values`), `--output PATH`, `--max-rows 100`, `--max-columns 32`, `--max-cell-bytes 4096`, `--max-output-bytes 131072` |
 | `session` | `--max-requests 1000`, `--max-request-bytes 65536` |
 
 Use at most one sheet selector per command. `--sheet NAME_OR_ID` matches an exact
@@ -636,6 +637,10 @@ untack read-table data/corpus/files/01f95dd4c12bd0eb8c892b99b84178661cf8c561ff82
   --sheet "대한민국 문화유산" --range "C2:I23" --format html \
   --formula-view saved-values --output report-values.html
 ```
+
+When you follow a table suggestion, pass its `source.file_hash` to
+`read-table --expected-file-hash` or `view --expected-file-hash`. An inventory
+from `sheets` reports the same hash in `file_hash`.
 
 `--output PATH` writes the selected HTML or Markdown document and returns a small JSON receipt containing `source`, `extraction_status`, `complete_for_requested_range`, `format`, `output_path`, and `bytes` (the rendered file's UTF-8 byte count). The destination's parent must exist. Rendering and receipt encoding finish before a temporary file in that directory is written and atomically renamed into place. An existing regular file is replaced without a prompt. Directories, symlinks, and the input workbook's canonical path are refused; Unix device/inode checks also refuse hard-link aliases. Failed rendering, invalid destinations, and failed replacement preserve an existing destination. `invalid_output` identifies a refused path; `output_io` identifies a filesystem failure.
 

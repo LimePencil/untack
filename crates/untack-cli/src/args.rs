@@ -100,6 +100,9 @@ pub(crate) enum Command {
         /// Select an A1, whole-column, or whole-row range.
         #[arg(long, requires = "sheet_selection")]
         range: String,
+        /// Require the SHA-256 of the original workbook bytes to match.
+        #[arg(long, value_name = "HASH")]
+        expected_file_hash: Option<FileHash>,
         #[arg(long)]
         output: Option<PathBuf>,
         #[arg(long, default_value_t = 100)]
@@ -256,6 +259,9 @@ pub(crate) enum Command {
         file: PathBuf,
         #[command(flatten)]
         sheet: SheetArgs,
+        /// Require the SHA-256 of the original workbook bytes to match.
+        #[arg(long, value_name = "HASH")]
+        expected_file_hash: Option<FileHash>,
         #[arg(long, default_value_t = 100_000)]
         max_scanned_cells: usize,
         #[arg(long, default_value_t = 100)]
@@ -277,6 +283,9 @@ pub(crate) enum Command {
         /// Select an A1, whole-column, or whole-row range.
         #[arg(long, requires = "sheet_selection")]
         range: String,
+        /// Require the SHA-256 of the original workbook bytes to match.
+        #[arg(long, value_name = "HASH")]
+        expected_file_hash: Option<FileHash>,
         /// Table representation in the JSON envelope; HTML preserves observed merges.
         #[arg(long, value_enum, default_value_t = TableFormat::Markdown)]
         format: TableFormat,
