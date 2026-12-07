@@ -671,13 +671,18 @@ retained-text budget.
 ```bash
 printf '%s\n' \
   '{"operation":"sheets"}' \
+  '{"operation":"inspect","sheet_id":"sheet:1","kinds":["sheet","preview_cell"]}' \
   '{"operation":"find","query":"총사업비"}' \
   '{"operation":"read","sheet_id":"sheet:1","range":"A8:B8","cells_only":true}' \
   '{"operation":"links","sheet_id":"sheet:1","query":"example.invalid"}' \
   | untack session fixtures/synthetic/agent-report.cell
 ```
 
-`inspect` accepts `preview_cells` (default 5). `find` requires `query` and accepts
+`inspect` accepts `preview_cells` (default 5) and `kinds`, an array of exact,
+case-sensitive item kinds. Omit `kinds` or send an empty array to include every
+kind. Kind order and duplicate entries have no effect.
+
+`find` requires `query` and accepts
 `case_sensitive` (default true), `context_radius` (default 1), and
 `include_formulas`, `include_annotations`, and `normalize_nfc` (all default false).
 Set `normalize_nfc` to true for the same Unicode matching as
@@ -685,8 +690,11 @@ Set `normalize_nfc` to true for the same Unicode matching as
 `read` requires `range` and accepts `cells_only`.
 `links` accepts an optional case-sensitive `query` on saved hyperlink fields.
 Use `sheet` for an exact name or stable ID, or `sheet_id` for a stable ID
-only. Supply one selector for `read` or when using `range` with `find`. You can omit both selectors for `charts`, `links`, and unscoped `find`.
+only. Supply one selector for `read` or when using `range` with `find`. You can omit both selectors for `charts`, `inspect`, `links`, and unscoped `find`.
 Keep the same selector, range, and normalization mode when resuming a paginated query.
+To exchange an inspection continuation with one-shot `inspect`,
+match `sheet` to `--sheet` or `sheet_id` to `--sheet-id`. Keep the same kinds,
+preview count, and query options.
 
 `inspect`, `find`, `read`, `links`, and `charts` accept an `options` object with the documented
 `QueryOptions` fields for pagination, visibility, output budget, and expected file hash.
