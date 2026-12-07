@@ -394,6 +394,27 @@ fn images_exclude_hidden_worksheets_even_when_selected_by_id() {
 }
 
 #[test]
+fn visible_markdown_omits_hidden_pictures_and_keeps_unanchored_pictures() {
+    let directory = TestDirectory::new(PREFIX);
+    let file = directory.path.join("pictures.xlsx");
+    fs::write(&file, workbook()).unwrap();
+    let export = |args: &[&str]| {
+        let output = cli().arg("export").arg(&file).args(args).output().unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stderr.is_empty());
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let all = export(&[]);
+    let visible = export(&["--exclude-hidden"]);
+    assert!(all.contains("[Image image2 at A10,"));
+    assert!(!visible.contains("[Image image2"));
+    assert!(visible.contains("[Image image1 at B3:D6,"));
+    assert!(
+        visible.contains("[Image image3, linked to https://example.invalid/remote.png: Remote]")
+    );
+}
+
+#[test]
 fn images_exclude_fully_hidden_anchors_from_listing_and_saving() {
     let directory = TestDirectory::new(PREFIX);
     let file = directory.path.join("pictures.xlsx");

@@ -372,6 +372,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             file,
             sheet,
             expected_file_hash,
+            exclude_hidden,
             output,
             ..
         } => {
@@ -381,8 +382,22 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
                 max_output_bytes: max_output,
                 ..limits.clone()
             };
-            let document = untack_core::export::markdown(&workbook, selected, &export_limits)
-                .map_err(|error| ("export_failed".into(), error.to_string()))?;
+            let document = if exclude_hidden {
+                untack_core::export::markdown_visible(workbook, selected, &export_limits).map_err(
+                    |error| {
+                        let code = match error {
+                            untack_core::export::VisibleExportError::HiddenSheet => {
+                                "hidden_sheet_excluded"
+                            }
+                            _ => "export_failed",
+                        };
+                        (code.into(), error.to_string())
+                    },
+                )?
+            } else {
+                untack_core::export::markdown(workbook, selected, &export_limits)
+                    .map_err(|error| ("export_failed".into(), error.to_string()))?
+            };
             let bytes = if let Some(path) = output {
                 output::save_document(
                     &file,
