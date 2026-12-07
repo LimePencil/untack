@@ -30,6 +30,79 @@ fn session_at(path: &Path, input: &[u8], args: &[&str]) -> Output {
     child.wait_with_output().unwrap()
 }
 
+#[test]
+fn formula_cache_pages_exchange_tokens_with_one_shot_queries() {
+    let path = synthetic("cell-semantics");
+    let one_shot = |continuation: Option<&str>| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_untack"));
+        command.arg("formula-caches").arg(&path).args([
+            "--sheet-id",
+            "sheet:1",
+            "--state",
+            "empty",
+            "--page-size",
+            "1",
+        ]);
+        if let Some(token) = continuation {
+            command.args(["--continuation", token]);
+        }
+        command.output().unwrap()
+    };
+    let first = one_shot(None);
+    assert_eq!(first.status.code(), Some(2));
+    let page: Value = serde_json::from_slice(&first.stdout).unwrap();
+    assert_eq!(page["items"][0]["source"]["range"], "B2");
+
+    let mut request = json!({"operation":"formula-caches", "sheet_id":"sheet:1", "state":"empty",
+        "options":{"page_size":1}});
+    let first_request = format!("{request}\n");
+    request["options"]["continuation"] = page["continuation"].clone();
+    let output = session_at(&path, format!("{first_request}{request}\n").as_bytes(), &[]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stderr.is_empty());
+    let mut replies = output.stdout.split_inclusive(|byte| *byte == b'\n');
+    let first_reply = replies.next().unwrap();
+    assert_eq!(first_reply, first.stdout);
+    let session_page: Value = serde_json::from_slice(first_reply).unwrap();
+    let last = one_shot(session_page["continuation"].as_str());
+    assert_eq!(last.status.code(), Some(2));
+    assert_eq!(replies.next().unwrap(), last.stdout);
+    assert!(replies.next().is_none());
+    let page: Value = serde_json::from_slice(&last.stdout).unwrap();
+    assert_eq!(page["items"][0]["source"]["range"], "B8");
+    assert_eq!(page["extraction_status"], "partial");
+    assert_eq!(page["response_status"], "complete");
+    assert!(page["continuation"].is_null());
+}
+
+#[test]
+fn invalid_formula_cache_requests_leave_the_session_usable() {
+    let requests = concat!(
+        "{\"operation\":\"formula-caches\",\"state\":\"recalculated\"}\n",
+        "{\"operation\":\"formula-caches\",\"state\":{\"missing\":null}}\n",
+        "{\"operation\":\"formula-caches\",\"state\":{\"missing\":{}}}\n",
+        "{\"operation\":\"formula-caches\",\"sheet\":\"Meaning\",\"sheet_id\":\"sheet:1\"}\n",
+        "{\"operation\":\"formula-caches\",\"options\":{\"max_output_bytes\":0}}\n",
+        "{\"operation\":\"formula-caches\",\"sheet_id\":\"sheet:1\",\"state\":\"missing\"}\n",
+    );
+    let output = session_at(&synthetic("cell-semantics"), requests.as_bytes(), &[]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stderr.is_empty());
+    let lines: Vec<Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 6);
+    for line in &lines[..4] {
+        assert_eq!(line["error"]["code"], "invalid_request");
+    }
+    assert_eq!(lines[4]["error"]["code"], "invalid_limit");
+    assert_eq!(lines[5]["operation"], "formula-caches");
+    assert_eq!(lines[5]["total_items"], 1);
+    assert_eq!(lines[5]["items"][0]["source"]["range"], "B1");
+}
+
 fn chunk_page(path: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_untack"))
         .arg("chunks")

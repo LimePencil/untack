@@ -666,7 +666,7 @@ retained-text budget.
 
 ## Reusing an immutable workbook snapshot
 
-`untack session FILE` parses the canonical workbook once. It reads one JSON object per stdin line and immediately writes one JSON response per line. Supported operations are `sheets`, `inspect`, `find`, `read`, `chunks`, `links`, and `charts`. Successful response bytes match the corresponding one-shot command when the extraction mode and query options match.
+`untack session FILE` parses the canonical workbook once. It reads one JSON object per stdin line and immediately writes one JSON response per line. Supported operations are `sheets`, `inspect`, `find`, `read`, `chunks`, `links`, `formula-caches`, and `charts`. Successful response bytes match the corresponding one-shot command when the extraction mode and query options match.
 
 ```bash
 printf '%s\n' \
@@ -690,13 +690,13 @@ Set `normalize_nfc` to true for the same Unicode matching as
 `read` requires `range` and accepts `cells_only`.
 `links` accepts an optional case-sensitive `query` on saved hyperlink fields.
 Use `sheet` for an exact name or stable ID, or `sheet_id` for a stable ID
-only. Supply one selector for `read` or when using `range` with `find`. You can omit both selectors for `charts`, `inspect`, `links`, and unscoped `find`.
+only. Supply one selector for `read` or when using `range` with `find`. You can omit both selectors for `charts`, `formula-caches`, `inspect`, `links`, and unscoped `find`.
 Keep the same selector, range, and normalization mode when resuming a paginated query.
 To exchange an inspection continuation with one-shot `inspect`,
 match `sheet` to `--sheet` or `sheet_id` to `--sheet-id`. Keep the same kinds,
 preview count, and query options.
 
-`inspect`, `find`, `read`, `links`, and `charts` accept an `options` object with the documented
+`inspect`, `find`, `read`, `links`, `formula-caches`, and `charts` accept an `options` object with the documented
 `QueryOptions` fields for pagination, visibility, output budget, and expected file hash.
 To exchange a hyperlink continuation with the one-shot `links` command, keep
 the same workbook bytes, query, and options. Match `sheet` to `--sheet` or
@@ -704,6 +704,15 @@ the same workbook bytes, query, and options. Match `sheet` to `--sheet` or
 `sheets` accepts `include_hidden` and `max_output_bytes` (defaults true and 65,536).
 Add `page_size` to page through the inventory.
 The session rejects unknown top-level fields.
+
+Use a `formula-caches` request to audit saved results in the same snapshot as
+your other queries. You can omit `sheet_id` or use `sheet` for a name, and omit
+`state` to include every cache state. The response and continuations match the
+one-shot command.
+
+```json
+{"operation":"formula-caches","sheet_id":"sheet:1","state":"missing","options":{"page_size":20}}
+```
 
 The session is an explicit snapshot: every source reference identifies the bytes read when it started. Subsequent file changes/deletion do not alter that snapshot. Start a new session to observe new bytes. Continuations and expected-hash checks use the same snapshot identity.
 
