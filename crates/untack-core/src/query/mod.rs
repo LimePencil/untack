@@ -20,6 +20,8 @@ pub(crate) use selection::{OrderedCells, SheetQueryCache, VisibilityIndex, order
 pub use selection::{SheetSelector, resolve_sheet, select_images};
 mod metadata;
 use metadata::*;
+mod formula_caches;
+pub use formula_caches::{FormulaCacheState, formula_caches};
 mod operations;
 pub(crate) use operations::read_range_snapshot;
 pub use operations::{

@@ -8,6 +8,7 @@ untack sheets report.cell
 untack inspect report.cell
 untack find report.cell --query "총사업비"
 untack read report.cell --sheet "사업비" --range "B6:F24"
+untack formula-caches report.cell --state missing
 untack charts report.cell --sheet "사업비"
 untack extract report.cell --format json
 ```
@@ -48,6 +49,7 @@ Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-
 | `inspect` | Common query flags below; `--preview-cells 5`, `--charts` |
 | `find` | Common query flags; required `--query TEXT`; optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--ignore-case`, `--normalize-nfc`, `--formulas`, `--annotations`, `--context 1` |
 | `read` | Common query flags; required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9`; optional `--cells-only` |
+| `formula-caches` | Common query flags and optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--state missing\|empty\|error\|value` |
 | `extract` | `--charts`, `--format json` (only format), `--max-output-bytes 8388608` |
 | `export` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--exclude-hidden`, `--output PATH`, `--expected-file-hash HASH`, `--max-output-bytes 8388608` |
 | `view` | Required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9`; `--output PATH`, `--max-rows 100`, `--max-columns 32`, `--max-cell-bytes 4096`, `--max-output-bytes 131072` |
@@ -60,7 +62,7 @@ original name or stable ID and reports an error if multiple sheets match.
 `--sheet-id ID` matches only the stable ID. Use it with the `id` from
 `sheets` or the `sheet_id` from a source citation.
 
-The common query flags for `inspect`, `find`, `read`, and `charts` are `--exclude-hidden`, `--page-size 100`, `--continuation TOKEN`, `--text-offset 0`, `--text-limit 256`, `--array-offset 0`, `--array-limit 32`, `--object-offset 0`, `--object-limit 32`, repeatable `--window-offset '/original/path=N'`, `--expected-file-hash SHA256`, and `--max-output-bytes 8388608`. Window offsets and continuation are explained below.
+The common query flags for `inspect`, `find`, `read`, `formula-caches`, and `charts` are `--exclude-hidden`, `--page-size 100`, `--continuation TOKEN`, `--text-offset 0`, `--text-limit 256`, `--array-offset 0`, `--array-limit 32`, `--object-offset 0`, `--object-limit 32`, repeatable `--window-offset '/original/path=N'`, `--expected-file-hash SHA256`, and `--max-output-bytes 8388608`. Window offsets and continuation are explained below.
 
 ## Pick a command for a specific question
 
@@ -265,6 +267,36 @@ A shared follower can have empty stored text and a reconstructed expression in
 `data.formula.derived_expression.value`. Report the saved value or error from
 `data.formula.cache.value` together with `data.formula.cache.freshness`.
 For an array formula, `data.formula.range` gives its declared extent when available.
+
+### Audit saved formula results
+
+Use `formula-caches` to find formula cells by the state of their saved result.
+Each `formula_cache` item cites the original workbook hash, sheet ID, and
+exact cell. Results follow worksheet order, then row and column order.
+
+```bash
+untack formula-caches workbook.xlsx --state missing
+untack formula-caches workbook.xlsx --sheet-id sheet:1 --state error --page-size 25
+```
+
+Omit `--state` to list every formula cell. Use `--exclude-hidden` to omit
+hidden sheets, rows, and columns.
+
+| State | Saved result |
+| --- | --- |
+| `missing` | The cache value is absent. |
+| `empty` | The cache is present and empty. |
+| `error` | A nonempty cache has a typed spreadsheet error. |
+| `value` | Any other nonempty cache, including raw text without a typed interpretation. |
+
+`data.cache` keeps the original `raw`, `value`, and `freshness` fields.
+An empty string has a typed string value, while an untyped empty cache has a
+null value. Saved formula results can be stale. Use the cited address with
+`read --cells-only` to retrieve the formula expression.
+
+Keep the state and sheet selector when following `continuation`. Use the
+original `file_hash` with `--expected-file-hash` to recover later windows
+of long cache values.
 
 ## Pages and exact byte limits
 

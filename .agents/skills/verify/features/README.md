@@ -10,7 +10,7 @@ Use the [verification skill](../SKILL.md) to build the CLI, load `drive`, and ru
 
 ## Features
 
-- [Discover sheets and cite workbook evidence](workbook-evidence.md) covers `sheets`, `find`, `read`, `inspect`, and `extract`.
+- [Discover sheets and cite workbook evidence](workbook-evidence.md) covers `sheets`, `find`, `read`, `formula-caches`, `inspect`, and `extract`.
 - [Export Markdown and range views](documents.md) covers `export`, `tables`, `read-table`, and `view`.
 - [Build a cited retrieval index](chunks.md) covers `chunks` streams, file saves, and continuation.
 - [Reuse a workbook snapshot](session.md) covers JSON Lines requests to `session`.

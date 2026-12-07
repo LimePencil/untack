@@ -84,7 +84,8 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
         Command::Inspect { file, output, .. }
         | Command::Find { file, output, .. }
         | Command::Read { file, output, .. }
-        | Command::Charts { file, output, .. } => {
+        | Command::Charts { file, output, .. }
+        | Command::FormulaCaches { file, output, .. } => {
             (file, output.limits.as_ref(), output.max_output_bytes)
         }
         Command::Sheets {
@@ -407,6 +408,18 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
         Command::Charts { output, sheet, .. } => {
             query::charts(workbook, &output.into_options(), sheet.selector(), &limits)
         }
+        Command::FormulaCaches {
+            output,
+            sheet,
+            state,
+            ..
+        } => query::formula_caches(
+            workbook,
+            &output.into_options(),
+            sheet.selector(),
+            state.map(Into::into),
+            &limits,
+        ),
         Command::Inspect {
             output,
             preview_cells,
