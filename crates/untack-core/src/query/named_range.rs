@@ -1,29 +1,28 @@
-use std::borrow::Cow;
-use untack_core::{
+use super::{QueryError, SheetSelector};
+use crate::{
     address::CellRange,
     model::{DetectedFormat, NameScope, SheetVisibility, Workbook},
-    query::SheetSelector,
 };
+use std::borrow::Cow;
 
-pub(crate) fn resolve<'a>(
+/// Resolve a saved OOXML defined name to one absolute range on the selected sheet.
+pub fn resolve_defined_name_range<'a>(
     workbook: &'a Workbook,
     selector: SheetSelector<'_>,
     name: &str,
     include_hidden: bool,
-) -> Result<(&'a str, CellRange), (String, String)> {
+) -> Result<(&'a str, CellRange), QueryError> {
     if workbook.format != DetectedFormat::OoxmlSpreadsheet {
-        return Err((
-            "unsupported_defined_name".into(),
-            "--defined-name requires a saved OOXML defined name".into(),
+        return Err(QueryError::new(
+            "unsupported_defined_name",
+            "--defined-name requires a saved OOXML defined name",
         ));
     }
-    let sheet = selector
-        .resolve(workbook)
-        .map_err(|error| (error.code, error.message))?;
+    let sheet = selector.resolve(workbook)?;
     if !include_hidden && sheet.visibility != SheetVisibility::Visible {
-        return Err((
-            "hidden_sheet_excluded".into(),
-            "selected sheet is hidden; remove --exclude-hidden to retrieve it".into(),
+        return Err(QueryError::new(
+            "hidden_sheet_excluded",
+            "selected sheet is hidden; remove --exclude-hidden to retrieve it",
         ));
     }
 
@@ -37,8 +36,8 @@ pub(crate) fn resolve<'a>(
         match &candidate.scope {
             NameScope::Sheet { sheet_id } if *sheet_id != sheet.id => continue,
             NameScope::Unresolved { .. } => {
-                return Err((
-                    "unresolved_defined_name_scope".into(),
+                return Err(QueryError::new(
+                    "unresolved_defined_name_scope",
                     format!("defined name {name:?} has unresolved sheet scope"),
                 ));
             }
@@ -47,29 +46,30 @@ pub(crate) fn resolve<'a>(
         ambiguous |= definition.replace(candidate.definition.as_str()).is_some();
     }
     if ambiguous {
-        return Err((
-            "ambiguous_defined_name".into(),
+        return Err(QueryError::new(
+            "ambiguous_defined_name",
             format!("multiple definitions of {name:?} apply to the selected sheet"),
         ));
     }
     let definition = definition.ok_or_else(|| {
-        (
-            "unknown_defined_name".into(),
+        QueryError::new(
+            "unknown_defined_name",
             format!("no defined name {name:?} applies to the selected sheet"),
         )
     })?;
-    let (target, range) = parse_reference(definition).ok_or_else(|| {
-        (
-            "unsupported_defined_name".into(),
+    let decoded = crate::xstring::decoded_if_complete(definition);
+    let expression = decoded.as_deref().unwrap_or(definition);
+    let (target, range) = parse_reference(expression).ok_or_else(|| {
+        QueryError::new(
+            "unsupported_defined_name",
             format!(
                 "defined name {name:?} must contain one sheet-qualified absolute A1 cell or range"
             ),
         )
     })?;
-    // A formula qualifier names a worksheet, even if its text resembles a stable ID.
     if target != sheet.name {
-        return Err((
-            "defined_name_sheet_mismatch".into(),
+        return Err(QueryError::new(
+            "defined_name_sheet_mismatch",
             format!(
                 "defined name {name:?} targets {target:?}; the selected sheet is {:?}",
                 sheet.name
@@ -83,8 +83,8 @@ pub(crate) fn resolve<'a>(
         .nth(1)
         .is_some()
     {
-        return Err((
-            "ambiguous_defined_name_target".into(),
+        return Err(QueryError::new(
+            "ambiguous_defined_name_target",
             format!("defined name {name:?} targets a sheet name that occurs more than once"),
         ));
     }

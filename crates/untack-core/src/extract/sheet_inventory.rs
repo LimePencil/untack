@@ -68,6 +68,8 @@ pub struct SheetInventory {
 pub struct SheetSummary {
     pub id: String,
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name_raw: Option<String>,
     pub order: u32,
     pub visibility: SheetVisibility,
     pub declared_bounds: Option<CellRange>,
@@ -92,6 +94,7 @@ impl From<&Sheet> for SheetSummary {
         Self {
             id: sheet.id.clone(),
             name: sheet.name.clone(),
+            name_raw: sheet.name_raw.clone(),
             order: sheet.order,
             visibility: sheet.visibility,
             declared_bounds: sheet.declared_bounds,

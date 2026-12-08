@@ -1,8 +1,8 @@
 //! Exact, resumable sheet discovery without cell previews.
 
 use super::{
-    CoverageOverview, QueryError, ResponseStatus, bind_revision, bounded_json, decode_file_cursor,
-    encode_file_cursor,
+    CoverageOverview, OOXML_SHEET_NAME_XSTRING, QueryError, ResponseStatus, bind_revision,
+    bounded_json, decode_file_cursor, encode_file_cursor,
 };
 use crate::{
     extract::{SheetInventory, SheetSummary},
@@ -53,7 +53,7 @@ pub fn sheet_inventory_json(
     sheet_inventory_json_with_name(inventory, include_hidden, max_output_bytes, page, None)
 }
 
-/// Encode sheet summaries whose saved names contain a literal substring.
+/// Encode sheet summaries whose names contain a literal substring.
 /// The continuation binds the filter. An empty filter selects all names.
 pub fn sheet_inventory_json_with_name(
     mut inventory: SheetInventory,
@@ -63,6 +63,10 @@ pub fn sheet_inventory_json_with_name(
     name_contains: Option<&str>,
 ) -> Result<(Vec<u8>, ResponseStatus), QueryError> {
     let name_contains = name_contains.filter(|value| !value.is_empty());
+    let decoded_names = inventory
+        .sheets
+        .iter()
+        .any(|sheet| sheet.name_raw.is_some());
     if !include_hidden {
         inventory
             .sheets
@@ -102,7 +106,7 @@ pub fn sheet_inventory_json_with_name(
         page: None,
     };
     if let Some(page) = page {
-        page_json(response, page, max_output_bytes)
+        page_json(response, page, max_output_bytes, decoded_names)
     } else {
         bounded_json(&response, max_output_bytes).map(|bytes| (bytes, response.response_status))
     }
@@ -112,16 +116,20 @@ fn page_json(
     inventory: Inventory<'_>,
     request: SheetInventoryPageRequest<'_>,
     max_output_bytes: u64,
+    decoded_names: bool,
 ) -> Result<(Vec<u8>, ResponseStatus), QueryError> {
     let total_items = inventory.sheets.len();
     let request_hash = bind_revision(
         &format!("{}:{}", inventory.include_hidden, request.page_size),
         PAGE_SCHEMA.as_bytes(),
     );
-    let request_hash = match inventory.name_contains {
+    let mut request_hash = match inventory.name_contains {
         Some(value) => bind_revision(&request_hash, value.as_bytes()),
         None => request_hash,
     };
+    if decoded_names {
+        request_hash = bind_revision(&request_hash, OOXML_SHEET_NAME_XSTRING);
+    }
     let start =
         decode_file_cursor(request.continuation, inventory.file_hash, &request_hash)? as usize;
     if request.continuation.is_some() && (start == 0 || start >= total_items) {

@@ -13,7 +13,6 @@ mod canonical;
 mod commands;
 mod images;
 mod input;
-mod named_range;
 mod output;
 mod session;
 

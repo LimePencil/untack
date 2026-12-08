@@ -60,6 +60,9 @@ fn sheet_summary(sheet: &Sheet, stored_cell_count: u64) -> Value {
         "xml_table_binding_count": sheet.xml_table_bindings.len(),
         "rule_counts": sheet_rule_counts(sheet),
     });
+    if let Some(name_raw) = &sheet.name_raw {
+        summary["name_raw"] = json!(name_raw);
+    }
     if sheet.rows_hidden_by_default {
         summary["rows_hidden_by_default"] = json!(true);
     }
