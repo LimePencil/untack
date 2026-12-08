@@ -20,8 +20,8 @@ use untack_core::{
     limits::Limits,
     model::{ExtractionStatus, FileHash, Workbook},
     query::{
-        self, FindPager, FindRequest, InspectRequest, QueryOptions, RangeReader, ReadRequest,
-        ResponseStatus, SheetInventoryPageRequest,
+        self, FindPager, FindRequest, FormulaCachePager, InspectRequest, QueryOptions, RangeReader,
+        ReadRequest, ResponseStatus, SheetInventoryPageRequest,
     },
 };
 
@@ -166,6 +166,7 @@ fn response(
     range_reader: &mut RangeReader<'_>,
     find_pager: &mut FindPager<'_>,
     chunk_pager: &mut ChunkPager<'_>,
+    formula_cache_pager: &mut FormulaCachePager<'_>,
     limits: &Limits,
     include_charts: bool,
     line: &[u8],
@@ -421,13 +422,7 @@ fn response(
                 .map_err(|message| ("invalid_request".to_owned(), message))?;
             let sheet = sheet_args(sheet, sheet_id)?;
             check_output_limit(options.max_output_bytes, limits)?;
-            query::formula_caches(
-                workbook,
-                &options,
-                sheet.selector(),
-                state.map(Into::into),
-                limits,
-            )
+            formula_cache_pager.page(&options, sheet.selector(), state.map(Into::into), limits)
         }
     }
     .map_err(|e| (e.code, e.message))?;
@@ -504,6 +499,7 @@ pub fn run(args: SessionArgs, password_path: Option<&Path>) -> Result<u8, Error>
     let mut range_reader = RangeReader::new_with_options(&workbook, options);
     let mut find_pager = FindPager::new_with_options(&workbook, options);
     let mut chunk_pager = ChunkPager::new_with_options(&workbook, options);
+    let mut formula_cache_pager = FormulaCachePager::new(&workbook);
     loop {
         line.clear();
         // Take bounds allocation even when an input line has no newline.
@@ -527,6 +523,7 @@ pub fn run(args: SessionArgs, password_path: Option<&Path>) -> Result<u8, Error>
             &mut range_reader,
             &mut find_pager,
             &mut chunk_pager,
+            &mut formula_cache_pager,
             &limits,
             options.include_charts,
             &line,
