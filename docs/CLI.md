@@ -375,12 +375,14 @@ selections fail. Specify the sheet with `--sheet` or `--sheet-id`.
 `read`, `chunks`, `view`, and `read-table` accept the same range syntax.
 The JSON Lines `read` and `chunks` requests accept it in `range`. Shorthand
 and matching A1 endpoints use the same continuations. `read` and `chunks`
-traverse stored records in sparse selections. `view` and `read-table`
-apply their usual rendering limits to the expanded range.
+traverse stored records in sparse selections. `view` and `read-table` apply
+rendering limits to the full expanded range. Use `read --cells-only` to retrieve
+stored cells when the range exceeds those limits.
 
-All three operations include hidden sheets, rows, and columns by default and
-report `include_hidden`. `--exclude-hidden` filters hidden sheets, stored cells,
-contexts, comments, and hyperlinks with no visible coordinate in scope. With
+`inspect`, `find`, and `read` include hidden sheets, rows, and columns by
+default and report `include_hidden`. `--exclude-hidden` filters hidden sheets,
+stored cells, contexts, comments, and hyperlinks with no visible coordinate in
+scope. With
 `read --exclude-hidden`, that visible coordinate must be inside the requested
 range. The citation retains the full hyperlink range. Selecting an excluded
 hidden sheet directly fails. Row and column visibility definitions, named
