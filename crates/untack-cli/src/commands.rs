@@ -180,6 +180,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
     }
     if let Command::Sheets {
         exclude_hidden,
+        name_contains,
         page_size,
         continuation,
         ..
@@ -211,9 +212,14 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             snapshot.summary()
         };
         let exit = extraction_exit(inventory.extraction_status);
-        let (bytes, status) =
-            query::sheet_inventory_json(inventory, !exclude_hidden, max_output, page)
-                .map_err(|error| (error.code, error.message))?;
+        let (bytes, status) = query::sheet_inventory_json_with_name(
+            inventory,
+            !exclude_hidden,
+            max_output,
+            page,
+            name_contains.as_deref(),
+        )
+        .map_err(|error| (error.code, error.message))?;
         let exit = if exit == 0 && status == ResponseStatus::Truncated {
             2
         } else {

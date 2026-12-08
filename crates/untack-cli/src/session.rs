@@ -33,6 +33,7 @@ enum Request {
     Sheets {
         #[serde(default = "yes")]
         include_hidden: bool,
+        name_contains: Option<String>,
         #[serde(default = "inventory_budget")]
         max_output_bytes: u64,
         page_size: Option<NonZeroU64>,
@@ -174,6 +175,7 @@ fn response(
     let result = match request {
         Request::Sheets {
             include_hidden,
+            name_contains,
             max_output_bytes,
             page_size,
             continuation,
@@ -202,11 +204,12 @@ fn response(
                 )
                 .map_err(|error| ("invalid_limit".into(), error.to_string()))?;
             }
-            return query::sheet_inventory_json(
+            return query::sheet_inventory_json_with_name(
                 SheetInventory::from(workbook),
                 include_hidden,
                 max_output_bytes,
                 page,
+                name_contains.as_deref(),
             )
             .map(|(bytes, status)| (bytes, status == ResponseStatus::Truncated))
             .map_err(|e| (e.code, e.message));

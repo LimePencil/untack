@@ -27,6 +27,8 @@ struct Inventory<'a> {
     extraction_status: &'a ExtractionStatus,
     coverage: &'a CoverageOverview,
     include_hidden: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name_contains: Option<&'a str>,
     response_status: ResponseStatus,
     sheets: &'a [SheetSummary],
     #[serde(flatten, skip_serializing_if = "Option::is_none")]
@@ -43,15 +45,31 @@ struct PageFields {
 /// Encode the complete inventory or one page of whole sheet summaries.
 /// The output budget includes the trailing newline and can change between pages.
 pub fn sheet_inventory_json(
-    mut inventory: SheetInventory,
+    inventory: SheetInventory,
     include_hidden: bool,
     max_output_bytes: u64,
     page: Option<SheetInventoryPageRequest<'_>>,
 ) -> Result<(Vec<u8>, ResponseStatus), QueryError> {
+    sheet_inventory_json_with_name(inventory, include_hidden, max_output_bytes, page, None)
+}
+
+/// Encode sheet summaries whose saved names contain a literal substring.
+/// The continuation binds the filter. An empty filter selects all names.
+pub fn sheet_inventory_json_with_name(
+    mut inventory: SheetInventory,
+    include_hidden: bool,
+    max_output_bytes: u64,
+    page: Option<SheetInventoryPageRequest<'_>>,
+    name_contains: Option<&str>,
+) -> Result<(Vec<u8>, ResponseStatus), QueryError> {
+    let name_contains = name_contains.filter(|value| !value.is_empty());
     if !include_hidden {
         inventory
             .sheets
             .retain(|sheet| sheet.visibility == SheetVisibility::Visible);
+    }
+    if let Some(value) = name_contains {
+        inventory.sheets.retain(|sheet| sheet.name.contains(value));
     }
     inventory
         .sheets
@@ -78,6 +96,7 @@ pub fn sheet_inventory_json(
         extraction_status: &inventory.extraction_status,
         coverage: &coverage,
         include_hidden,
+        name_contains,
         response_status: ResponseStatus::Complete,
         sheets: &inventory.sheets,
         page: None,
@@ -99,6 +118,10 @@ fn page_json(
         &format!("{}:{}", inventory.include_hidden, request.page_size),
         PAGE_SCHEMA.as_bytes(),
     );
+    let request_hash = match inventory.name_contains {
+        Some(value) => bind_revision(&request_hash, value.as_bytes()),
+        None => request_hash,
+    };
     let start =
         decode_file_cursor(request.continuation, inventory.file_hash, &request_hash)? as usize;
     if request.continuation.is_some() && (start == 0 || start >= total_items) {
@@ -215,6 +238,46 @@ mod tests {
         let filtered: Value = serde_json::from_slice(&filtered).unwrap();
         assert_eq!(filtered["include_hidden"], false);
         assert_eq!(filtered["sheets"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn filtered_page_offsets_and_continuations_apply_only_to_matching_names() {
+        let mut workbook = workbook();
+        workbook.sheets = ["FY25 budget", "other", "FY25 실제", "fy25 draft"]
+            .into_iter()
+            .enumerate()
+            .map(|(order, name)| {
+                Sheet::new(format!("sheet:{order}"), name, order as u32, "sheet.xml")
+            })
+            .collect();
+        let run = |name, continuation| {
+            sheet_inventory_json_with_name(
+                SheetInventory::from(&workbook),
+                true,
+                4096,
+                Some(SheetInventoryPageRequest {
+                    page_size: NonZeroU64::MIN,
+                    continuation,
+                }),
+                name,
+            )
+        };
+        let (bytes, status) = run(Some("FY25"), None).unwrap();
+        assert_eq!(status, ResponseStatus::Truncated);
+        let first: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(first["total_items"], 2);
+        assert_eq!(first["sheets"][0]["id"], "sheet:0");
+        let token = first["continuation"].as_str().unwrap();
+        let (bytes, status) = run(Some("FY25"), Some(token)).unwrap();
+        assert_eq!(status, ResponseStatus::Complete);
+        let page: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(page["start_index"], 1);
+        assert_eq!(page["sheets"][0]["id"], "sheet:2");
+        assert_eq!(page["sheets"][0]["order"], 2);
+        for wrong in [None, Some("fy25"), Some("FY")] {
+            assert_eq!(run(wrong, Some(token)).unwrap_err().code, "changed_request");
+        }
+        assert_eq!(run(None, None).unwrap(), run(Some(""), None).unwrap());
     }
 
     #[test]
