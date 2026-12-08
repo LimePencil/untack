@@ -103,6 +103,61 @@ fn invalid_formula_cache_requests_leave_the_session_usable() {
     assert_eq!(lines[5]["items"][0]["source"]["range"], "B1");
 }
 
+#[test]
+fn session_named_reads_exchange_pages_with_the_same_physical_range() {
+    let path = fixture();
+    let one_shot = |selection: &[&str], token: Option<&str>| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_untack"));
+        command
+            .arg("read")
+            .arg(&path)
+            .args(["--sheet-id", "sheet:1", "--page-size", "1", "--cells-only"])
+            .args(selection);
+        if let Some(token) = token {
+            command.args(["--continuation", token]);
+        }
+        command.output().unwrap()
+    };
+    let first = one_shot(&["--defined-name", "BudgetRecords"], None);
+    assert_eq!(first.status.code(), Some(2));
+    let first_response: Value = serde_json::from_slice(&first.stdout).unwrap();
+    assert_eq!(first_response["items"][0]["source"]["range"], "B4");
+    let token = first_response["continuation"].as_str().unwrap();
+    let last = one_shot(&["--range", "B4:B5"], Some(token));
+    assert_eq!(last.status.code(), Some(0));
+    let last_response: Value = serde_json::from_slice(&last.stdout).unwrap();
+    assert_eq!(last_response["items"][0]["source"]["range"], "B5");
+
+    let mut request = json!({"operation":"read", "sheet_id":"sheet:1", "cells_only":true,
+        "defined_name":"BudgetRecords", "options":{"page_size":1}});
+    let first_request = request.clone();
+    request["options"]["continuation"] = json!(token);
+    let mut conflict = request.clone();
+    conflict["range"] = json!("B4:B5");
+    let mut wrong_name = request.clone();
+    wrong_name["defined_name"] = json!("LocalReserve");
+    let lines = [first_request, conflict, wrong_name, request]
+        .map(|line| format!("{line}\n"))
+        .concat();
+    let output = session_at(&path, lines.as_bytes(), &[]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stderr.is_empty());
+    let replies: Vec<_> = output
+        .stdout
+        .split_inclusive(|byte| *byte == b'\n')
+        .collect();
+    assert_eq!(replies.len(), 4);
+    assert_eq!(replies[0], first.stdout);
+    for (line, code) in [
+        (replies[1], "invalid_request"),
+        (replies[2], "changed_request"),
+    ] {
+        let error: Value = serde_json::from_slice(line).unwrap();
+        assert_eq!(error["error"]["code"], code);
+    }
+    assert_eq!(replies[3], last.stdout);
+}
+
 fn chunk_page(path: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_untack"))
         .arg("chunks")
