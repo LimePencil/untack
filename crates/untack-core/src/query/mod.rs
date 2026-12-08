@@ -7,6 +7,7 @@
 mod types;
 pub use types::*;
 mod cursor;
+pub(crate) use cursor::OOXML_SHEET_NAME_XSTRING;
 use cursor::*;
 mod projection;
 use projection::*;
@@ -18,6 +19,8 @@ mod selection;
 use selection::*;
 pub(crate) use selection::{OrderedCells, SheetQueryCache, VisibilityIndex, ordered_sheets};
 pub use selection::{SheetSelector, resolve_sheet, select_images};
+mod named_range;
+pub use named_range::resolve_defined_name_range;
 mod metadata;
 use metadata::*;
 mod formula_caches;

@@ -1149,6 +1149,9 @@ fn extract_package(
             strings = values;
         }
     }
+    // HanCell writes literal sheet names here and uses ST_Xstring in formula references.
+    let literal_sheet_names =
+        children(root, "fileVersion").any(|version| version.attr("appName") == Some("HCell"));
     let sheet_nodes = singleton(root, "sheets")?
         .into_iter()
         .flat_map(|sheets| children(sheets, "sheet"));
@@ -1357,17 +1360,25 @@ fn extract_package(
                     Err(cause) => return Err(cause),
                 }
             };
-            let name = if selected {
+            let stored_name = if selected {
                 required_attr(node, "name")?
             } else {
                 node.attr("name").unwrap_or_default()
             };
-            let mut sheet = Sheet::new(
-                copied(&id, budget)?,
-                copied(name, budget)?,
-                order,
-                copied(target, budget)?,
-            );
+            let decoded_name = if literal_sheet_names {
+                None
+            } else {
+                crate::xstring::decoded_if_complete(stored_name)
+            };
+            let (name, name_raw) = match decoded_name {
+                Some(name) => {
+                    budget.text(&name)?;
+                    (name, Some(copied(stored_name, budget)?))
+                }
+                None => (copied(stored_name, budget)?, None),
+            };
+            let mut sheet = Sheet::new(copied(&id, budget)?, name, order, copied(target, budget)?);
+            sheet.name_raw = name_raw;
             sheet.source_sheet_id = copied_option(source_sheet_id, budget)?;
             sheet.relationship_id = copied_option(rel_id, budget)?;
             sheet.visibility = match node.attr("state") {
@@ -1711,6 +1722,16 @@ fn extract_package(
         &mut features,
         &mut supported,
     )?;
+    let decoded_names = workbook
+        .sheets
+        .iter()
+        .filter(|sheet| sheet.name_raw.is_some())
+        .count() as u64;
+    if decoded_names != 0 {
+        budget
+            .decoded_escape_contexts
+            .insert(part.to_owned(), decoded_names);
+    }
     workbook.package_parts = inventory::inventory_package(
         package,
         &supported,

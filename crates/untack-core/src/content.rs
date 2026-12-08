@@ -341,7 +341,8 @@ impl ContentReader {
         };
         check_time(limits, started)?;
         let read_started = Instant::now();
-        let result = Self::read_values(reader, &sheet.name, limits, started);
+        let name = sheet.name_raw.as_deref().unwrap_or(&sheet.name);
+        let result = Self::read_values(reader, name, limits, started);
         self.report.calamine_values_micros += micros(read_started);
         match result {
             Ok(values) => {

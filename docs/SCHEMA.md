@@ -356,6 +356,12 @@ spelling remains literal after its leading underscore is decoded.
 OOXML defined names decode valid ST_Xstring escapes in their `name` field.
 The original attribute remains in `attributes.name`.
 
+OOXML worksheet names decode complete ST_Xstring escapes once. The
+`name_raw` field preserves the stored attribute when decoding changes it.
+HanCell OOXML workbooks marked `appName="HCell"` use literal worksheet names.
+Saved defined-name expressions keep their stored text in `definition`.
+The range resolver decodes escapes in that text before reading its qualifier.
+
 OOXML shared followers can carry a separate `derived_expression` of kind `shared_formula_expression`, with method `ooxml_shared_formula_a1_translation`, version `1`, and source citations for both master and follower. A unique master is selected by the sheet-local shared index; both cells must lie in its declared range. Relative A1 axes shift by the physical cell offset, while absolute axes, string literals, names and sheet qualifiers are retained. Cell ranges and ordinary whole-row/column ranges are supported. The translator compiles one template per group. It uses the master's decoded expression when available. Ranges are never enumerated. Derived text and provenance count against extraction limits.
 
 The master also supplies the derivation when a follower retains its own nonempty text; that original text remains inspectable. Missing or duplicate masters, invalid ranges, structured references, ambiguous chained whole-axis ranges, unrecognized lexical syntax and shifts outside the worksheet grid remain unresolved. Unsupported translation is diagnosed without publishing a partial expression. This is lexical reconstruction, not formula-grammar validation, evaluation or a claim about cache freshness. Evidence tables label the derivation and retain the complete original formula record and provenance; clean Markdown still uses saved results.

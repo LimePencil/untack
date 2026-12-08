@@ -4,7 +4,6 @@ use crate::{
     cache::Cache,
     commands::{chunk_page_error, chunk_sheet_error},
     input::{check_expected_file_hash, check_output_limit},
-    named_range,
 };
 use clap::ValueEnum;
 use serde::{Deserialize, Deserializer, de};
@@ -419,8 +418,13 @@ fn response(
                     } else {
                         query::SheetSelector::NameOrId(&sheet)
                     };
-                    let (_, range) =
-                        named_range::resolve(workbook, selector, name, options.include_hidden)?;
+                    let (_, range) = query::resolve_defined_name_range(
+                        workbook,
+                        selector,
+                        name,
+                        options.include_hidden,
+                    )
+                    .map_err(|error| (error.code, error.message))?;
                     range
                 }
                 _ => {

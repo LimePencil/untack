@@ -174,8 +174,11 @@ For a session, supply the password file at startup. The session decrypts the wor
 
 The inventory includes hidden and very hidden sheets by default. `--exclude-hidden` removes those sheets. Counts on retained sheets still include records in hidden rows or columns. The response includes the original file hash, extraction status, coverage overview, and `include_hidden`.
 
-Use `--name-contains TEXT` to return sheets whose saved names contain literal,
-case-sensitive text. The filter runs before pagination and the byte limit.
+Use `--name-contains TEXT` to match a literal, case-sensitive substring of
+`name`. For OOXML, `name` decodes valid ST_Xstring escapes once. When decoding
+changes the spelling, `name_raw` contains the stored attribute. Untack preserves
+literal sheet names in HanCell OOXML workbooks that declare `appName="HCell"`.
+The filter runs before pagination and the byte limit.
 The response reports the filter as `name_contains`. An empty filter matches
 all names and leaves the response unchanged.
 
@@ -214,6 +217,10 @@ exits with code 2. The last page has `response_status: "complete"` and
 
 Keep the same workbook bytes, page size, and visibility and name filters
 while resuming. You can change `--max-output-bytes` between pages.
+
+Restart sheet inventory, query, and chunk continuations from older versions
+when the workbook contains a decoded worksheet name. A `name_raw` field in
+the unfiltered sheet inventory identifies a decoded name.
 
 ## Pictures
 

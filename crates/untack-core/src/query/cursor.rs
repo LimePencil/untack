@@ -14,6 +14,7 @@ const BINARY_IFERROR: &[u8] = b"binary_iferror_v1\0";
 const BINARY_WORKSHEET_AUTO_FILTER: &[u8] = b"binary_worksheet_auto_filter_v1\0";
 const OOXML_DEFINED_NAME_XSTRING: &[u8] = b"ooxml_defined_name_xstring_v1\0";
 const OOXML_FORMULA_XSTRING: &[u8] = b"ooxml_formula_xstring_v1\0";
+pub(crate) const OOXML_SHEET_NAME_XSTRING: &[u8] = b"ooxml_sheet_name_xstring_v1\0";
 const OOXML_UNSIGNED_ZERO: &[u8] = b"ooxml_unsigned_zero_v2\0";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1128,6 +1129,9 @@ pub(super) fn workbook_request_hash<T: Serialize>(
     }
     if workbook.format == DetectedFormat::HanCell2010Binary {
         hash = bind_revision(&hash, CELL8_REPEATED_SHEET_SPANS);
+    }
+    if workbook.sheets.iter().any(|sheet| sheet.name_raw.is_some()) {
+        hash = bind_revision(&hash, OOXML_SHEET_NAME_XSTRING);
     }
     Ok(hash)
 }

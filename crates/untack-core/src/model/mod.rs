@@ -366,6 +366,9 @@ pub enum SheetVisibility {
 pub struct Sheet {
     pub id: String,
     pub name: String,
+    /// Saved OOXML name before ST_Xstring decoding, when it differs from `name`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name_raw: Option<String>,
     pub order: u32,
     pub visibility: SheetVisibility,
     pub part: String,
@@ -433,6 +436,7 @@ impl Sheet {
         Self {
             id: id.into(),
             name: name.into(),
+            name_raw: None,
             order,
             visibility: SheetVisibility::Visible,
             part: part.into(),

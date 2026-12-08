@@ -2,7 +2,7 @@ use crate::{
     args::{Cli, Command, FormulaViewArg, SheetArgs, TableFormat},
     canonical, images,
     input::{check_expected_file_hash, check_output_limit, load_limits, read_password},
-    named_range, output, session,
+    output, session,
 };
 use std::mem::ManuallyDrop;
 use untack_core::{
@@ -609,14 +609,15 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             } else {
                 query::validate_query_input(workbook, &options, &limits)
                     .map_err(|error| (error.code, error.message))?;
-                let (_, range) = named_range::resolve(
+                let (_, range) = query::resolve_defined_name_range(
                     workbook,
                     sheet.selector().expect("read requires a sheet selector"),
                     defined_name
                         .as_deref()
                         .expect("read requires a range or defined name"),
                     options.include_hidden,
-                )?;
+                )
+                .map_err(|error| (error.code, error.message))?;
                 range
             };
             let (sheet, exact_id) = sheet.into_query_parts();
@@ -699,7 +700,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
                     .map_err(|error| ("invalid_range".into(), error.to_string()))?;
                 (sheet_id, range)
             } else {
-                named_range::resolve(
+                query::resolve_defined_name_range(
                     workbook,
                     sheet
                         .selector()
@@ -708,7 +709,8 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
                         .as_deref()
                         .expect("read-table requires a range or defined name"),
                     true,
-                )?
+                )
+                .map_err(|error| (error.code, error.message))?
             };
             if max_cell_bytes as u64 > limits.max_string_bytes {
                 return Err((

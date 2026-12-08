@@ -2,7 +2,7 @@ use super::{ChunkError, ChunkPage, ChunkPageError, ChunkPageRequest, ChunkSelect
 use crate::{
     limits::{LimitError, Limits},
     model::{ExtractionStatus, FileHash, Workbook},
-    query::ResponseStatus,
+    query::{OOXML_SHEET_NAME_XSTRING, ResponseStatus},
 };
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -453,6 +453,9 @@ impl<'a> CursorBinding<'a> {
         }
         if let Some(revision) = crate::legacy::drawing_cursor_revision(workbook.format) {
             digest.update(revision);
+        }
+        if workbook.sheets.iter().any(|sheet| sheet.name_raw.is_some()) {
+            digest.update(OOXML_SHEET_NAME_XSTRING);
         }
         digest.update(serde_json::to_vec(&selection)?);
         if include_pictures {
