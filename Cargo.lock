@@ -814,7 +814,7 @@ dependencies = [
 
 [[package]]
 name = "untack-cli"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "clap",
  "msoffice-crypto",
@@ -827,7 +827,7 @@ dependencies = [
 
 [[package]]
 name = "untack-core"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "calamine",
  "cfb",
@@ -846,7 +846,7 @@ dependencies = [
 
 [[package]]
 name = "untack-wasm"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "untack-core",
 ]
