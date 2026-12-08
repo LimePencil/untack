@@ -932,3 +932,30 @@ fn sufficiently_large_exactly_half_blank_sheet_still_uses_calamine() {
     assert_eq!(route.inspected_cells, 8192);
     assert_eq!(route.omitted_blank_cells, 4096);
 }
+
+#[test]
+fn compact_content_uses_calamine_values_for_an_escaped_sheet_name() {
+    let mut workbook = density_parts(&[(4096, true), (1, false)]);
+    let workbook_xml = workbook.get_mut("xl/workbook.xml").unwrap();
+    *workbook_xml = workbook_xml.replace(r#"name="Parity""#, r#"name="Ops_x005F_x0041_""#);
+    let (_, projection) = parity(bytes(workbook));
+    let sheet = untack_core::query::resolve_sheet(projection.workbook(), "Ops_x0041_").unwrap();
+    assert_eq!(sheet.id, "sheet:1");
+    assert_eq!(
+        projection.workbook().extraction_status,
+        untack_core::model::ExtractionStatus::CompleteForSupportedScope
+    );
+    assert_eq!(
+        projection
+            .workbook()
+            .coverage
+            .iter()
+            .find(|entry| entry.feature == "ooxml_text_escapes")
+            .unwrap()
+            .status,
+        untack_core::model::CoverageStatus::Extracted
+    );
+    assert_eq!(projection.report().calamine_sheets, 1);
+    assert_eq!(projection.report().calamine_values, 1);
+    assert_eq!(projection.report().omitted_blank_cells, 4096);
+}
