@@ -5,8 +5,8 @@ use crate::{
     export::{saved_cell_text, saved_scalar},
     limits::{LimitError, Limits},
     model::{
-        Cell, CellValue, Comment, CoverageStatus, Diagnostic, ExtractionStatus, Hyperlink,
-        RawValue, Severity, Sheet, ThreadedComment, Workbook,
+        Cell, CellValue, Comment, CoverageStatus, Diagnostic, ExtractionStatus, FileHash,
+        Hyperlink, RawValue, Severity, Sheet, ThreadedComment, Workbook,
     },
     package::PackageError,
     query::{BoundedJsonError, write_bounded_json},
@@ -114,6 +114,11 @@ pub fn extract_bytes_with_options(
 }
 
 impl Spreadsheet {
+    /// SHA-256 of the original workbook bytes, independent of sheet selection.
+    pub fn file_hash(&self) -> &FileHash {
+        &self.workbook.source.sha256
+    }
+
     pub fn extraction_status(&self) -> ExtractionStatus {
         self.workbook.extraction_status
     }

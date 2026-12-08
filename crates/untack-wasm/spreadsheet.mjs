@@ -97,6 +97,7 @@ export function createUntackSpreadsheet(createExports) {
     sheetLimit,
     sheetIndices,
     inputProfile = 'default',
+    expectedFileHash,
   } = {}) {
     if (typedArrayBrand.call(bytes) !== 'Uint8Array') {
       throw new TypeError('Untack expects workbook bytes as a Uint8Array');
@@ -115,12 +116,24 @@ export function createUntackSpreadsheet(createExports) {
     if (inputProfile !== 'default' && inputProfile !== 'large') {
       throw new RangeError("inputProfile must be 'default' or 'large'");
     }
+    if (expectedFileHash !== undefined) {
+      if (typeof expectedFileHash !== 'string') {
+        throw new TypeError('expectedFileHash must be a string');
+      }
+      if (expectedFileHash.length !== 64 || /[^0-9a-f]/i.test(expectedFileHash)) {
+        throw new RangeError('expectedFileHash must contain exactly 64 SHA-256 hexadecimal digits');
+      }
+      expectedFileHash = expectedFileHash.toLowerCase();
+    }
     const length = bytes.byteLength;
     if (length > 0xffff_ffff) {
       throw workbookError('resource_limit', 'Workbook byte length exceeds the WASM input range');
     }
 
     let wasm = createExports();
+    if (expectedFileHash !== undefined && typeof wasm.read_spreadsheet_file_hash !== 'function') {
+      throw workbookError('unsupported', 'This WASM module cannot check expectedFileHash');
+    }
     const profile = Number(inputProfile === 'large');
     const input = (profile === 0
       ? wasm.input_buffer(length)
@@ -155,17 +168,30 @@ export function createUntackSpreadsheet(createExports) {
       status = wasm.open_spreadsheet(Number(charts));
     }
     checkStatus(wasm, status, decoder);
+    if (expectedFileHash !== undefined) {
+      try {
+        checkStatus(wasm, wasm.read_spreadsheet_file_hash(), decoder);
+        if (decoder.decode(outputBytes(wasm)) !== expectedFileHash) {
+          throw workbookError('changed_input', 'Workbook SHA-256 differs from expectedFileHash');
+        }
+      } catch (error) {
+        close();
+        throw error;
+      }
+    }
 
     return {
       read(options = {}) {
         return readWithArguments(readArguments(options));
       },
-      close() {
-        wasm?.close_spreadsheet();
-        wasm = undefined;
-      },
+      close,
       readWithArguments,
     };
+
+    function close() {
+      wasm?.close_spreadsheet();
+      wasm = undefined;
+    }
 
     function readWithArguments({ exportName, args }) {
       if (wasm === undefined) throw new Error('Spreadsheet snapshot is closed');
@@ -175,10 +201,12 @@ export function createUntackSpreadsheet(createExports) {
   }
 
   function extractSpreadsheet(bytes, {
-    charts, recoverSheets, sheetLimit, sheetIndices, inputProfile, ...options
+    charts, recoverSheets, sheetLimit, sheetIndices, inputProfile, expectedFileHash, ...options
   } = {}) {
     const args = readArguments(options);
-    const snapshot = open(bytes, { charts, recoverSheets, sheetLimit, sheetIndices, inputProfile });
+    const snapshot = open(bytes, {
+      charts, recoverSheets, sheetLimit, sheetIndices, inputProfile, expectedFileHash,
+    });
     try {
       return snapshot.readWithArguments(args);
     } finally {

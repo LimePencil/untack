@@ -327,6 +327,19 @@ fn open_staged_spreadsheet(
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn read_spreadsheet_file_hash() -> u32 {
+    SPREADSHEET.with_borrow(|spreadsheet| {
+        let Some(snapshot) = spreadsheet.as_ref() else {
+            return spreadsheet_error(Status::Error, "spreadsheet snapshot is closed");
+        };
+        write_output(
+            spreadsheet_read_status(snapshot),
+            snapshot.file_hash().as_str().as_bytes().to_vec(),
+        )
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn read_spreadsheet(
     sheet_index: u32,
     start_row: u32,
@@ -411,14 +424,7 @@ fn read_spreadsheet_selection(
             None => snapshot.bounded_json(selection, &limits),
         };
         match result {
-            Ok(json) => {
-                let status = if snapshot.extraction_status() == ExtractionStatus::Partial {
-                    Status::Partial
-                } else {
-                    Status::Complete
-                };
-                write_output(status, json)
-            }
+            Ok(json) => write_output(spreadsheet_read_status(snapshot), json),
             Err(error) => {
                 let status = match error {
                     ProjectionError::OutputLimit => Status::OutputLimit,
@@ -434,6 +440,14 @@ fn read_spreadsheet_selection(
             }
         }
     })
+}
+
+fn spreadsheet_read_status(snapshot: &spreadsheet::Spreadsheet) -> Status {
+    if snapshot.extraction_status() == ExtractionStatus::Partial {
+        Status::Partial
+    } else {
+        Status::Complete
+    }
 }
 
 #[unsafe(no_mangle)]
