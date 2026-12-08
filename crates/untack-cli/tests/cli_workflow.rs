@@ -1071,6 +1071,8 @@ fn whole_axis_queries_share_sparse_pages_with_expanded_ranges() {
             assert_eq!(run(shorthand, Some(token)).stdout, last.stdout);
         }
     }
+    let hash = untack_core::images::sha256_hex(&std::fs::read(&input).unwrap());
+    let citation = format!("sha256:{hash}!sheet:1!A1:A1048576");
     for operation in ["view", "read-table"] {
         let run = |range| {
             cli(
@@ -1086,6 +1088,10 @@ fn whole_axis_queries_share_sparse_pages_with_expanded_ranges() {
         assert_eq!(shorthand.stderr, explicit.stderr);
         let error: Value = serde_json::from_slice(&shorthand.stderr).unwrap();
         assert_eq!(error["error"]["code"], "table_request_failed");
+        let message = error["error"]["message"].as_str().unwrap();
+        assert!(message.contains(&citation), "{message}");
+        assert!(message.contains("read --cells-only"), "{message}");
+        assert!(message.contains("1048576 > 100"), "{message}");
     }
 }
 
