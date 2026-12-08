@@ -1,0 +1,119 @@
+{
+  "workbooks": {
+    "csv-import-biff8": {
+      "path": "fixtures/hancell/csv-import-biff8.xls",
+      "sha256": "1dee6a58b6738059d6bc3b4a8eae8eeff480c804f4d643c1228953d29fb83006"
+    },
+    "csv-import-native": {
+      "path": "fixtures/hancell/csv-import-native.cell",
+      "sha256": "94932677d819263244ca0b8ae85f95d2424f82c25eb41e0b8b4a073fa8c18dfa"
+    },
+    "csv-import-ooxml": {
+      "path": "fixtures/hancell/csv-import-ooxml.cell",
+      "sha256": "8f41577ab46d9b876ab0c57844139c4ed24ee0e0589be294a2d2c4dbb0fbd3fa"
+    },
+    "ledger-ooxml": {
+      "path": "fixtures/hancell/ledger-ooxml.cell",
+      "sha256": "9ce219274647702c97adbdf0d2de85736f6e3671d0e56da8cdbb2ba530894615"
+    },
+    "timings-biff8": {
+      "path": "fixtures/hancell/timings-biff8.xls",
+      "sha256": "e9bc3fa9c2bcca92372771489899d2ca488e7617cf982c57251f5a69cc3613ee"
+    },
+    "timings-native": {
+      "path": "fixtures/hancell/timings-native.cell",
+      "sha256": "1612b75ccaf536a61ddad76fc46351c8aa87d2f11406bdd459a76b827b14a97f"
+    },
+    "timings-ooxml": {
+      "path": "fixtures/hancell/timings-ooxml.cell",
+      "sha256": "92a98dc0fc959f42abdcce75221fbb2301d6e339f7ebd273019a7364d0b53b98"
+    }
+  },
+  "questions": [
+    {
+      "id": "csv-import-biff8-filename", "language": "en", "workbook": "csv-import-biff8", "sheet_id": "sheet1",
+      "query": "In csv-import-biff8.xls, what ID and amount are saved on the Imported Data row for 한국, \"서울\"?",
+      "cells": {"A2": {"kind": "number", "value": 42}, "B2": {"kind": "string", "value": "한국, \"서울\""}, "C2": {"kind": "number", "value": 17.125}}
+    },
+    {
+      "id": "csv-import-biff8-format", "language": "en", "workbook": "csv-import-biff8", "sheet_id": "sheet1",
+      "query": "In the Excel 97–2003 save of the CSV import, what ID and amount are saved on the Imported Data row for 한국, \"서울\"?",
+      "cells": {"A2": {"kind": "number", "value": 42}, "B2": {"kind": "string", "value": "한국, \"서울\""}, "C2": {"kind": "number", "value": 17.125}}
+    },
+    {
+      "id": "csv-import-native-filename", "language": "ko", "workbook": "csv-import-native", "sheet_id": "sheet1",
+      "query": "csv-import-native.cell의 Imported Data 시트에서 설명이 ‘한국, \"서울\"’인 행의 ID와 금액은 무엇인가요?",
+      "cells": {"A2": {"kind": "number", "value": 42}, "B2": {"kind": "string", "value": "한국, \"서울\""}, "C2": {"kind": "number", "value": 17.125}}
+    },
+    {
+      "id": "csv-import-native-format", "language": "ko", "workbook": "csv-import-native", "sheet_id": "sheet1",
+      "query": "HanCell Cell8 형식의 CSV import 통합 문서의 Imported Data 시트에서 설명이 ‘한국, \"서울\"’인 행의 ID와 금액은 무엇인가요?",
+      "cells": {"A2": {"kind": "number", "value": 42}, "B2": {"kind": "string", "value": "한국, \"서울\""}, "C2": {"kind": "number", "value": 17.125}}
+    },
+    {
+      "id": "csv-import-ooxml-filename", "language": "en", "workbook": "csv-import-ooxml", "sheet_id": "sheet:1",
+      "query": "In csv-import-ooxml.cell, what ID and amount are saved on the Imported Data row for 한국, \"서울\"?",
+      "cells": {"A2": {"kind": "number", "value": 42}, "B2": {"kind": "string", "value": "한국, \"서울\""}, "C2": {"kind": "number", "value": 17.125}}
+    },
+    {
+      "id": "csv-import-ooxml-format", "language": "en", "workbook": "csv-import-ooxml", "sheet_id": "sheet:1",
+      "query": "In the Office Open XML save of the CSV import, what ID and amount are saved on the Imported Data row for 한국, \"서울\"?",
+      "cells": {"A2": {"kind": "number", "value": 42}, "B2": {"kind": "string", "value": "한국, \"서울\""}, "C2": {"kind": "number", "value": 17.125}}
+    },
+    {
+      "id": "ledger-ooxml-filename", "language": "en", "workbook": "ledger-ooxml", "sheet_id": "sheet:2",
+      "query": "On the Ledger sheet in ledger-ooxml.cell, what quantity and line total are saved for the item labeled \"hidden source\"?",
+      "cells": {"B5": {"kind": "string", "value": "hidden source"}, "C5": {"kind": "number", "value": 3}, "E5": {"kind": "number", "value": 6}}
+    },
+    {
+      "id": "ledger-ooxml-format", "language": "en", "workbook": "ledger-ooxml", "sheet_id": "sheet:2",
+      "query": "On the Ledger sheet in the Office Open XML save of the ledger, what quantity and line total are saved for the item labeled \"hidden source\"?",
+      "cells": {"B5": {"kind": "string", "value": "hidden source"}, "C5": {"kind": "number", "value": 3}, "E5": {"kind": "number", "value": 6}}
+    },
+    {
+      "id": "timings-biff8-filename", "language": "ko", "workbook": "timings-biff8", "sheet_id": "sheet1",
+      "query": "timings-biff8.xls의 Timing 시트에서 Format mm:ss 행의 Literal reading과 Formula reading에 저장된 숫자 일련번호는 각각 얼마인가요?",
+      "cells": {"A10": {"kind": "string", "value": "Format mm:ss"}, "C10": {"kind": "number", "value": 2.75}, "D10": {"kind": "number", "value": 2.75}}
+    },
+    {
+      "id": "timings-biff8-format", "language": "ko", "workbook": "timings-biff8", "sheet_id": "sheet1",
+      "query": "Excel 97–2003 형식의 timings 통합 문서의 Timing 시트에서 Format mm:ss 행의 Literal reading과 Formula reading에 저장된 숫자 일련번호는 각각 얼마인가요?",
+      "cells": {"A10": {"kind": "string", "value": "Format mm:ss"}, "C10": {"kind": "number", "value": 2.75}, "D10": {"kind": "number", "value": 2.75}}
+    },
+    {
+      "id": "timings-native-filename", "language": "en", "workbook": "timings-native", "sheet_id": "sheet1",
+      "query": "In timings-native.cell, what numeric serials are saved in the Literal reading and Formula reading columns on the Timing sheet's Format mm:ss row?",
+      "cells": {"A10": {"kind": "string", "value": "Format mm:ss"}, "C10": {"kind": "number", "value": 2.75}, "D10": {"kind": "number", "value": 2.75}}
+    },
+    {
+      "id": "timings-native-format", "language": "en", "workbook": "timings-native", "sheet_id": "sheet1",
+      "query": "In the HanCell Cell8 save of the timings workbook, what numeric serials are saved in the Literal reading and Formula reading columns on the Timing sheet's Format mm:ss row?",
+      "cells": {"A10": {"kind": "string", "value": "Format mm:ss"}, "C10": {"kind": "number", "value": 2.75}, "D10": {"kind": "number", "value": 2.75}}
+    },
+    {
+      "id": "timings-ooxml-filename", "language": "ko", "workbook": "timings-ooxml", "sheet_id": "sheet:1",
+      "query": "timings-ooxml.cell의 Timing 시트에서 Format mm:ss 행의 Literal reading과 Formula reading에 저장된 숫자 일련번호는 각각 얼마인가요?",
+      "cells": {"A10": {"kind": "string", "value": "Format mm:ss"}, "C10": {"kind": "number", "value": 2.75}, "D10": {"kind": "number", "value": 2.75}}
+    },
+    {
+      "id": "timings-ooxml-format", "language": "ko", "workbook": "timings-ooxml", "sheet_id": "sheet:1",
+      "query": "Office Open XML 형식의 timings 통합 문서의 Timing 시트에서 Format mm:ss 행의 Literal reading과 Formula reading에 저장된 숫자 일련번호는 각각 얼마인가요?",
+      "cells": {"A10": {"kind": "string", "value": "Format mm:ss"}, "C10": {"kind": "number", "value": 2.75}, "D10": {"kind": "number", "value": 2.75}}
+    },
+    {
+      "id": "csv-import-ooxml-no-file", "language": "en", "workbook": "csv-import-ooxml", "sheet_id": "sheet:1",
+      "query": "What ID and amount are saved on the Imported Data row for 한국, \"서울\"?",
+      "cells": {"A2": {"kind": "number", "value": 42}, "B2": {"kind": "string", "value": "한국, \"서울\""}, "C2": {"kind": "number", "value": 17.125}}
+    },
+    {
+      "id": "ledger-ooxml-no-file", "language": "en", "workbook": "ledger-ooxml", "sheet_id": "sheet:2",
+      "query": "On the Ledger sheet, what quantity and line total are saved for the item labeled \"hidden source\"?",
+      "cells": {"B5": {"kind": "string", "value": "hidden source"}, "C5": {"kind": "number", "value": 3}, "E5": {"kind": "number", "value": 6}}
+    },
+    {
+      "id": "timings-ooxml-no-file", "language": "ko", "workbook": "timings-ooxml", "sheet_id": "sheet:1",
+      "query": "Timing 시트에서 Format mm:ss 행의 Literal reading과 Formula reading에 저장된 숫자 일련번호는 각각 얼마인가요?",
+      "cells": {"A10": {"kind": "string", "value": "Format mm:ss"}, "C10": {"kind": "number", "value": 2.75}, "D10": {"kind": "number", "value": 2.75}}
+    }
+  ]
+}

@@ -143,3 +143,100 @@ rank for every question at all three sizes. Both ranked 26 questions first at
 2,048 bytes, 25 at 512 bytes, and 23 at 128 bytes. Both reached all 26 answers
 within five passages at each size. These results cover the two pinned
 manifests.
+
+## Held-out workbook names and format aliases
+
+The [held-out manifest](../fixtures/retrieval_workbook_name_holdout.json)
+pins seven authored saves with paths and SHA-256 hashes disjoint from both
+earlier manifests. CSV import and Timing each have Cell8, OOXML, and BIFF8
+versions with the same saved evidence. Ledger contributes its OOXML save
+and a different row from the questions on the native save. The native
+ledger overlaps the default manifest, so the held-out corpus has no
+parallel ledger save.
+
+Each file has one question that uses its exact filename and one that uses
+a format alias such as HanCell Cell8, Office Open XML, or Excel 97–2003.
+Each pair keeps the language, sheet, and target cells fixed. Three
+additional controls omit the workbook cue and designate the OOXML save
+for scoring. The CSV import and Timing controls are ambiguous across
+parallel saves by design. The questions, file order, target cells, and
+groups were fixed before ranking. Report the two cue groups separately
+from the controls.
+
+The targets are the Ledger row at B5, C5, and E5, the CSV import row at
+A2:C2, and the Timing row at A10, C10, and D10. The OOXML values come from
+the worksheet XML and its shared strings. The binary values come from
+the independent [Workbook stream oracle](../scripts/legacy_record_oracle.py)
+and agree with the equivalent OOXML records. The two formula targets use
+saved results from the source records. See the
+[HanCell fixture notes](../fixtures/hancell/README.md).
+
+Run all the same ranking arms on the released Untack 0.1.6 executable.
+Keep the ranker parameters, equal field weights, and corpus fixed across
+the three passage sizes.
+
+```bash
+mkdir -p data/retrieval
+for chunk_bytes in 2048 512 128; do
+  python3 scripts/evaluate_retrieval.py --binary "$UNTACK_016" \
+    --manifest fixtures/retrieval_workbook_name_holdout.json \
+    --compare-separate-fields --chunk-bytes "$chunk_bytes" \
+    > "data/retrieval/workbook-name-holdout-$chunk_bytes.json"
+done
+```
+
+### Held-out results
+
+The two filename arms returned the same rank on every held-out question
+at all three sizes. Exact filenames raised top-one coverage relative to
+sheet names alone at each size. On format-alias queries, the filename arms
+tied sheet names alone at 2,048 and 512 bytes and returned one fewer
+top-one answer at 128 bytes.
+
+The runs used the release binary with SHA-256
+`b30c4fa4fad533706376c1d988a872a1307982a3b47ed8b8bcdb0b6de6a59dee`.
+The three caps produced 9, 12, and 35 passages, respectively. All seven
+workbooks reported partial extraction with usable evidence. All 51 target
+cell reads passed at each cap. Each score below gives the top-one and
+top-five counts.
+
+| Passage bytes | Questions | Text | Text + sheet | Concatenated filename | BM25F |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 2,048 | All 17 | 7 / 17 | 7 / 17 | 11 / 17 | 11 / 17 |
+| 2,048 | Exact filename, 7 | 3 / 7 | 3 / 7 | 7 / 7 | 7 / 7 |
+| 2,048 | Format alias, 7 | 3 / 7 | 3 / 7 | 3 / 7 | 3 / 7 |
+| 2,048 | No-file control, 3 | 1 / 3 | 1 / 3 | 1 / 3 | 1 / 3 |
+| 512 | All 17 | 7 / 17 | 7 / 17 | 11 / 17 | 11 / 17 |
+| 512 | Exact filename, 7 | 3 / 7 | 3 / 7 | 7 / 7 | 7 / 7 |
+| 512 | Format alias, 7 | 3 / 7 | 3 / 7 | 3 / 7 | 3 / 7 |
+| 512 | No-file control, 3 | 1 / 3 | 1 / 3 | 1 / 3 | 1 / 3 |
+| 128 | All 17 | 2 / 12 | 5 / 12 | 4 / 13 | 4 / 13 |
+| 128 | Exact filename, 7 | 1 / 5 | 2 / 5 | 3 / 6 | 3 / 6 |
+| 128 | Format alias, 7 | 1 / 5 | 2 / 5 | 1 / 5 | 1 / 5 |
+| 128 | No-file control, 3 | 0 / 2 | 1 / 2 | 0 / 2 | 0 / 2 |
+
+Per-question ranks appear in the same arm order as the score table.
+
+| Question | 2,048 bytes | 512 bytes | 128 bytes |
+| --- | --- | --- | --- |
+| `csv-import-biff8-filename` | 1/1/1/1 | 1/1/1/1 | 1/1/1/1 |
+| `csv-import-biff8-format` | 1/1/1/1 | 1/1/1/1 | 1/1/1/1 |
+| `csv-import-native-filename` | 2/2/1/1 | 2/2/1/1 | 2/2/1/1 |
+| `csv-import-native-format` | 2/2/2/2 | 2/2/2/2 | 2/2/2/2 |
+| `csv-import-ooxml-filename` | 3/3/1/1 | 3/3/1/1 | 3/3/1/1 |
+| `csv-import-ooxml-format` | 3/3/3/3 | 3/3/3/3 | 3/3/3/3 |
+| `ledger-ooxml-filename` | 1/1/1/1 | 1/1/1/1 | 2/1/2/2 |
+| `ledger-ooxml-format` | 1/1/1/1 | 1/1/1/1 | 2/1/2/2 |
+| `timings-biff8-filename` | 1/1/1/1 | 1/1/1/1 | 4/4/4/4 |
+| `timings-biff8-format` | 1/1/1/1 | 1/1/1/1 | 4/4/4/4 |
+| `timings-native-filename` | 2/2/1/1 | 2/2/1/1 | 17/17/9/9 |
+| `timings-native-format` | 2/2/2/2 | 2/2/2/2 | 18/18/17/17 |
+| `timings-ooxml-filename` | 3/3/1/1 | 3/3/1/1 | 6/6/4/4 |
+| `timings-ooxml-format` | 3/3/3/3 | 3/3/3/3 | 6/6/6/6 |
+| `csv-import-ooxml-no-file` | 3/3/3/3 | 3/3/3/3 | 3/3/3/3 |
+| `ledger-ooxml-no-file` | 1/1/1/1 | 1/1/1/1 | 2/1/2/2 |
+| `timings-ooxml-no-file` | 3/3/3/3 | 3/3/3/3 | 6/6/6/6 |
+
+The 17 questions share targets within each fixture family. The rankers
+match lexical tokens, and ties follow the corpus order. This comparison
+covers the three authored families and the selected file and format cues.
