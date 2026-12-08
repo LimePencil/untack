@@ -72,6 +72,12 @@ including after an output limit error. Call `close()` to release the snapshot.
 Both forms accept the same chart and output limits as
 `loadUntackWorkbook()`.
 
+Pass `expectedFileHash` to the direct reader or `open()` to verify that the
+input matches a previous projection's `file_hash`. The SHA-256 hash must
+contain exactly 64 hexadecimal digits. Uppercase and lowercase letters are
+accepted. A mismatch throws an error with `code: 'changed_input'` before the
+reader returns a projection or snapshot.
+
 Pass `sheetIndices` to select source sheets for the snapshot. The list accepts
 up to 256 zero-based unsigned 32-bit indices. Duplicates and indices outside
 the retained catalog have no effect. The response keeps the original sheet order
@@ -153,6 +159,9 @@ An `invalid_workbook` error identifies an extraction failure.
 For other JavaScript hosts, import `createUntackSpreadsheet` from
 `spreadsheet.mjs`. Pass a function that creates a fresh, initialized WASI
 Preview 1 instance of `untack_markdown.wasm` and returns its exports.
+Requests with `expectedFileHash` require the `read_spreadsheet_file_hash`
+export. The wrapper reports `unsupported` for a pinned request on an older
+reactor.
 
 ## Export Markdown
 

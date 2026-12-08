@@ -158,6 +158,26 @@ try {
   assert.deepEqual(other.sheets.map(({ id }) => id), projection.sheets.map(({ id }) => id));
   assert.equal(other.file_hash, createHash('sha256').update(otherBytes).digest('hex'));
   assert.notEqual(other.file_hash, projection.file_hash);
+  assert.deepEqual(extractSpreadsheet(settlementBytes, { expectedFileHash: settlementHash }), projection);
+  assert.deepEqual(
+    extractSpreadsheet(settlementBytes, { expectedFileHash: settlementHash.toUpperCase() }),
+    projection,
+  );
+  assert.throws(() => extractSpreadsheet(otherBytes, { expectedFileHash: settlementHash }), {
+    code: 'changed_input',
+  });
+  assert.throws(() => extractSpreadsheet.open(otherBytes, { expectedFileHash: settlementHash }), {
+    code: 'changed_input',
+  });
+  const malformedInput = Buffer.from('invalid workbook');
+  assert.throws(() => extractSpreadsheet(malformedInput, { expectedFileHash: null }), TypeError);
+  for (const expectedFileHash of ['', '0'.repeat(63), 'g'.repeat(64), settlementHash + '\n']) {
+    assert.throws(() => extractSpreadsheet.open(malformedInput, { expectedFileHash }), RangeError);
+  }
+  assert.throws(() => extractSpreadsheet(settlementBytes, {
+    expectedFileHash: settlementHash,
+    sheetIndex: 2,
+  }), { code: 'invalid_selection' });
   assert.throws(() => extractSpreadsheet('settlement.cell'), TypeError);
   assert.throws(() => extractSpreadsheet(settlementBytes, { charts: 'yes' }), TypeError);
   assert.throws(() => extractSpreadsheet.open(settlementBytes, { recoverSheets: 'yes' }), TypeError);
@@ -180,7 +200,9 @@ try {
     extractSpreadsheet(settlementBytes, { sheetIndices: [1, 0] }),
     projection,
   );
-  const catalog = extractSpreadsheet.open(settlementBytes, { sheetIndices: [] });
+  const catalog = extractSpreadsheet.open(settlementBytes, {
+    sheetIndices: [], expectedFileHash: settlementHash,
+  });
   try {
     const inventory = catalog.read();
     assert.equal(inventory.file_hash, settlementHash);
@@ -198,11 +220,17 @@ try {
   }
 
   // Exercise pending input and sheet indices on one reactor, independent of the loader.
-  const wasi = new WASI({ version: 'preview1', returnOnExit: true });
-  const reactor = await readFile(join(folder, 'untack_markdown.wasm'));
-  const { instance } = await WebAssembly.instantiate(reactor, wasi.getImportObject());
-  wasi.initialize(instance);
-  const wasm = instance.exports;
+  const reactor = await WebAssembly.compile(await readFile(join(folder, 'untack_markdown.wasm')));
+  function createExports() {
+    const wasi = new WASI({ version: 'preview1', returnOnExit: true });
+    const instance = new WebAssembly.Instance(reactor, wasi.getImportObject());
+    wasi.initialize(instance);
+    return instance.exports;
+  }
+  const wasm = createExports();
+  const decodeOutput = () => new TextDecoder().decode(
+    new Uint8Array(wasm.memory.buffer, wasm.output_ptr() >>> 0, wasm.output_len() >>> 0),
+  );
   function stageWorkbook(bytes = settlementBytes) {
     const pointer = wasm.input_buffer(bytes.byteLength) >>> 0;
     assert.notEqual(pointer, 0);
@@ -254,6 +282,8 @@ try {
   });
   assert.deepEqual(extractWorkbook(cell8, chartOptions), expectedWorkbook);
 
+  assert.equal(wasm.read_spreadsheet_file_hash(), 1);
+  assert.equal(decodeOutput(), 'spreadsheet snapshot is closed');
   assert.equal(wasm.alloc_spreadsheet_sheets(0), 0);
   stageWorkbook();
   stageArchive();
@@ -266,10 +296,42 @@ try {
   stageWorkbook();
   stageArchive();
   assert.equal(wasm.open_spreadsheet(0), 0);
+  assert.equal(wasm.output_len(), 0);
+  assert.equal(wasm.read_spreadsheet_file_hash(), 0);
+  assert.equal(wasm.output_len(), 64);
+  assert.equal(decodeOutput(), settlementHash);
   assert.equal(wasm.read_spreadsheet(-1, 0, 0, 0, 8 * 1024 * 1024), 0);
-  const unselected = new Uint8Array(wasm.memory.buffer, wasm.output_ptr() >>> 0, wasm.output_len() >>> 0);
-  assert.deepEqual(JSON.parse(new TextDecoder().decode(unselected)), projection);
+  assert.deepEqual(JSON.parse(decodeOutput()), projection);
   wasm.close_spreadsheet();
+  assert.equal(wasm.read_spreadsheet_file_hash(), 1);
+
+  const cell8Hash = createHash('sha256').update(cell8).digest('hex');
+  stageWorkbook(cell8);
+  assert.equal(wasm.open_spreadsheet(0), 2);
+  assert.equal(wasm.read_spreadsheet_file_hash(), 2);
+  assert.equal(decodeOutput(), cell8Hash);
+  assert.deepEqual(extractSpreadsheet(cell8, { expectedFileHash: cell8Hash }), extractSpreadsheet(cell8));
+  wasm.close_spreadsheet();
+
+  const { createUntackSpreadsheet } = await import(pathToFileURL(join(folder, 'spreadsheet.mjs')));
+  const legacyHost = createUntackSpreadsheet(() => {
+    const exports = { ...createExports() };
+    delete exports.read_spreadsheet_file_hash;
+    return exports;
+  });
+  assert.deepEqual(legacyHost(settlementBytes), projection);
+  assert.throws(() => legacyHost(settlementBytes, { expectedFileHash: settlementHash }), {
+    code: 'unsupported',
+  });
+  let failedSnapshot;
+  const checkCleanup = createUntackSpreadsheet(() => {
+    failedSnapshot = createExports();
+    return failedSnapshot;
+  });
+  assert.throws(() => checkCleanup.open(otherBytes, { expectedFileHash: settlementHash }), {
+    code: 'changed_input',
+  });
+  assert.equal(failedSnapshot.read_spreadsheet_file_hash(), 1);
 
   assert.throws(
     () => extractSpreadsheet(Buffer.from('invalid workbook')),
