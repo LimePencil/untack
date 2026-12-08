@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## [0.1.8] (2026-12-09)
+
+- Use `export --recover-sheets` to keep readable worksheets when a dialog or
+  macro sheet part is missing.
+- Decode escaped OOXML worksheet names in listings, exact selections, and
+  saved defined-name references. Keep literal worksheet names in HanCell
+  workbooks. When decoding changes a name, `name_raw` holds the original
+  spelling.
+- Report the source citation and the `read --cells-only` fallback when a
+  whole-row or whole-column table exceeds rendering limits.
+- Restore downloads for two pinned Youngjin workbook fixtures.
+
+Restart pagination for workbooks whose worksheet names now decode. Rust
+callers that construct `Sheet` or `SheetSummary` with a struct literal must
+set the new optional `name_raw` field.
+
 ## [0.1.7] (2026-12-08)
 
 - Page and filter saved worksheet inventories. Pin workbook hashes across
@@ -111,6 +127,7 @@
   x86-64. The WASI archive includes the CLI and a Node.js module for exporting
   workbook bytes to Markdown.
 
+[0.1.8]: https://github.com/LimePencil/untack/releases/tag/v0.1.8
 [0.1.7]: https://github.com/LimePencil/untack/releases/tag/v0.1.7
 [0.1.6]: https://github.com/LimePencil/untack/releases/tag/v0.1.6
 [0.1.5]: https://github.com/LimePencil/untack/releases/tag/v0.1.5
