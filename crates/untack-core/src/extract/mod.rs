@@ -1509,18 +1509,26 @@ fn extract_package(
                     supported.insert(target.to_owned());
                     has_usable_sheet = true;
                 } else {
-                    // Preserve sheet inventory for macro sheets, while
-                    // making the absence of extracted cells explicit.
-                    package.read_part(target)?;
+                    let description = format!(
+                        "Sheet relationship type {} is inventoried but not extracted",
+                        rel.relationship_type
+                    );
+                    let message = match package.read_part(target) {
+                        Ok(_) => description,
+                        Err(cause) if can_recover_part(&cause, budget) => {
+                            unavailable_sheet_parts.insert(target.to_owned());
+                            let message = format!("{description}: {cause}");
+                            first_unavailable.get_or_insert(cause);
+                            message
+                        }
+                        Err(cause) => return Err(cause),
+                    };
                     mark(&mut features, "unsupported_sheet_types", target, true);
                     diagnostic(
                         &mut sheet.diagnostics,
                         budget,
                         "unsupported_sheet_type",
-                        &format!(
-                            "Sheet relationship type {} is inventoried but not extracted",
-                            rel.relationship_type
-                        ),
+                        &message,
                         target,
                         None,
                         Severity::Warning,
