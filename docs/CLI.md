@@ -44,7 +44,7 @@ Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-
 | Command | Flags (defaults where applicable) |
 | --- | --- |
 | `chunks` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range RANGE` (requires a sheet), `--exclude-hidden`, `--include-pictures`, `--chunk-bytes 2048`, `--output PATH`, `--page-size N`, `--continuation TOKEN`, `--expected-file-hash HASH`, `--max-output-bytes 8388608` |
-| `sheets` | `--exclude-hidden`, `--page-size COUNT`, `--continuation TOKEN` (requires `--page-size`), `--max-output-bytes 65536` |
+| `sheets` | `--exclude-hidden`, `--name-contains TEXT`, `--page-size COUNT`, `--continuation TOKEN` (requires `--page-size`), `--max-output-bytes 65536` |
 | `images` | `--sheet NAME_OR_ID` or `--sheet-id ID`, repeatable `--image ID`, `--expected-file-hash HASH`, `--output-dir DIR`, `--exclude-hidden`, `--max-output-bytes 1048576` |
 | `charts` | Common query flags; optional `--sheet NAME_OR_ID` or `--sheet-id ID` |
 | `links` | Common query flags, optional `--sheet NAME_OR_ID` or `--sheet-id ID`, optional `--query TEXT` |
@@ -174,6 +174,11 @@ For a session, supply the password file at startup. The session decrypts the wor
 
 The inventory includes hidden and very hidden sheets by default. `--exclude-hidden` removes those sheets. Counts on retained sheets still include records in hidden rows or columns. The response includes the original file hash, extraction status, coverage overview, and `include_hidden`.
 
+Use `--name-contains TEXT` to return sheets whose saved names contain literal,
+case-sensitive text. The filter runs before pagination and the byte limit.
+The response reports the filter as `name_contains`. An empty filter matches
+all names and leaves the response unchanged.
+
 `sheets` defaults to `--max-output-bytes 65536` and accepts `--limits FILE`.
 Without `--page-size`, it returns every selected sheet in one
 `untack.sheets.v1` response or fails with `output_limit` and empty stdout.
@@ -202,7 +207,7 @@ When another page exists, `response_status` is `truncated` and the command
 exits with code 2. The last page has `response_status: "complete"` and
 `continuation: null`. Partial extraction still yields exit code 2.
 
-Keep the same workbook bytes, page size, and `--exclude-hidden` setting
+Keep the same workbook bytes, page size, and visibility and name filters
 while resuming. You can change `--max-output-bytes` between pages.
 
 ## Pictures
@@ -707,7 +712,8 @@ To exchange a hyperlink continuation with the one-shot `links` command, keep
 the same workbook bytes, query, and options. Match `sheet` to `--sheet` or
 `sheet_id` to `--sheet-id`.
 `sheets` accepts `include_hidden` and `max_output_bytes` (defaults true and 65,536).
-Add `page_size` to page through the inventory.
+Use `name_contains` for the same name filter as the one-shot command. Add
+`page_size` to page through the matching sheets.
 The session rejects unknown top-level fields.
 
 Use a `formula-caches` request to audit saved results in the same snapshot as
@@ -733,9 +739,10 @@ each page request on its own line. The session returns the
 ```
 
 Replace `TOKEN` with the first response's `continuation` and repeat until
-the token is null. Keep `page_size` and `include_hidden` the same. You can
-change `max_output_bytes` between pages. One-shot `sheets` and session
-requests can share tokens when the workbook bytes and inventory options match.
+the token is null. Keep `page_size`, `include_hidden`, and `name_contains`
+the same. You can change `max_output_bytes` between pages. One-shot `sheets`
+and session requests can share tokens when the workbook bytes and inventory
+options match.
 
 ### Read saved charts in a session
 

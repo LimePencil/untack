@@ -32,6 +32,6 @@ pub use operations::{
     inspect_with_kinds, read, read_by_sheet_id,
 };
 mod sheets;
-pub use sheets::{SheetInventoryPageRequest, sheet_inventory_json};
+pub use sheets::{SheetInventoryPageRequest, sheet_inventory_json, sheet_inventory_json_with_name};
 #[cfg(test)]
 mod tests;

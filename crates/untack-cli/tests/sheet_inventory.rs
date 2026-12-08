@@ -96,6 +96,41 @@ fn all_three_sheets_are_discoverable_in_one_small_response() {
 }
 
 #[test]
+fn name_filter_selects_exact_saved_names_before_the_byte_limit() {
+    let full = cli("agent-report", &[]);
+    let inventory = decoded(&full, 0);
+    let first = cli("agent-report", &["--name-contains", "관"]);
+    let filtered = decoded(&first, 0);
+    assert_eq!(filtered["name_contains"], "관");
+    assert_eq!(filtered["sheets"], json!([inventory["sheets"][1]]));
+    assert_eq!(filtered["file_hash"], inventory["file_hash"]);
+    assert_eq!(filtered["coverage"], inventory["coverage"]);
+
+    let exact_limit = first.stdout.len().to_string();
+    let exact = cli(
+        "agent-report",
+        &["--name-contains", "관", "--max-output-bytes", &exact_limit],
+    );
+    assert_eq!(decoded(&exact, 0), filtered);
+    assert_error(
+        &cli("agent-report", &["--max-output-bytes", &exact_limit]),
+        "output_limit",
+    );
+
+    let hidden = cli(
+        "agent-report",
+        &["--name-contains", "관", "--exclude-hidden"],
+    );
+    assert_eq!(decoded(&hidden, 0)["sheets"], json!([]));
+    let id_only = cli("agent-report", &["--name-contains", "sheet:2"]);
+    assert_eq!(decoded(&id_only, 0)["sheets"], json!([]));
+    assert_eq!(
+        cli("agent-report", &["--name-contains", ""]).stdout,
+        full.stdout
+    );
+}
+
+#[test]
 fn sparse_bounds_and_partial_coverage_do_not_become_full_sheet_claims() {
     let sparse = decoded(&cli("sparse-bounds", &[]), 0);
     assert_eq!(sparse["sheets"][0]["declared_bounds"], "A1");

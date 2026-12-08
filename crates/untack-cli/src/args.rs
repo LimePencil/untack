@@ -174,6 +174,9 @@ pub(crate) enum Command {
         /// Omit hidden and very hidden sheets from the inventory.
         #[arg(long)]
         exclude_hidden: bool,
+        /// Keep sheet names containing this exact, case-sensitive text.
+        #[arg(long, value_name = "TEXT")]
+        name_contains: Option<String>,
         /// Emit one resumable JSON page with up to this many sheets.
         #[arg(long)]
         page_size: Option<NonZeroU64>,
