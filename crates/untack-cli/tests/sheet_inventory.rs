@@ -131,6 +131,40 @@ fn name_filter_selects_exact_saved_names_before_the_byte_limit() {
 }
 
 #[test]
+fn source_hash_pin_preserves_inventory_and_rejects_a_valid_replacement() {
+    let original = cli("agent-report", &[]);
+    let report = decoded(&original, 0);
+    let hash = report["file_hash"].as_str().unwrap();
+    let uppercase = hash.to_ascii_uppercase();
+    let pinned = cli("agent-report", &["--expected-file-hash", &uppercase]);
+    assert_eq!(decoded(&pinned, 0), report);
+    assert_eq!(pinned.stdout, original.stdout);
+
+    let page = cli("agent-report", &["--page-size", "1"]);
+    decoded(&page, 2);
+    let pinned_page = cli(
+        "agent-report",
+        &["--page-size", "1", "--expected-file-hash", hash],
+    );
+    assert_eq!(pinned_page.stdout, page.stdout);
+
+    let other = decoded(&cli("cell-semantics", &[]), 2);
+    assert_eq!(other["sheets"][0]["id"], report["sheets"][0]["id"]);
+    assert_ne!(other["file_hash"], hash);
+    assert_error(
+        &cli(
+            "cell-semantics",
+            &["--expected-file-hash", hash, "--name-contains", "no match"],
+        ),
+        "changed_input",
+    );
+    assert_error(
+        &cli("agent-report", &["--expected-file-hash", "malformed"]),
+        "invalid_arguments",
+    );
+}
+
+#[test]
 fn sparse_bounds_and_partial_coverage_do_not_become_full_sheet_claims() {
     let sparse = decoded(&cli("sparse-bounds", &[]), 0);
     assert_eq!(sparse["sheets"][0]["declared_bounds"], "A1");
@@ -329,7 +363,7 @@ fn encrypted_pages_keep_the_encrypted_source_hash() {
     ];
     let first = decoded(&sheets(&workbook, &args), 2);
     let token = first["continuation"].as_str().unwrap();
-    args.extend(["--continuation", token]);
+    args.extend(["--continuation", token, "--expected-file-hash", &hash]);
     let last = decoded(&sheets(&workbook, &args), 0);
     assert_eq!(first["file_hash"], hash);
     assert_eq!(last["file_hash"], hash);

@@ -509,6 +509,31 @@ fn session_sheet_pages_exchange_tokens_with_one_shot_and_retain_the_snapshot() {
 }
 
 #[test]
+fn inventory_hash_guard_failure_leaves_the_snapshot_usable() {
+    let path = fixture();
+    let plain = Command::new(env!("CARGO_BIN_EXE_untack"))
+        .arg("sheets")
+        .arg(&path)
+        .args(["--page-size", "1"])
+        .output()
+        .unwrap();
+    assert_eq!(plain.status.code(), Some(2));
+    let first: Value = serde_json::from_slice(&plain.stdout).unwrap();
+    let mut request = json!({"operation":"sheets", "page_size":1,
+        "expected_file_hash":"0".repeat(64)});
+    let stale = format!("{request}\n");
+    request["expected_file_hash"] = first["file_hash"].clone();
+    let response = session_at(&path, format!("{stale}{request}\n").as_bytes(), &[]);
+    assert_eq!(response.status.code(), Some(1));
+    assert!(response.stderr.is_empty());
+    let mut lines = response.stdout.split_inclusive(|byte| *byte == b'\n');
+    let error: Value = serde_json::from_slice(lines.next().unwrap()).unwrap();
+    assert_eq!(error["error"]["code"], "changed_input");
+    assert_eq!(lines.next().unwrap(), plain.stdout);
+    assert!(lines.next().is_none());
+}
+
+#[test]
 fn session_sheet_page_errors_allow_later_inventory_and_cell_requests() {
     let cases = [
         (

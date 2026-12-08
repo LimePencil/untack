@@ -181,6 +181,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
     if let Command::Sheets {
         exclude_hidden,
         name_contains,
+        expected_file_hash,
         page_size,
         continuation,
         ..
@@ -211,6 +212,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             );
             snapshot.summary()
         };
+        check_expected_file_hash(&inventory.file_hash, expected_file_hash.as_ref())?;
         let exit = extraction_exit(inventory.extraction_status);
         let (bytes, status) = query::sheet_inventory_json_with_name(
             inventory,

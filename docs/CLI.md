@@ -44,7 +44,7 @@ Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-
 | Command | Flags (defaults where applicable) |
 | --- | --- |
 | `chunks` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range RANGE` (requires a sheet), `--exclude-hidden`, `--include-pictures`, `--chunk-bytes 2048`, `--output PATH`, `--page-size N`, `--continuation TOKEN`, `--expected-file-hash HASH`, `--max-output-bytes 8388608` |
-| `sheets` | `--exclude-hidden`, `--name-contains TEXT`, `--page-size COUNT`, `--continuation TOKEN` (requires `--page-size`), `--max-output-bytes 65536` |
+| `sheets` | `--exclude-hidden`, `--name-contains TEXT`, `--expected-file-hash SHA256`, `--page-size COUNT`, `--continuation TOKEN` (requires `--page-size`), `--max-output-bytes 65536` |
 | `images` | `--sheet NAME_OR_ID` or `--sheet-id ID`, repeatable `--image ID`, `--expected-file-hash HASH`, `--output-dir DIR`, `--exclude-hidden`, `--max-output-bytes 1048576` |
 | `charts` | Common query flags; optional `--sheet NAME_OR_ID` or `--sheet-id ID` |
 | `links` | Common query flags, optional `--sheet NAME_OR_ID` or `--sheet-id ID`, optional `--query TEXT` |
@@ -178,6 +178,11 @@ Use `--name-contains TEXT` to return sheets whose saved names contain literal,
 case-sensitive text. The filter runs before pagination and the byte limit.
 The response reports the filter as `name_contains`. An empty filter matches
 all names and leaves the response unchanged.
+
+Pass an earlier response's `file_hash` to `--expected-file-hash` to inventory
+that exact workbook. A mismatch returns `changed_input` before a page is
+emitted. Matching pins leave the inventory and its continuation tokens
+unchanged. Protected workbooks use the hash of the original encrypted file.
 
 `sheets` defaults to `--max-output-bytes 65536` and accepts `--limits FILE`.
 Without `--page-size`, it returns every selected sheet in one
@@ -745,6 +750,7 @@ the same workbook bytes, query, and options. Match `sheet` to `--sheet` or
 `sheets` accepts `include_hidden` and `max_output_bytes` (defaults true and 65,536).
 Use `name_contains` for the same name filter as the one-shot command. Add
 `page_size` to page through the matching sheets.
+Use `expected_file_hash` to check the session's original workbook hash.
 The session rejects unknown top-level fields.
 
 Use a `formula-caches` request to audit saved results in the same snapshot as
