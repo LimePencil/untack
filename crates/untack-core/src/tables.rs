@@ -267,7 +267,8 @@ pub enum TableError {
         actual: usize,
     },
     #[error(
-        "Markdown budget exceeded for {resource}: {actual} > {limit}; use read on {evidence:?} to recover the original evidence"
+        "Markdown exceeds the limit for {resource} ({actual} > {limit}). Use `read --cells-only` for {}.",
+        .evidence.citation()
     )]
     MarkdownBudget {
         resource: &'static str,
@@ -276,7 +277,8 @@ pub enum TableError {
         evidence: SourceRef,
     },
     #[error(
-        "HTML budget exceeded for {resource}: {actual} > {limit}; use read on {evidence:?} to recover the original evidence"
+        "HTML exceeds the limit for {resource} ({actual} > {limit}). Use `read --cells-only` for {}.",
+        .evidence.citation()
     )]
     HtmlBudget {
         resource: &'static str,
