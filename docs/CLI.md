@@ -742,7 +742,10 @@ kind. Kind order and duplicate entries have no effect.
 (all default false). Set `normalize_nfc` for the same Unicode matching as
 `find --normalize-nfc`, or `calendar_dates` for `find --calendar-dates`.
 An optional A1 `range` confines `find` to one worksheet rectangle.
-`read` requires `range` and accepts `cells_only`.
+`read` requires either `range` or `defined_name` and accepts `cells_only`.
+`defined_name` uses the same saved OOXML name rules as `read --defined-name`.
+The session reads the original snapshot, and the selected physical range
+shares the same continuation as an explicit read with the same options.
 `links` accepts an optional case-sensitive `query` on saved hyperlink fields.
 Use `sheet` for an exact name or stable ID, or `sheet_id` for a stable ID
 only. Supply one selector for `read` or when using `range` with `find`. You can omit both selectors for `charts`, `formula-caches`, `inspect`, `links`, and unscoped `find`.

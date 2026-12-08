@@ -4,6 +4,7 @@ use crate::{
     cache::Cache,
     commands::{chunk_page_error, chunk_sheet_error},
     input::{check_expected_file_hash, check_output_limit},
+    named_range,
 };
 use clap::ValueEnum;
 use serde::{Deserialize, Deserializer, de};
@@ -105,8 +106,9 @@ enum Request {
         sheet: Option<String>,
         #[serde(default)]
         sheet_id: Option<String>,
-        #[serde(deserialize_with = "deserialize_selection")]
-        range: CellRange,
+        #[serde(default, deserialize_with = "deserialize_optional_selection")]
+        range: Option<CellRange>,
+        defined_name: Option<String>,
         #[serde(default)]
         options: QueryOptions,
         #[serde(default)]
@@ -120,12 +122,6 @@ enum Request {
         #[serde(default)]
         options: QueryOptions,
     },
-}
-
-fn deserialize_selection<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<CellRange, D::Error> {
-    CellRange::parse_selection(&String::deserialize(deserializer)?).map_err(de::Error::custom)
 }
 
 fn deserialize_optional_selection<'de, D: Deserializer<'de>>(
@@ -402,18 +398,39 @@ fn response(
             sheet,
             sheet_id,
             range,
+            defined_name,
             options,
             cells_only,
         } => {
             let (sheet, exact_id) = sheet_args(sheet, sheet_id)?.into_query_parts();
+            let sheet = sheet.ok_or_else(|| {
+                (
+                    "invalid_request".to_owned(),
+                    "read requires sheet or sheet_id".to_owned(),
+                )
+            })?;
+            let range = match (range, defined_name.as_deref()) {
+                (Some(range), None) => range,
+                (None, Some(name)) => {
+                    query::validate_query_input(workbook, &options, limits)
+                        .map_err(|error| (error.code, error.message))?;
+                    let selector = if exact_id {
+                        query::SheetSelector::Id(&sheet)
+                    } else {
+                        query::SheetSelector::NameOrId(&sheet)
+                    };
+                    named_range::resolve(workbook, selector, name, options.include_hidden)?
+                }
+                _ => {
+                    return Err((
+                        "invalid_request".into(),
+                        "read requires exactly one of range or defined_name".into(),
+                    ));
+                }
+            };
             let request = ReadRequest {
                 options,
-                sheet: sheet.ok_or_else(|| {
-                    (
-                        "invalid_request".into(),
-                        "read requires sheet or sheet_id".into(),
-                    )
-                })?,
+                sheet,
                 range,
                 cells_only,
             };
