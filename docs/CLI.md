@@ -54,9 +54,9 @@ Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-
 | `formula-caches` | Common query flags and optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--state missing\|empty\|error\|value` |
 | `extract` | `--charts`, `--format json` (only format), `--max-output-bytes 8388608` |
 | `export` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--exclude-hidden`, `--recover-sheets`, `--output PATH`, `--expected-file-hash HASH`, `--max-output-bytes 8388608` |
-| `view` | Required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range RANGE`; `--expected-file-hash HASH`, `--output PATH`, `--max-rows 100`, `--max-columns 32`, `--max-cell-bytes 4096`, `--max-output-bytes 131072` |
+| `view` | Required `--sheet NAME_OR_ID` or `--sheet-id ID` and `--range RANGE` or `--defined-name NAME`; `--expected-file-hash HASH`, `--output PATH`, `--max-rows 100`, `--max-columns 32`, `--max-cell-bytes 4096`, `--max-output-bytes 131072` |
 | `tables` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--expected-file-hash HASH`, `--max-scanned-cells 100000`, `--max-candidates 100`, `--max-label-bytes 4096`, `--nearby-rows 2`, `--max-output-bytes 262144` |
-| `read-table` | Required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range RANGE`; `--expected-file-hash HASH`, `--format markdown` (`markdown`/`html`), `--formula-view evidence` (`evidence`/`saved-values`), `--output PATH`, `--max-rows 100`, `--max-columns 32`, `--max-cell-bytes 4096`, `--max-output-bytes 131072` |
+| `read-table` | Required `--sheet NAME_OR_ID` or `--sheet-id ID` and `--range RANGE` or `--defined-name NAME`; `--expected-file-hash HASH`, `--format markdown` (`markdown`/`html`), `--formula-view evidence` (`evidence`/`saved-values`), `--output PATH`, `--max-rows 100`, `--max-columns 32`, `--max-cell-bytes 4096`, `--max-output-bytes 131072` |
 | `session` | `--max-requests 1000`, `--max-request-bytes 65536` |
 
 Use at most one sheet selector per command. `--sheet NAME_OR_ID` matches an exact
@@ -661,6 +661,18 @@ untack view report.cell --sheet "사업비" --range "A3:C8" --output report.html
 ```
 
 `view` accepts the same row/column/cell/output bounds as `read-table`. It includes text from drawing shapes whose anchors intersect the requested range (or have no cell anchor). It does not execute the controls those shapes describe.
+
+Use `--defined-name NAME` in place of `--range` in either command to render
+an [exact saved OOXML range](#read-a-saved-defined-name) on the selected
+sheet. The same rendering limits apply, and JSON responses and save receipts
+cite the resolved A1 range.
+
+```bash
+untack read-table fixtures/synthetic/agent-report.cell --sheet-id sheet:1 \
+  --defined-name BudgetRecords --output budget.md
+untack view fixtures/synthetic/agent-report.cell --sheet-id sheet:1 \
+  --defined-name BudgetRecords --output budget.html
+```
 
 ```bash
 untack tables report.cell --sheet "사업비"

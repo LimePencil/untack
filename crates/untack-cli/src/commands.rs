@@ -64,6 +64,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
                 file,
                 sheet,
                 range,
+                defined_name,
                 expected_file_hash,
                 output,
                 max_rows,
@@ -75,6 +76,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
                 file,
                 sheet,
                 range,
+                defined_name,
                 expected_file_hash,
                 output,
                 max_rows,
@@ -607,14 +609,15 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             } else {
                 query::validate_query_input(workbook, &options, &limits)
                     .map_err(|error| (error.code, error.message))?;
-                named_range::resolve(
+                let (_, range) = named_range::resolve(
                     workbook,
                     sheet.selector().expect("read requires a sheet selector"),
                     defined_name
                         .as_deref()
                         .expect("read requires a range or defined name"),
                     options.include_hidden,
-                )?
+                )?;
+                range
             };
             let (sheet, exact_id) = sheet.into_query_parts();
             let request = ReadRequest {
@@ -677,6 +680,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             file,
             sheet,
             range,
+            defined_name,
             expected_file_hash,
             format,
             formula_view,
@@ -688,10 +692,24 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
         } => {
             check_expected_file_hash(&workbook.source.sha256, expected_file_hash.as_ref())?;
             let formula_view = FormulaView::from(formula_view);
-            let sheet_id =
-                sheet_id(&workbook, &sheet)?.expect("read-table requires a sheet selector");
-            let range = CellRange::parse_selection(&range)
-                .map_err(|error| ("invalid_range".into(), error.to_string()))?;
+            let (sheet_id, range) = if let Some(range) = range {
+                let sheet_id =
+                    sheet_id(workbook, &sheet)?.expect("read-table requires a sheet selector");
+                let range = CellRange::parse_selection(&range)
+                    .map_err(|error| ("invalid_range".into(), error.to_string()))?;
+                (sheet_id, range)
+            } else {
+                named_range::resolve(
+                    workbook,
+                    sheet
+                        .selector()
+                        .expect("read-table requires a sheet selector"),
+                    defined_name
+                        .as_deref()
+                        .expect("read-table requires a range or defined name"),
+                    true,
+                )?
+            };
             if max_cell_bytes as u64 > limits.max_string_bytes {
                 return Err((
                     "invalid_limit".into(),

@@ -5,12 +5,12 @@ use untack_core::{
     query::SheetSelector,
 };
 
-pub(crate) fn resolve(
-    workbook: &Workbook,
+pub(crate) fn resolve<'a>(
+    workbook: &'a Workbook,
     selector: SheetSelector<'_>,
     name: &str,
     include_hidden: bool,
-) -> Result<CellRange, (String, String)> {
+) -> Result<(&'a str, CellRange), (String, String)> {
     if workbook.format != DetectedFormat::OoxmlSpreadsheet {
         return Err((
             "unsupported_defined_name".into(),
@@ -88,7 +88,7 @@ pub(crate) fn resolve(
             format!("defined name {name:?} targets a sheet name that occurs more than once"),
         ));
     }
-    Ok(range)
+    Ok((&sheet.id, range))
 }
 
 fn parse_reference(definition: &str) -> Option<(Cow<'_, str>, CellRange)> {

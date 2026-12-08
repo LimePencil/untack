@@ -11,8 +11,12 @@ use support::{TestDirectory, fixture};
 use zip::{ZipArchive, ZipWriter, write::SimpleFileOptions};
 
 fn read(input: &Path, args: &[&str]) -> Output {
+    run("read", input, args)
+}
+
+fn run(operation: &str, input: &Path, args: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_untack"))
-        .arg("read")
+        .arg(operation)
         .arg(input)
         .args(args)
         .output()
@@ -437,4 +441,205 @@ fn a_defined_name_cannot_resolve_an_ambiguous_sheet_by_id() {
         ),
         "ambiguous_defined_name_target",
     );
+}
+
+#[test]
+fn named_table_and_view_match_explicit_json_documents_receipts_and_budgets() {
+    let directory = TestDirectory::new("untack-named-table-output");
+    let input = fixture("agent-report");
+    let hash = untack_core::images::sha256_hex(&fs::read(&input).unwrap());
+    for (operation, format, options) in [
+        ("read-table", "markdown", &["--sheet", "사업비"][..]),
+        (
+            "read-table",
+            "html",
+            &["--sheet-id", "sheet:1", "--format", "html"],
+        ),
+        ("view", "html", &["--sheet-id", "sheet:1"]),
+    ] {
+        let explicit = [options, &["--range", "B4:B5"]].concat();
+        let named = [options, &["--defined-name", "BudgetRecords"]].concat();
+        let expected = run(operation, &input, &explicit);
+        let actual = run(operation, &input, &named);
+        let rendered = success(&actual, 0);
+        assert_eq!(actual.stdout, expected.stdout);
+        assert_eq!(rendered["source"]["file_hash"], hash);
+        assert_eq!(rendered["source"]["sheet_id"], "sheet:1");
+        assert_eq!(rendered["source"]["range"], "B4:B5");
+        let budget = actual.stdout.len();
+        let with_budget = |bytes: usize| {
+            run(
+                operation,
+                &input,
+                &[
+                    named.as_slice(),
+                    &["--max-output-bytes", &bytes.to_string()],
+                ]
+                .concat(),
+            )
+        };
+        assert_eq!(with_budget(budget).stdout, actual.stdout);
+        failure(&with_budget(budget - 1), "table_request_failed");
+
+        let path = directory.path.join(format!("{operation}.{format}"));
+        let output = ["--output", path.to_str().unwrap()];
+        let prior = run(operation, &input, &[explicit.as_slice(), &output].concat());
+        let document = fs::read(&path).unwrap();
+        let saved = run(operation, &input, &[named.as_slice(), &output].concat());
+        let receipt = success(&saved, 0);
+        assert_eq!(saved.stdout, prior.stdout);
+        assert_eq!(fs::read(&path).unwrap(), document);
+        assert_eq!(receipt["source"], rendered["source"]);
+        assert_eq!(receipt["bytes"], document.len());
+        assert_eq!(receipt["format"], format);
+        if operation == "view" {
+            assert_eq!(receipt["formula_view"], "saved_values");
+        }
+        let budget = saved.stdout.len().max(document.len());
+        let save_with_budget = |bytes: usize| {
+            run(
+                operation,
+                &input,
+                &[
+                    named.as_slice(),
+                    &output,
+                    &["--max-output-bytes", &bytes.to_string()],
+                ]
+                .concat(),
+            )
+        };
+        assert_eq!(save_with_budget(budget).stdout, saved.stdout);
+        fs::write(&path, b"previous report").unwrap();
+        let error = if budget == document.len() {
+            "table_request_failed"
+        } else {
+            "output_limit"
+        };
+        failure(&save_with_budget(budget - 1), error);
+        assert_eq!(fs::read(&path).unwrap(), b"previous report");
+    }
+}
+
+#[test]
+fn invalid_named_tables_and_views_preserve_existing_and_absent_destinations() {
+    let directory = TestDirectory::new("untack-named-table-invalid");
+    let input = named_fixture(
+        &directory,
+        ["Budget", "Reserve"],
+        r#"<definedName name="Ambiguous">Budget!$B$4</definedName>
+<definedName name="Ambiguous" localSheetId="0">Budget!$B$5</definedName>
+<definedName name="Formula">SUM(Budget!$B$4:$B$5)</definedName>
+<definedName name="Mismatch">Reserve!$B$2</definedName>"#,
+    );
+    let existing = directory.path.join("existing.html");
+    let absent = directory.path.join("absent.html");
+    fs::write(&existing, b"previous report").unwrap();
+    for operation in ["read-table", "view"] {
+        for (name, error) in [
+            ("Ambiguous", "ambiguous_defined_name"),
+            ("Formula", "unsupported_defined_name"),
+            ("Mismatch", "defined_name_sheet_mismatch"),
+        ] {
+            for target in [&existing, &absent] {
+                failure(
+                    &run(
+                        operation,
+                        &input,
+                        &[
+                            "--sheet-id",
+                            "sheet:1",
+                            "--defined-name",
+                            name,
+                            "--output",
+                            target.to_str().unwrap(),
+                        ],
+                    ),
+                    error,
+                );
+                assert_eq!(fs::read(&existing).unwrap(), b"previous report");
+                assert!(!absent.exists());
+            }
+        }
+    }
+    assert_eq!(fs::read_dir(&directory.path).unwrap().count(), 2);
+}
+
+#[test]
+fn named_table_arguments_require_one_selection_and_keep_explicit_error_order() {
+    let input = fixture("agent-report");
+    let native =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/hancell/ledger-native.cell");
+    for operation in ["read-table", "view"] {
+        for args in [
+            &["--defined-name", "BudgetRecords"][..],
+            &["--sheet-id", "sheet:1"],
+            &[
+                "--sheet-id",
+                "sheet:1",
+                "--range",
+                "B4:B5",
+                "--defined-name",
+                "BudgetRecords",
+            ],
+        ] {
+            failure(&run(operation, &input, args), "invalid_arguments");
+        }
+        failure(
+            &run(
+                operation,
+                &input,
+                &["--sheet-id", "missing", "--range", "bogus"],
+            ),
+            "unknown_sheet",
+        );
+        failure(
+            &run(
+                operation,
+                &input,
+                &["--sheet-id", "sheet:1", "--range", "bogus"],
+            ),
+            "invalid_range",
+        );
+        failure(
+            &run(
+                operation,
+                &native,
+                &["--sheet-id", "sheet2", "--defined-name", "BudgetRecords"],
+            ),
+            "unsupported_defined_name",
+        );
+    }
+}
+
+#[test]
+fn named_table_views_cite_the_original_encrypted_workbook() {
+    let directory = TestDirectory::new("untack-named-table-encrypted");
+    let password = "authored table test password";
+    let password_file = directory.path.join("password.txt");
+    fs::write(&password_file, password).unwrap();
+    let input = directory.path.join("named.xlsx");
+    let clear = fs::read(fixture("agent-report")).unwrap();
+    let encrypted = msoffice_crypto::encrypt_ooxml(&clear, password).unwrap();
+    fs::write(&input, &encrypted).unwrap();
+    let hash = untack_core::images::sha256_hex(&encrypted);
+    let options = [
+        "--sheet-id",
+        "sheet:1",
+        "--password-file",
+        password_file.to_str().unwrap(),
+    ];
+    for operation in ["read-table", "view"] {
+        let explicit = run(
+            operation,
+            &input,
+            &[options.as_slice(), &["--range", "B4:B5"]].concat(),
+        );
+        let named = run(
+            operation,
+            &input,
+            &[options.as_slice(), &["--defined-name", "BudgetRecords"]].concat(),
+        );
+        assert_eq!(success(&named, 0)["source"]["file_hash"], hash);
+        assert_eq!(named.stdout, explicit.stdout);
+    }
 }

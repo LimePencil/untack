@@ -419,7 +419,9 @@ fn response(
                     } else {
                         query::SheetSelector::NameOrId(&sheet)
                     };
-                    named_range::resolve(workbook, selector, name, options.include_hidden)?
+                    let (_, range) =
+                        named_range::resolve(workbook, selector, name, options.include_hidden)?;
+                    range
                 }
                 _ => {
                     return Err((
