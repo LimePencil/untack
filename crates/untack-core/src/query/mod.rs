@@ -21,7 +21,7 @@ pub use selection::{SheetSelector, resolve_sheet, select_images};
 mod metadata;
 use metadata::*;
 mod formula_caches;
-pub use formula_caches::{FormulaCacheState, formula_caches};
+pub use formula_caches::{FormulaCachePager, FormulaCacheState, formula_caches};
 mod links;
 pub use links::links;
 mod operations;
