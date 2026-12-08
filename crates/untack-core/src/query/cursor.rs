@@ -1209,8 +1209,37 @@ pub(super) fn decode_file_cursor(
     file_hash: &FileHash,
     request_hash: &str,
 ) -> Result<u64, QueryError> {
-    let Some(token) = token else {
+    let Some(cursor) = decode_cursor_input(token, file_hash)? else {
         return Ok(0);
+    };
+    if cursor.request_hash != request_hash {
+        return Err(QueryError::new(
+            "changed_request",
+            "continuation belongs to a different operation or request; preserve every option",
+        ));
+    }
+    usize::try_from(cursor.next_index).map_err(|_| {
+        QueryError::new(
+            "invalid_continuation",
+            "continuation index exceeds this platform's index range",
+        )
+    })?;
+    Ok(cursor.next_index)
+}
+
+pub(super) fn validate_continuation_input(
+    options: &QueryOptions,
+    workbook: &Workbook,
+) -> Result<(), QueryError> {
+    decode_cursor_input(options.continuation.as_deref(), &workbook.source.sha256).map(|_| ())
+}
+
+fn decode_cursor_input(
+    token: Option<&str>,
+    file_hash: &FileHash,
+) -> Result<Option<Cursor>, QueryError> {
+    let Some(token) = token else {
+        return Ok(None);
     };
     if token.len() > 4096 {
         return Err(QueryError::new(
@@ -1236,19 +1265,7 @@ pub(super) fn decode_file_cursor(
             "input SHA256 changed; restart the request without continuation",
         ));
     }
-    if cursor.request_hash != request_hash {
-        return Err(QueryError::new(
-            "changed_request",
-            "continuation belongs to a different operation or request; preserve every option",
-        ));
-    }
-    usize::try_from(cursor.next_index).map_err(|_| {
-        QueryError::new(
-            "invalid_continuation",
-            "continuation index exceeds this platform's index range",
-        )
-    })?;
-    Ok(cursor.next_index)
+    Ok(Some(cursor))
 }
 
 pub(super) fn encode_cursor(

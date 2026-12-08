@@ -11,7 +11,22 @@ pub(super) fn serialization_error(error: serde_json::Error) -> QueryError {
     QueryError::new("serialization_error", error.to_string())
 }
 
-fn validate_options(options: &QueryOptions, limits: &Limits) -> Result<(), QueryError> {
+/// Check query option limits and workbook identity before resolving an indirect selection.
+/// The query itself still checks the continuation's request binding and position.
+pub fn validate_query_input(
+    workbook: &Workbook,
+    options: &QueryOptions,
+    limits: &Limits,
+) -> Result<(), QueryError> {
+    validate_input_options(workbook, options, limits)?;
+    validate_continuation_input(options, workbook)
+}
+
+fn validate_input_options(
+    workbook: &Workbook,
+    options: &QueryOptions,
+    limits: &Limits,
+) -> Result<(), QueryError> {
     for (name, actual, maximum) in [
         ("page_size", options.page_size, limits.max_response_items),
         (
@@ -84,6 +99,16 @@ fn validate_options(options: &QueryOptions, limits: &Limits) -> Result<(), Query
                 "window offset exceeds this platform's index range",
             )
         })?;
+    }
+    if options
+        .expected_file_hash
+        .as_ref()
+        .is_some_and(|hash| hash != &workbook.source.sha256)
+    {
+        return Err(QueryError::new(
+            "changed_input",
+            "input SHA256 differs from expected_file_hash; restart against the new input",
+        ));
     }
     Ok(())
 }
@@ -307,17 +332,7 @@ impl<'a> Page<'a> {
         selector: Option<SheetSelector<'_>>,
         default_hidden_rows: bool,
     ) -> Result<Self, QueryError> {
-        validate_options(options, limits)?;
-        if options
-            .expected_file_hash
-            .as_ref()
-            .is_some_and(|hash| hash != &workbook.source.sha256)
-        {
-            return Err(QueryError::new(
-                "changed_input",
-                "input SHA256 differs from expected_file_hash; restart against the new input",
-            ));
-        }
+        validate_input_options(workbook, options, limits)?;
         let mut request_hash = workbook_request_hash(operation, request, selector, workbook)?;
         if default_hidden_rows {
             request_hash = bind_revision(&request_hash, b"ooxml_default_hidden_rows_v1:");

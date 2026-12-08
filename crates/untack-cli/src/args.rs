@@ -237,8 +237,16 @@ pub(crate) enum Command {
         #[command(flatten)]
         sheet: SheetArgs,
         /// Select an A1, whole-column, or whole-row range.
-        #[arg(long, requires = "sheet_selection")]
-        range: String,
+        #[arg(
+            long,
+            requires = "sheet_selection",
+            required_unless_present = "defined_name",
+            conflicts_with = "defined_name"
+        )]
+        range: Option<String>,
+        /// Select an exact saved defined name for an absolute range on this sheet.
+        #[arg(long, requires = "sheet_selection", value_name = "NAME")]
+        defined_name: Option<String>,
         /// Return cell records only, retaining coverage, date system and sheet visibility.
         /// Use ordinary read or inspect for merge, row/column and workbook metadata.
         #[arg(long)]
