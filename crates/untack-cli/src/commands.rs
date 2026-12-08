@@ -2,7 +2,7 @@ use crate::{
     args::{Cli, Command, FormulaViewArg, SheetArgs, TableFormat},
     canonical, images,
     input::{check_expected_file_hash, check_output_limit, load_limits, read_password},
-    output, session,
+    named_range, output, session,
 };
 use std::mem::ManuallyDrop;
 use untack_core::{
@@ -231,9 +231,10 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
         && let Command::Read {
             file,
             sheet,
-            range,
+            range: Some(range),
             cells_only,
             output,
+            ..
         } = cli.command
     {
         let snapshot = ManuallyDrop::new(
@@ -584,14 +585,29 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             output,
             sheet,
             range,
+            defined_name,
             ..
         } => {
-            let range = CellRange::parse_selection(&range)
-                .map_err(|error| ("invalid_range".into(), error.to_string()))?;
+            let options = output.into_options();
+            let range = if let Some(range) = range {
+                CellRange::parse_selection(&range)
+                    .map_err(|error| ("invalid_range".into(), error.to_string()))?
+            } else {
+                query::validate_query_input(workbook, &options, &limits)
+                    .map_err(|error| (error.code, error.message))?;
+                named_range::resolve(
+                    workbook,
+                    sheet.selector().expect("read requires a sheet selector"),
+                    defined_name
+                        .as_deref()
+                        .expect("read requires a range or defined name"),
+                    options.include_hidden,
+                )?
+            };
             let (sheet, exact_id) = sheet.into_query_parts();
             let request = ReadRequest {
                 cells_only,
-                options: output.into_options(),
+                options,
                 sheet: sheet.expect("read requires a sheet selector"),
                 range,
             };

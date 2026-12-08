@@ -50,7 +50,7 @@ Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-
 | `links` | Common query flags, optional `--sheet NAME_OR_ID` or `--sheet-id ID`, optional `--query TEXT` |
 | `inspect` | Common query flags below; optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--preview-cells 5`, `--charts`, repeatable `--kind KIND` |
 | `find` | Common query flags; required `--query TEXT`; optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9` (requires a sheet), `--ignore-case`, `--normalize-nfc`, `--formulas`, `--annotations`, `--context 1` |
-| `read` | Common query flags; required `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range RANGE`; optional `--cells-only` |
+| `read` | Common query flags; required `--sheet NAME_OR_ID` or `--sheet-id ID`, and `--range RANGE` or `--defined-name NAME`; optional `--cells-only` |
 | `formula-caches` | Common query flags and optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--state missing\|empty\|error\|value` |
 | `extract` | `--charts`, `--format json` (only format), `--max-output-bytes 8388608` |
 | `export` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--exclude-hidden`, `--recover-sheets`, `--output PATH`, `--expected-file-hash HASH`, `--max-output-bytes 8388608` |
@@ -346,7 +346,7 @@ following a continuation.
 
 When present, workbook `calculation_properties` appears in canonical `extract` output and the workbook metadata returned by `inspect`/`read`. It retains the source part and the observed `calcPr` attribute map, including calculation mode and requests to recalculate. Absent settings stay absent, and omitted attributes receive no invented defaults. These settings do not prove cache freshness or trigger calculation. Large maps use the existing metadata windows.
 
-`read` requires a sheet selector and a range. It returns explicit stored cells
+`read` requires a sheet selector and either `--range` or `--defined-name`. It returns explicit stored cells
 first, followed by relevant workbook and sheet metadata. Continue pagination
 to recover all items. Absent records remain absent, explicit blanks remain
 cells, and merges retain their original anchors. Unattached comments are
@@ -377,6 +377,37 @@ For OOXML worksheets with default-hidden rows, explicit row records supply
 their own visibility and implicit rows are hidden.
 
 Ordering is deterministic: original sheet order (stable ID breaks ties), then numeric row/column. Find returns one item per matching cell with saved-value match before formula match. Inspect lists metadata before cell previews. Read lists requested cells first, then metadata in the documented category order; vector records retain their extraction order. Canonical extraction retains original workbook order. Repeating unchanged bytes and identical options yields identical JSON and page tokens.
+
+### Read a saved defined name
+
+Use `read --defined-name NAME` to read an absolute range from an OOXML
+workbook's saved defined-name text. OOXML defined names can also represent
+formulas and constants. [Microsoft Learn's DefinedName reference](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.spreadsheet.definedname?view=openxml-3.0.1)
+
+```bash
+untack read fixtures/synthetic/agent-report.cell --sheet-id sheet:1 \
+  --defined-name BudgetRecords --cells-only
+```
+
+`BudgetRecords` refers to `'사업비'!$B$4:$B$5`. Untack requires one exact
+name that is workbook-scoped or local to the selected sheet. If both scopes
+contain that name, the request returns `ambiguous_defined_name`. An exact
+name with unresolved scope returns `unresolved_defined_name_scope` before
+the ambiguity check.
+
+The saved text must qualify one cell or rectangle with the exact name of the
+selected sheet, and that name must identify one sheet. Each endpoint must
+use absolute column and row coordinates, with no leading zero in the row.
+Unquoted qualifiers can include names like `2026Q4`, `.Ledger`, and `이름🧮`.
+Use single quotes around names containing whitespace or operators, and double
+an interior apostrophe as in `'Ops'' Review'`. Relative references, formulas,
+unions, external and 3D references, reversed ranges, and whole-axis references
+return `unsupported_defined_name`. See the [OOXML formula grammar](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/3d025add-118d-4413-9856-ab65712ec1b0).
+
+When supplied, `--expected-file-hash` or `--continuation` checks the original
+input before defined-name lookup. The response and continuation describe the
+resolved A1 range. You can resume with the equivalent `--range` on the same
+workbook bytes and with the same sheet selector and query options.
 
 ### Cite a formula and its saved result
 
