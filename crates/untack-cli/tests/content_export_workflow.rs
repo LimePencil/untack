@@ -287,25 +287,46 @@ fn recovery_counts_readable_chart_sheets_and_labels_unsupported_sheet_types() {
             r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/{SUMMARY_PART}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.chartsheet+xml"/><Override PartName="/{ARCHIVE_PART}" ContentType="{content_type}"/></Types>"#,
         );
         let source = directory.path.join(format!("chart-and-{name}.xlsx"));
-        fs::write(
-            &source,
-            settlement_with_parts(&[
-                ("xl/_rels/workbook.xml.rels", Some(&relationships)),
-                ("[Content_Types].xml", Some(&manifest)),
-                (SUMMARY_PART, Some(&chart)),
-                (ARCHIVE_PART, Some(body)),
-            ]),
-        )
-        .unwrap();
-        let strict = export(&source).output().unwrap();
-        assert_eq!(strict.status.code(), Some(2), "{:?}", strict.stderr);
-        assert_eq!(strict.stdout, b"## Summary\n\n## Archive\n\n");
-        let recovered = export(&source).arg("--recover-sheets").output().unwrap();
-        assert_eq!(recovered.status.code(), Some(2), "{:?}", recovered.stderr);
-        assert_eq!(
-            recovered.stdout,
-            b"## Summary\n\n## Archive\n\n> Sheet unavailable (`unsupported_sheet_type`).\n\n"
-        );
+        for archive in [Some(body), None] {
+            fs::write(
+                &source,
+                settlement_with_parts(&[
+                    ("xl/_rels/workbook.xml.rels", Some(&relationships)),
+                    ("[Content_Types].xml", Some(&manifest)),
+                    (SUMMARY_PART, Some(&chart)),
+                    (ARCHIVE_PART, archive),
+                ]),
+            )
+            .unwrap();
+            let strict = export(&source).output().unwrap();
+            if archive.is_some() {
+                assert_eq!(strict.status.code(), Some(2), "{:?}", strict.stderr);
+                assert_eq!(strict.stdout, b"## Summary\n\n## Archive\n\n");
+            } else {
+                assert_export_error(&strict, "extraction_failed");
+            }
+            let recovered = export(&source).arg("--recover-sheets").output().unwrap();
+            assert_eq!(
+                recovered.status.code(),
+                Some(2),
+                "{name}: {}",
+                String::from_utf8_lossy(&recovered.stderr)
+            );
+            assert!(recovered.stderr.is_empty());
+            assert_eq!(
+                recovered.stdout,
+                b"## Summary\n\n## Archive\n\n> Sheet unavailable (`unsupported_sheet_type`).\n\n"
+            );
+            let selected = export(&source)
+                .args(["--recover-sheets", "--sheet", "Archive"])
+                .output()
+                .unwrap();
+            assert_eq!(selected.status.code(), Some(2));
+            assert_eq!(
+                selected.stdout,
+                b"## Archive\n\n> Sheet unavailable (`unsupported_sheet_type`).\n\n"
+            );
+        }
     }
 }
 
