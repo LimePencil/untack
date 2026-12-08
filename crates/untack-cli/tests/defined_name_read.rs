@@ -74,6 +74,57 @@ fn named_fixture(dir: &TestDirectory, sheet_names: [&str; 2], definitions: &str)
 }
 
 #[test]
+fn escaped_sheet_names_use_the_visible_spelling_and_preserve_saved_evidence() {
+    let directory = TestDirectory::new("untack-escaped-sheet-name");
+    let raw_name = "Ops_x005F_x0041_";
+    let name = "Ops_x0041_";
+    let malformed_name = "Reserve_xD800__x0041_";
+    let definition = "'Ops_x005F_x0041_'!$B$4:$B$5";
+    let input = named_fixture(
+        &directory,
+        [raw_name, malformed_name],
+        &format!(
+            r#"<definedName name="Budget">{definition}</definedName>
+<definedName name="Reserve">'{malformed_name}'!$B$2</definedName>"#
+        ),
+    );
+    let inventory = success(&run("sheets", &input, &["--name-contains", name]), 2);
+    let [sheet] = inventory["sheets"].as_array().unwrap().as_slice() else {
+        panic!("expected one sheet named {name}: {inventory}");
+    };
+    assert_eq!(sheet["id"], "sheet:1");
+    assert_eq!(sheet["name"], name);
+    assert_eq!(sheet["name_raw"], raw_name);
+
+    let explicit = read(&input, &["--sheet-id", "sheet:1", "--range", "B4:B5"]);
+    let named = read(&input, &["--sheet", name, "--defined-name", "Budget"]);
+    let response = success(&named, 2);
+    assert_eq!(named.stdout, explicit.stdout);
+    assert_eq!(response["items"][0]["source"]["range"], "B4");
+    failure(
+        &read(&input, &["--sheet", raw_name, "--range", "B4:B5"]),
+        "unknown_sheet",
+    );
+
+    let extracted = success(&run("extract", &input, &["--format", "json"]), 2);
+    assert_eq!(extracted["sheets"][0]["name"], name);
+    assert_eq!(extracted["sheets"][0]["name_raw"], raw_name);
+    assert_eq!(extracted["sheets"][1]["name"], malformed_name);
+    assert!(extracted["sheets"][1].get("name_raw").is_none());
+    assert_eq!(extracted["defined_names"][0]["definition"], definition);
+    assert_eq!(
+        success(
+            &read(
+                &input,
+                &["--sheet", malformed_name, "--defined-name", "Reserve"],
+            ),
+            2,
+        )["items"][0]["source"]["range"],
+        "B2"
+    );
+}
+
+#[test]
 fn saved_defined_names_use_the_same_items_and_cursors_as_explicit_ranges() {
     let input = fixture("agent-report");
     let args = ["--sheet-id", "sheet:1", "--cells-only", "--page-size", "1"];

@@ -966,6 +966,13 @@ fn hancell_filtered_ranges_follow_the_visible_rows_saved_by_the_app() {
 #[test]
 fn hancell_defined_names_match_the_decoded_formula_spelling() {
     let path = sample("escaped-defined-name-ooxml.cell");
+    let inventory = decoded(&cli(&path, "sheets", &["--name-contains", "_x0041_"]));
+    let sheets = inventory["sheets"].as_array().unwrap();
+    assert_eq!(sheets.len(), 2);
+    assert_eq!(sheets[0]["name"], "Ops' _x005F__x0041_");
+    assert_eq!(sheets[1]["name"], "Review _x0041_");
+    assert!(sheets.iter().all(|sheet| sheet.get("name_raw").is_none()));
+
     let inspect = decoded(&cli(
         &path,
         "inspect",
