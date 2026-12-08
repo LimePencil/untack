@@ -92,6 +92,8 @@ enum Request {
         #[serde(default)]
         normalize_nfc: bool,
         #[serde(default)]
+        calendar_dates: bool,
+        #[serde(default)]
         include_formulas: bool,
         #[serde(default)]
         include_annotations: bool,
@@ -336,6 +338,7 @@ fn response(
             options,
             case_sensitive,
             normalize_nfc,
+            calendar_dates,
             include_formulas,
             include_annotations,
             context_radius,
@@ -366,17 +369,25 @@ fn response(
                 } else {
                     query::SheetSelector::NameOrId(name)
                 };
-                if normalize_nfc {
-                    find_pager.find_in_range_with_nfc(
-                        &request,
-                        limits,
-                        selector,
-                        range,
+                find_pager.find_in_range_with_options(
+                    &request,
+                    limits,
+                    selector,
+                    range,
+                    query::FindRangeOptions {
                         include_annotations,
-                    )
-                } else {
-                    find_pager.find_in_range(&request, limits, selector, range, include_annotations)
-                }
+                        normalize_nfc,
+                        calendar_dates,
+                    },
+                )
+            } else if calendar_dates {
+                find_pager.find_with_calendar_dates(
+                    &request,
+                    limits,
+                    selector,
+                    include_annotations,
+                    normalize_nfc,
+                )
             } else if normalize_nfc {
                 find_pager.find_with_nfc(&request, limits, selector, include_annotations)
             } else if include_annotations {

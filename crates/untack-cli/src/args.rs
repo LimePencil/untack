@@ -224,6 +224,9 @@ pub(crate) enum Command {
         /// Match canonically equivalent Unicode text using NFC.
         #[arg(long)]
         normalize_nfc: bool,
+        /// Also match calendar dates derived from saved numbers in recognized date formats.
+        #[arg(long)]
+        calendar_dates: bool,
         #[arg(long)]
         formulas: bool,
         /// Also search saved comments and drawing text.

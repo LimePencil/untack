@@ -49,7 +49,7 @@ Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-
 | `charts` | Common query flags; optional `--sheet NAME_OR_ID` or `--sheet-id ID` |
 | `links` | Common query flags, optional `--sheet NAME_OR_ID` or `--sheet-id ID`, optional `--query TEXT` |
 | `inspect` | Common query flags below; optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--preview-cells 5`, `--charts`, repeatable `--kind KIND` |
-| `find` | Common query flags; required `--query TEXT`; optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9` (requires a sheet), `--ignore-case`, `--normalize-nfc`, `--formulas`, `--annotations`, `--context 1` |
+| `find` | Common query flags; required `--query TEXT`; optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range A1:B9` (requires a sheet), `--ignore-case`, `--normalize-nfc`, `--calendar-dates`, `--formulas`, `--annotations`, `--context 1` |
 | `read` | Common query flags; required `--sheet NAME_OR_ID` or `--sheet-id ID`, and `--range RANGE` or `--defined-name NAME`; optional `--cells-only` |
 | `formula-caches` | Common query flags and optional `--sheet NAME_OR_ID` or `--sheet-id ID`, `--state missing\|empty\|error\|value` |
 | `extract` | `--charts`, `--format json` (only format), `--max-output-bytes 8388608` |
@@ -330,6 +330,14 @@ text use Unicode NFC for comparison. With `--ignore-case`, the search applies
 NFC before and after Unicode lowercasing. Results retain the saved text and
 source addresses. Use the same normalization setting when following a
 continuation.
+
+Use `find --calendar-dates` to also search the ISO calendar display of saved
+numbers in recognized date formats, including saved numeric formula results.
+The formatter uses the workbook's recorded date system. Clock-only formats,
+durations, and the fictitious Excel 1900 leap day contribute no calendar match.
+A matching item includes `data.calendar_date` and `calendar_date` in
+`matched_fields`, alongside the saved value and source. The date uses ordinary
+text windows. Keep the same calendar setting when following a continuation.
 
 `find --context 1` includes other stored cells within one row/column of each match. The allowed radius is 0–10. Context is sparse and every context cell has its own source reference. Lower context to reduce response size.
 
@@ -730,14 +738,15 @@ kind. Kind order and duplicate entries have no effect.
 
 `find` requires `query` and accepts
 `case_sensitive` (default true), `context_radius` (default 1), and
-`include_formulas`, `include_annotations`, and `normalize_nfc` (all default false).
-Set `normalize_nfc` to true for the same Unicode matching as
-`find --normalize-nfc`. Results retain the original evidence. An optional A1 `range` confines `find` to one worksheet rectangle.
+`include_formulas`, `include_annotations`, `normalize_nfc`, and `calendar_dates`
+(all default false). Set `normalize_nfc` for the same Unicode matching as
+`find --normalize-nfc`, or `calendar_dates` for `find --calendar-dates`.
+An optional A1 `range` confines `find` to one worksheet rectangle.
 `read` requires `range` and accepts `cells_only`.
 `links` accepts an optional case-sensitive `query` on saved hyperlink fields.
 Use `sheet` for an exact name or stable ID, or `sheet_id` for a stable ID
 only. Supply one selector for `read` or when using `range` with `find`. You can omit both selectors for `charts`, `formula-caches`, `inspect`, `links`, and unscoped `find`.
-Keep the same selector, range, and normalization mode when resuming a paginated query.
+Keep the same selector, range, and search modes when resuming a paginated query.
 To exchange an inspection continuation with one-shot `inspect`,
 match `sheet` to `--sheet` or `sheet_id` to `--sheet-id`. Keep the same kinds,
 preview count, and query options.

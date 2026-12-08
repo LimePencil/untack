@@ -616,6 +616,70 @@ fn case_insensitive_find_preserves_the_three_formula_match_fields_in_order() {
 }
 
 #[test]
+fn calendar_find_requires_saved_numbers_and_verified_formats_and_respects_visibility() {
+    let mut book = workbook();
+    book.date_system = DateSystem::Excel1900;
+    let numeric = |address: &str, format, origin| {
+        let mut cell = Cell::new(
+            address.parse().unwrap(),
+            StoredCell {
+                value: Some(CellValue::Number(59.0)),
+                raw_value: RawValue::Text("59".into()),
+                ..StoredCell::default()
+            },
+        );
+        cell.style = Some(CellStyle {
+            number_format_id: Some(format),
+            number_format_origin: origin,
+            ..CellStyle::default()
+        });
+        cell
+    };
+    let mut verified = numeric("A1", 14, NumberFormatOrigin::BuiltIn);
+    verified.comments.push(Comment {
+        source_part: "xl/comments1.xml".into(),
+        text: "Reviewed 1900-02-28".into(),
+        author: None,
+        rich_text: None,
+    });
+    let mut missing_cache = numeric("E1", 14, NumberFormatOrigin::BuiltIn);
+    missing_cache.formula = Some(Box::new(Formula::default()));
+    book.sheets[0].cells = vec![
+        verified,
+        numeric("B1", 14, NumberFormatOrigin::Unresolved),
+        numeric("C1", 20, NumberFormatOrigin::BuiltIn),
+        numeric("D1", 46, NumberFormatOrigin::BuiltIn),
+        missing_cache,
+        numeric("A2", 14, NumberFormatOrigin::BuiltIn),
+    ];
+    book.sheets[0].rows.push(RowMetadata {
+        row: 2,
+        hidden: true,
+        style_index: None,
+        attributes: Default::default(),
+    });
+    let limits = Limits::default();
+    let mut request = find_request("1900-02-28");
+    let response = find_with_calendar_dates(&book, &request, &limits, None, true, true).unwrap();
+    assert_eq!(response.items.len(), 3);
+    for (item, address) in response.items[..2].iter().zip(["A1", "A2"]) {
+        assert_eq!(item.source.range.unwrap().to_string(), address);
+        assert_eq!(item.data["calendar_date"], "1900-02-28");
+    }
+    assert_eq!(response.items[2].kind, "annotation_match");
+    assert_eq!(response.items[2].data["text"], "Reviewed 1900-02-28");
+    assert!(response.items[2].data.get("calendar_date").is_none());
+
+    request.options.include_hidden = false;
+    let response = find_with_calendar_dates(&book, &request, &limits, None, false, false).unwrap();
+    assert_eq!(response.items.len(), 1);
+    assert_eq!(response.items[0].source.range.unwrap().to_string(), "A1");
+    book.date_system = DateSystem::Unknown;
+    let response = find_with_calendar_dates(&book, &request, &limits, None, false, false).unwrap();
+    assert!(response.items.is_empty());
+}
+
+#[test]
 fn nfc_find_matches_lowercased_formulas_and_annotations_with_original_evidence() {
     let mut workbook = workbook();
     let mut evidence = cell("A1", "unused");

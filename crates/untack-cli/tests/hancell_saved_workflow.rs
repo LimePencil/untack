@@ -508,6 +508,74 @@ fn han_cell_rich_text_and_comment_runs_preserve_unicode_positions() {
 }
 
 #[test]
+fn hancell_calendar_find_cites_saved_cells_and_formula_results() {
+    let native = sample("dates-1900-native.cell");
+    let query = ["--query", "1900-02-28", "--context", "0"];
+    assert_eq!(decoded(&cli(&native, "find", &query))["items"], json!([]));
+    let response = decoded(&cli(
+        &native,
+        "find",
+        &[&query[..], &["--calendar-dates"]].concat(),
+    ));
+    let items = response["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    for (item, address, date, raw) in [
+        (&items[0], "B6", "1900-02-28T00:00:00", "59"),
+        (&items[1], "B7", "1900-02-28T12:00:00", "59.5"),
+    ] {
+        assert_eq!(
+            item["source"],
+            json!({
+                "file_hash":"ba9a883d68170967eaf568906303cde04f572e9425e3e731f1e1102f9ae5cebf",
+                "sheet_id":"sheet1", "range":address,
+            })
+        );
+        assert_eq!(item["data"]["matched_fields"], json!(["calendar_date"]));
+        assert_eq!(item["data"]["calendar_date"], date);
+        assert_eq!(item["data"]["cell"]["stored"]["raw_value"]["text"], raw);
+    }
+    let formula = decoded(&cli(
+        &native,
+        "find",
+        &[
+            "--query",
+            "1904-01-01",
+            "--calendar-dates",
+            "--context",
+            "0",
+        ],
+    ));
+    assert_eq!(formula["total_items"], 1);
+    let cached = &formula["items"][0];
+    assert_eq!(cached["source"]["range"], "E7");
+    assert_eq!(cached["data"]["calendar_date"], "1904-01-01");
+    assert_eq!(
+        cached["data"]["cell"]["formula"]["cache"]["value"]["value"],
+        1462.0
+    );
+    assert_eq!(
+        cached["data"]["cell"]["formula"]["cache"]["freshness"],
+        "unknown"
+    );
+
+    for text in ["1900-02-29", "fictitious leap day"] {
+        assert_eq!(
+            decoded(&cli(
+                &native,
+                "find",
+                &["--query", text, "--calendar-dates"]
+            ))["items"],
+            json!([])
+        );
+    }
+    let raw = ["--query", "45292.5", "--context", "0"];
+    assert_eq!(
+        cli(&native, "find", &raw),
+        cli(&native, "find", &[&raw[..], &["--calendar-dates"]].concat())
+    );
+}
+
+#[test]
 fn hancell_calendar_and_clock_exports_keep_the_saved_epoch_and_serials() {
     for (file, epoch, expected_date, saved_year, january_1904) in [
         (
