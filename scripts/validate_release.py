@@ -85,8 +85,11 @@ def source_fingerprints() -> dict:
 
 
 class Validator:
-    def __init__(self, binary: Path, output: Path, timeout: float):
+    def __init__(self, binary: Path, output: Path, timeout: float, profile: str | None = None):
         self.binary = binary.resolve()
+        self.binary_profile = self.binary.parent.name
+        if profile is not None:
+            self.binary_profile = {"dev": "debug", "release": "release"}[profile]
         self.output = output.resolve()
         self.output.mkdir(parents=True, exist_ok=True)
         self.timeout = timeout
@@ -141,10 +144,10 @@ class Validator:
         return result, out, err
 
     def compile_probe(self) -> None:
-        profile = self.binary.parent
         cargo = shutil.which("cargo") or str(Path.home() / ".cargo/bin/cargo")
         command = [cargo,"build","--workspace","--locked","--message-format=json"]
-        if profile.name == "release": command.append("--release")
+        if self.binary_profile == "release":
+            command.append("--release")
         before_build = source_fingerprints()
         result,out,err = self.run(command,"bind_workspace_build_artifacts",timeout=300)
         if result["exit_code"]: raise RuntimeError(err.decode())
@@ -676,7 +679,7 @@ class Validator:
                 "failed_files":[r for r in self.corpus_results if r["outcome"] in ["parser_failure","resource_limit","external_timeout"]]}
         if sha256(self.binary) != self.provenance["binary_sha256"]: self.failures.append("CLI binary changed during validation")
         if source_fingerprints() != self.provenance["source_files"]: self.failures.append("Production source changed during validation")
-        return {"protocol_version":"1","provenance":self.provenance,"binary_sha256":self.provenance["binary_sha256"],"binary_profile":self.binary.parent.name,
+        return {"protocol_version":"1","provenance":self.provenance,"binary_sha256":self.provenance["binary_sha256"],"binary_profile":self.binary_profile,
             "method":"authored facts and direct original XML checked independently; production library and real CLI compared",
             "checked_facts":dict(self.facts),"failures":self.failures,"fixtures":self.fixture_results,
             "scripted_agent_tasks":self.task_results,"model_agent_evaluation":{"status":"not_run_by_this_script","accuracy":None},
@@ -685,7 +688,9 @@ class Validator:
 
 def main() -> int:
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary",type=Path,default=ROOT/"target/debug/untack")
+    parser.add_argument("--binary",type=Path,help="Path to the CLI (defaults to target/debug/untack or target/release/untack)")
+    parser.add_argument("--profile",choices=["dev","release"],
+                        help="Cargo profile of the supplied CLI. By default, infer release from a release directory and use dev otherwise.")
     parser.add_argument("--output",type=Path,default=ROOT/"data/release-validation")
     parser.add_argument("--mode",choices=["fixtures","corpus","install","all"],default="fixtures")
     parser.add_argument("--require-genuine",action="store_true")
@@ -693,7 +698,9 @@ def main() -> int:
     parser.add_argument("--timeout",type=float,default=90)
     parser.add_argument("--summary",type=Path,help="Write a compact public summary only after completing this run")
     args=parser.parse_args()
-    validator=Validator(args.binary,args.output,args.timeout)
+    default_directory = "release" if args.profile == "release" else "debug"
+    binary = args.binary or ROOT / "target" / default_directory / "untack"
+    validator=Validator(binary,args.output,args.timeout,args.profile)
     report={}
     try:
         if args.tests:

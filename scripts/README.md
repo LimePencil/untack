@@ -61,6 +61,21 @@ Select an input that produces enough pages to exercise the behavior under test.
 The Linux benchmark uses GNU time for process CPU and peak RSS. It warms up
 both builds, alternates run order, and records every sample plus the median.
 
+### Validate a packaged release
+
+Extract a native archive that matches the current checkout's Cargo build
+target. Pass its CLI path and Cargo profile to the validator.
+
+```bash
+python3 scripts/validate_release.py --mode fixtures --profile release \
+  --binary data/extracted-release/untack --output data/release-validation
+```
+
+Fixture and corpus modes compare the supplied executable's SHA-256 with the
+current checkout's Cargo build before using the executable and library probe.
+When `--profile` is omitted, the validator selects the `release` profile for a
+binary in a directory named `release` and the `dev` profile otherwise.
+
 ### Rare legacy candidate inventory
 
 With the research dependencies installed, run:
