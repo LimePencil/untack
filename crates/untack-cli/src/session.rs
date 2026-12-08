@@ -34,6 +34,7 @@ enum Request {
         #[serde(default = "yes")]
         include_hidden: bool,
         name_contains: Option<String>,
+        expected_file_hash: Option<FileHash>,
         #[serde(default = "inventory_budget")]
         max_output_bytes: u64,
         page_size: Option<NonZeroU64>,
@@ -177,6 +178,7 @@ fn response(
         Request::Sheets {
             include_hidden,
             name_contains,
+            expected_file_hash,
             max_output_bytes,
             page_size,
             continuation,
@@ -205,6 +207,7 @@ fn response(
                 )
                 .map_err(|error| ("invalid_limit".into(), error.to_string()))?;
             }
+            check_expected_file_hash(&workbook.source.sha256, expected_file_hash.as_ref())?;
             return query::sheet_inventory_json_with_name(
                 SheetInventory::from(workbook),
                 include_hidden,

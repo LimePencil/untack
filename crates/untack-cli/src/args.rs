@@ -177,6 +177,9 @@ pub(crate) enum Command {
         /// Keep sheet names containing this exact, case-sensitive text.
         #[arg(long, value_name = "TEXT")]
         name_contains: Option<String>,
+        /// Require this SHA-256 of the original workbook bytes.
+        #[arg(long)]
+        expected_file_hash: Option<FileHash>,
         /// Emit one resumable JSON page with up to this many sheets.
         #[arg(long)]
         page_size: Option<NonZeroU64>,
