@@ -1283,6 +1283,79 @@ fn session_find_can_opt_in_to_saved_annotations() {
 }
 
 #[test]
+fn session_calendar_find_exchanges_tokens_and_bounds_derived_date_windows() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/hancell/dates-1900-native.cell");
+    let query = "1900-02-28";
+    let args = [
+        "--query",
+        query,
+        "--context",
+        "0",
+        "--sheet-id",
+        "sheet1",
+        "--calendar-dates",
+        "--normalize-nfc",
+        "--page-size",
+        "1",
+        "--text-limit",
+        "10",
+    ];
+    let unbounded = one_shot_find(&path, &args);
+    assert_eq!(unbounded.status.code(), Some(2));
+    let budget = unbounded.stdout.len();
+    let budget_text = budget.to_string();
+    let args = [&args[..], &["--max-output-bytes", &budget_text]].concat();
+    let one_shot = one_shot_find(&path, &args);
+    assert_eq!(one_shot.status.code(), Some(2));
+    assert_eq!(one_shot.stdout.len(), budget);
+    let page: Value = serde_json::from_slice(&one_shot.stdout).unwrap();
+    let token = page["continuation"].as_str().unwrap();
+    let first = &page["items"][0];
+    assert_eq!(first["source"]["range"], "B6");
+    assert_eq!(first["data"]["calendar_date"], query);
+    assert!(
+        first["text_windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|window| { window["path"] == "/calendar_date" && window["next_offset"] == 10 })
+    );
+    let initial = json!({"operation":"find", "query":query, "sheet_id":"sheet1", "context_radius":0,
+        "calendar_dates":true, "normalize_nfc":true,
+        "options":{"page_size":1, "text_limit":10, "max_output_bytes":budget}});
+    let mut too_small = initial.clone();
+    too_small["options"]["max_output_bytes"] = json!(budget - 1);
+    let mut resume = initial.clone();
+    resume["options"]["continuation"] = json!(token);
+    let mut changed = resume.clone();
+    changed["calendar_dates"] = json!(false);
+    let input = format!("{too_small}\n{initial}\n{changed}\n{resume}\n");
+    let response = session_at(&path, input.as_bytes(), &[]);
+    assert_eq!(response.status.code(), Some(1));
+    assert!(response.stderr.is_empty());
+    let mut lines = response.stdout.split_inclusive(|byte| *byte == b'\n');
+    let error: Value = serde_json::from_slice(lines.next().unwrap()).unwrap();
+    assert_eq!(error["error"]["code"], "output_limit");
+    let session_first = lines.next().unwrap();
+    assert_eq!(session_first, one_shot.stdout);
+    let session_page: Value = serde_json::from_slice(session_first).unwrap();
+    let session_token = session_page["continuation"].as_str().unwrap();
+    let error: Value = serde_json::from_slice(lines.next().unwrap()).unwrap();
+    assert_eq!(error["error"]["code"], "changed_request");
+    let last = one_shot_find(
+        &path,
+        &[args.as_slice(), &["--continuation", session_token]].concat(),
+    );
+    assert_eq!(last.status.code(), Some(2));
+    assert_eq!(lines.next().unwrap(), last.stdout);
+    assert!(lines.next().is_none());
+    let last: Value = serde_json::from_slice(&last.stdout).unwrap();
+    assert_eq!(last["items"][0]["source"]["range"], "B7");
+    assert_eq!(last["continuation"], Value::Null);
+}
+
+#[test]
 fn session_find_nfc_matches_korean_with_the_exact_one_shot_byte_budget() {
     let path = fixture();
     let query = "총사업비";

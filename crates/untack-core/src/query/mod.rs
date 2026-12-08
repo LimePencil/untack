@@ -27,9 +27,9 @@ pub use links::links;
 mod operations;
 pub(crate) use operations::read_range_snapshot;
 pub use operations::{
-    FindPager, RangeReader, charts, find, find_by_sheet_id, find_in_range, find_in_range_with_nfc,
-    find_with_annotations, find_with_nfc, inspect, inspect_selected, inspect_with_charts,
-    inspect_with_kinds, read, read_by_sheet_id,
+    FindPager, FindRangeOptions, RangeReader, charts, find, find_by_sheet_id, find_in_range,
+    find_in_range_with_options, find_with_annotations, find_with_calendar_dates, find_with_nfc,
+    inspect, inspect_selected, inspect_with_charts, inspect_with_kinds, read, read_by_sheet_id,
 };
 mod sheets;
 pub use sheets::{SheetInventoryPageRequest, sheet_inventory_json, sheet_inventory_json_with_name};

@@ -1,6 +1,8 @@
 //! Bounded presentation only; never changes stored spreadsheet evidence.
 use crate::model::{CellStyle, DateSystem, NumberFormatOrigin, Workbook};
 
+pub(crate) const EXCEL_1900_SERIAL_60: &str = "[Excel 1900 serial 60: fictitious leap day]";
+
 #[derive(Clone, Copy)]
 struct DisplayFormat<'a> {
     id: Option<u32>,
@@ -312,7 +314,7 @@ fn normalized_date(value: f64, format: DisplayFormat<'_>, system: DateSystem) ->
     }
     let day = value.floor() as i64;
     if system == DateSystem::Excel1900 && day == 60 {
-        return Some("[Excel 1900 serial 60: fictitious leap day]".into());
+        return Some(EXCEL_1900_SERIAL_60.into());
     }
     // Days since 0001-01-01, with the Excel fictitious leap day removed.
     let mut days = epoch + day - i64::from(system == DateSystem::Excel1900 && day > 60);

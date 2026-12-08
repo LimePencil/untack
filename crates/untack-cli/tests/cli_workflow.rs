@@ -44,6 +44,27 @@ fn assert_parity(output: &Output, response: &QueryResponse) {
 }
 
 #[test]
+fn calendar_find_uses_the_saved_ooxml_date_system() {
+    let input = fixture("date1904");
+    let response = decoded(&cli(
+        "find",
+        &input,
+        &[
+            "--query",
+            "1904-03-01",
+            "--calendar-dates",
+            "--context",
+            "0",
+        ],
+    ));
+    assert_eq!(response["total_items"], 1);
+    let item = &response["items"][0];
+    assert_eq!(item["source"]["range"], "A4");
+    assert_eq!(item["data"]["calendar_date"], "1904-03-01");
+    assert_eq!(item["data"]["cell"]["stored"]["raw_value"]["text"], "60");
+}
+
+#[test]
 fn inspect_find_read_extract_share_the_public_library_and_real_source_hash() {
     let input = fixture("agent-report");
     let limits = Limits::default();

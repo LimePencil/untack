@@ -531,6 +531,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             range,
             ignore_case,
             normalize_nfc,
+            calendar_dates,
             formulas,
             annotations,
             context,
@@ -560,18 +561,27 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
                 } else {
                     query::SheetSelector::NameOrId(name)
                 };
-                if normalize_nfc {
-                    query::find_in_range_with_nfc(
-                        &workbook,
-                        &request,
-                        &limits,
-                        selector,
-                        range,
-                        annotations,
-                    )
-                } else {
-                    query::find_in_range(&workbook, &request, &limits, selector, range, annotations)
-                }
+                query::find_in_range_with_options(
+                    workbook,
+                    &request,
+                    &limits,
+                    selector,
+                    range,
+                    query::FindRangeOptions {
+                        include_annotations: annotations,
+                        normalize_nfc,
+                        calendar_dates,
+                    },
+                )
+            } else if calendar_dates {
+                query::find_with_calendar_dates(
+                    workbook,
+                    &request,
+                    &limits,
+                    selector,
+                    annotations,
+                    normalize_nfc,
+                )
             } else if normalize_nfc {
                 query::find_with_nfc(&workbook, &request, &limits, selector, annotations)
             } else if annotations {

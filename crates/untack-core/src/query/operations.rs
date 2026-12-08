@@ -2,6 +2,8 @@ use super::*;
 use crate::{
     address::{CellAddress, CellRange, MAX_COLUMNS},
     annotations::{self, Annotation, AnnotationSelection},
+    date_display::{EXCEL_1900_SERIAL_60, cell_calendar_date},
+    export::saved_scalar,
     extract::ExtractOptions,
     limits::Limits,
     model::{Cell, CellValue, RawValue, Sheet, Workbook},
@@ -370,6 +372,14 @@ impl<'a> FindMatcher<'a> {
     }
 }
 
+fn saved_calendar_date(cell: &Cell, workbook: &Workbook) -> Option<String> {
+    let (Some(CellValue::Number(number)), RawValue::Text(_)) = saved_scalar(cell) else {
+        return None;
+    };
+    let date = cell_calendar_date(*number, cell.style.as_ref()?, workbook)?;
+    (date != EXCEL_1900_SERIAL_60).then_some(date)
+}
+
 #[derive(Clone, Copy)]
 enum MatchField {
     StoredValue,
@@ -378,6 +388,7 @@ enum MatchField {
     CacheRaw,
     FormulaText,
     DerivedExpression,
+    CalendarDate,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -386,6 +397,10 @@ pub(super) struct MatchFields(u8);
 impl MatchFields {
     fn push(&mut self, field: MatchField) {
         self.0 |= 1 << field as u8;
+    }
+
+    fn contains(self, field: MatchField) -> bool {
+        self.0 & (1 << field as u8) != 0
     }
 
     pub(super) fn is_empty(self) -> bool {
@@ -403,9 +418,10 @@ impl MatchFields {
                 MatchField::DerivedExpression,
                 "formula.derived_expression.value",
             ),
+            (MatchField::CalendarDate, "calendar_date"),
         ]
         .into_iter()
-        .filter_map(move |(field, name)| (self.0 & (1 << field as u8) != 0).then_some(name))
+        .filter_map(move |(field, name)| self.contains(field).then_some(name))
     }
 }
 
@@ -506,6 +522,45 @@ fn find_nfc<'a>(
     find_selected(workbook, request, limits, selector, mode, memo)
 }
 
+/// Also search the calendar display of saved numeric cells in recognized date formats.
+pub fn find_with_calendar_dates(
+    workbook: &Workbook,
+    request: &FindRequest,
+    limits: &Limits,
+    selector: Option<SheetSelector<'_>>,
+    include_annotations: bool,
+    normalize_nfc: bool,
+) -> Result<QueryResponse, QueryError> {
+    let selector = selector.or_else(|| request.sheet.as_deref().map(SheetSelector::NameOrId));
+    let mode = FindMode {
+        include_annotations,
+        normalize_nfc,
+        calendar_dates: true,
+        ..FindMode::default()
+    };
+    find_selected(workbook, request, limits, selector, mode, None)
+}
+
+/// Optional matching modes for a search within a selected rectangle.
+#[derive(Default, Clone, Copy)]
+pub struct FindRangeOptions {
+    pub include_annotations: bool,
+    pub normalize_nfc: bool,
+    pub calendar_dates: bool,
+}
+
+impl FindRangeOptions {
+    fn mode(self, range: CellRange, include_charts: bool) -> FindMode {
+        FindMode {
+            range: Some(range),
+            include_annotations: self.include_annotations,
+            include_charts: self.include_annotations && include_charts,
+            normalize_nfc: self.normalize_nfc,
+            calendar_dates: self.calendar_dates,
+        }
+    }
+}
+
 /// Search stored cells within a rectangle on one explicitly selected sheet.
 /// Context stays within the rectangle. Optional annotations qualify when their
 /// saved anchor intersects it, subject to the requested visibility filter.
@@ -517,30 +572,36 @@ pub fn find_in_range(
     range: CellRange,
     include_annotations: bool,
 ) -> Result<QueryResponse, QueryError> {
-    let mode = FindMode {
-        range: Some(range),
-        include_annotations,
-        ..FindMode::default()
-    };
-    find_selected(workbook, request, limits, Some(selector), mode, None)
+    find_in_range_with_options(
+        workbook,
+        request,
+        limits,
+        selector,
+        range,
+        FindRangeOptions {
+            include_annotations,
+            ..FindRangeOptions::default()
+        },
+    )
 }
 
-/// Search within a selected rectangle using Unicode NFC.
-pub fn find_in_range_with_nfc(
+/// Search within a selected rectangle with the specified matching modes.
+pub fn find_in_range_with_options(
     workbook: &Workbook,
     request: &FindRequest,
     limits: &Limits,
     selector: SheetSelector<'_>,
     range: CellRange,
-    include_annotations: bool,
+    options: FindRangeOptions,
 ) -> Result<QueryResponse, QueryError> {
-    let mode = FindMode {
-        range: Some(range),
-        include_annotations,
-        normalize_nfc: true,
-        ..FindMode::default()
-    };
-    find_selected(workbook, request, limits, Some(selector), mode, None)
+    find_selected(
+        workbook,
+        request,
+        limits,
+        Some(selector),
+        options.mode(range, false),
+        None,
+    )
 }
 
 /// Page through repeated evidence searches on one immutable workbook.
@@ -595,36 +656,28 @@ impl<'a> FindPager<'a> {
         range: CellRange,
         include_annotations: bool,
     ) -> Result<QueryResponse, QueryError> {
-        self.find_in_range_mode(request, limits, selector, range, include_annotations, false)
+        self.find_in_range_with_options(
+            request,
+            limits,
+            selector,
+            range,
+            FindRangeOptions {
+                include_annotations,
+                ..FindRangeOptions::default()
+            },
+        )
     }
 
-    /// Search within a selected rectangle using Unicode NFC.
-    pub fn find_in_range_with_nfc(
+    /// Search within a selected rectangle with the specified matching modes.
+    pub fn find_in_range_with_options(
         &mut self,
         request: &FindRequest,
         limits: &Limits,
         selector: SheetSelector<'_>,
         range: CellRange,
-        include_annotations: bool,
+        options: FindRangeOptions,
     ) -> Result<QueryResponse, QueryError> {
-        self.find_in_range_mode(request, limits, selector, range, include_annotations, true)
-    }
-
-    fn find_in_range_mode(
-        &mut self,
-        request: &FindRequest,
-        limits: &Limits,
-        selector: SheetSelector<'_>,
-        range: CellRange,
-        include_annotations: bool,
-        normalize_nfc: bool,
-    ) -> Result<QueryResponse, QueryError> {
-        let mode = FindMode {
-            range: Some(range),
-            include_annotations,
-            include_charts: include_annotations && self.extract_options.include_charts,
-            normalize_nfc,
-        };
+        let mode = options.mode(range, self.extract_options.include_charts);
         self.find_selected(request, limits, Some(selector), mode)
     }
 
@@ -671,6 +724,26 @@ impl<'a> FindPager<'a> {
             },
             (!include_annotations).then_some(&mut self.hits),
         )
+    }
+
+    /// Search saved numeric values by calendar display as well as original evidence.
+    pub fn find_with_calendar_dates(
+        &mut self,
+        request: &FindRequest,
+        limits: &Limits,
+        selector: Option<SheetSelector<'_>>,
+        include_annotations: bool,
+        normalize_nfc: bool,
+    ) -> Result<QueryResponse, QueryError> {
+        let selector = selector.or_else(|| request.sheet.as_deref().map(SheetSelector::NameOrId));
+        let mode = FindMode {
+            include_annotations,
+            include_charts: include_annotations && self.extract_options.include_charts,
+            normalize_nfc,
+            calendar_dates: true,
+            ..FindMode::default()
+        };
+        self.find_selected(request, limits, selector, mode)
     }
 
     fn find_selected(
@@ -736,10 +809,15 @@ fn add_match(
                 json!({ "source": source, "cell": other })
             })
             .collect();
-        Ok(json!({
+        let mut data = json!({
             "sheet_name": sheet.name, "matched_fields": fields,
             "cell": cell, "context": context
-        }))
+        });
+        if fields.contains(MatchField::CalendarDate) {
+            let date = saved_calendar_date(cell, workbook).expect("matched saved calendar date");
+            data["calendar_date"] = json!(date);
+        }
+        Ok(data)
     })
 }
 
@@ -749,6 +827,7 @@ struct FindMode {
     include_annotations: bool,
     include_charts: bool,
     normalize_nfc: bool,
+    calendar_dates: bool,
 }
 
 #[derive(Serialize)]
@@ -763,6 +842,8 @@ struct FindCursorRequest<'a> {
     normalization: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     range: Option<CellRange>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    calendar_dates: Option<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -809,16 +890,19 @@ fn find_selected<'a>(
         annotation_order: mode
             .include_annotations
             .then_some("cells_then_annotations_v1"),
-        sheet: (mode.include_annotations || mode.normalize_nfc || mode.range.is_some()).then(
-            || FindSheetBinding {
+        sheet: (mode.include_annotations
+            || mode.normalize_nfc
+            || mode.range.is_some()
+            || mode.calendar_dates)
+            .then(|| FindSheetBinding {
                 selected_sheet: selector.map(|selector| match selector {
                     SheetSelector::Id(sheet) | SheetSelector::NameOrId(sheet) => sheet,
                 }),
                 include_charts: mode.include_charts.then_some(true),
-            },
-        ),
+            }),
         normalization: mode.normalize_nfc.then_some("nfc_v1"),
         range: mode.range,
+        calendar_dates: mode.calendar_dates.then_some("calendar_date_v1"),
     };
     let mut page = Page::new(
         workbook,
@@ -898,7 +982,13 @@ fn find_selected<'a>(
             {
                 continue;
             }
-            let fields = matcher.matching_fields(cell);
+            let mut fields = matcher.matching_fields(cell);
+            if mode.calendar_dates
+                && saved_calendar_date(cell, workbook)
+                    .is_some_and(|date| matcher.matches_literal(&date))
+            {
+                fields.push(MatchField::CalendarDate);
+            }
             if fields.is_empty() {
                 continue;
             }
