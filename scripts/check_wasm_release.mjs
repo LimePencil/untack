@@ -243,8 +243,7 @@ try {
   }
   stageWorkbook(cell8);
   assert.equal(wasm.export_markdown(), 2);
-  const legacyMarkdown = new Uint8Array(wasm.memory.buffer, wasm.output_ptr() >>> 0, wasm.output_len() >>> 0);
-  assert.equal(new TextDecoder().decode(legacyMarkdown), partial.markdown);
+  assert.equal(decodeOutput(), partial.markdown);
   stageWorkbook(cell8);
   assert.equal(wasm.export_markdown_with_limit(markdownBytes - 1), 3);
   stageWorkbook(cell8);

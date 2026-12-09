@@ -496,30 +496,19 @@ pub fn find_with_nfc(
     selector: Option<SheetSelector<'_>>,
     include_annotations: bool,
 ) -> Result<QueryResponse, QueryError> {
-    find_nfc(
+    let selector = selector.or_else(|| request.sheet.as_deref().map(SheetSelector::NameOrId));
+    find_selected(
         workbook,
         request,
         limits,
         selector,
         FindMode {
             include_annotations,
+            normalize_nfc: true,
             ..FindMode::default()
         },
         None,
     )
-}
-
-fn find_nfc<'a>(
-    workbook: &'a Workbook,
-    request: &FindRequest,
-    limits: &Limits,
-    selector: Option<SheetSelector<'_>>,
-    mut mode: FindMode,
-    memo: Option<&mut Option<FindHits<'a>>>,
-) -> Result<QueryResponse, QueryError> {
-    let selector = selector.or_else(|| request.sheet.as_deref().map(SheetSelector::NameOrId));
-    mode.normalize_nfc = true;
-    find_selected(workbook, request, limits, selector, mode, memo)
 }
 
 /// Also search the calendar display of saved numeric cells in recognized date formats.
@@ -712,18 +701,14 @@ impl<'a> FindPager<'a> {
         selector: Option<SheetSelector<'_>>,
         include_annotations: bool,
     ) -> Result<QueryResponse, QueryError> {
-        find_nfc(
-            self.workbook,
-            request,
-            limits,
-            selector,
-            FindMode {
-                include_annotations,
-                include_charts: include_annotations && self.extract_options.include_charts,
-                ..FindMode::default()
-            },
-            (!include_annotations).then_some(&mut self.hits),
-        )
+        let selector = selector.or_else(|| request.sheet.as_deref().map(SheetSelector::NameOrId));
+        let mode = FindMode {
+            include_annotations,
+            include_charts: include_annotations && self.extract_options.include_charts,
+            normalize_nfc: true,
+            ..FindMode::default()
+        };
+        self.find_selected(request, limits, selector, mode)
     }
 
     /// Search saved numeric values by calendar display as well as original evidence.

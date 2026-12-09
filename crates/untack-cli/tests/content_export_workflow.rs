@@ -648,13 +648,12 @@ fn visible_markdown_uses_ooxml_cell_anchors_and_default_row_visibility() {
     }
 
     let byte_limit = visible.len().to_string();
-    assert_eq!(
-        exported(
-            &input,
-            &["--exclude-hidden", "--max-output-bytes", &byte_limit]
-        ),
-        (visible.clone(), visible_status),
+    let (bounded, bounded_status) = exported(
+        &input,
+        &["--exclude-hidden", "--max-output-bytes", &byte_limit],
     );
+    assert_eq!(bounded, visible);
+    assert_eq!(bounded_status, visible_status);
     let destination = directory.path.join("content.md");
     let saved = cli()
         .arg("export")

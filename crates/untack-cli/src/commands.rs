@@ -548,26 +548,19 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
                 include_formulas: formulas,
                 context_radius: context,
             };
-            let selector = request
-                .sheet
-                .as_deref()
-                .filter(|_| exact_id)
-                .map(query::SheetSelector::Id);
-            if let Some(range) = range {
-                let name = request
-                    .sheet
-                    .as_deref()
-                    .expect("find range requires a sheet selector");
-                let selector = if exact_id {
+            let selector = request.sheet.as_deref().map(|name| {
+                if exact_id {
                     query::SheetSelector::Id(name)
                 } else {
                     query::SheetSelector::NameOrId(name)
-                };
+                }
+            });
+            if let Some(range) = range {
                 query::find_in_range_with_options(
                     workbook,
                     &request,
                     &limits,
-                    selector,
+                    selector.expect("find range requires a sheet selector"),
                     range,
                     query::FindRangeOptions {
                         include_annotations: annotations,

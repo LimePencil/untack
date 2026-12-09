@@ -261,7 +261,8 @@ def evaluate(
     binary = binary.resolve()
     binary_hash = digest(binary)
     version, _ = run_untack(binary, "--version", allowed=(0,))
-    if not version.strip():
+    version = version.strip()
+    if not version:
         raise ValueError("untack --version returned no version")
 
     manifest_bytes = manifest_path.read_bytes()
@@ -348,7 +349,7 @@ def evaluate(
         raise ValueError(f"{binary}: binary changed while evaluating")
     return {
         "schema_version": "untack.retrieval_evaluation.v1",
-        "binary": {"sha256": binary_hash, "version": version.strip()},
+        "binary": {"sha256": binary_hash, "version": version},
         "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
         "ranking": ranking,
         "workbooks": workbooks,
