@@ -347,23 +347,20 @@ fn response(
                 include_formulas,
                 context_radius,
             };
-            let selector = request
-                .sheet
-                .as_deref()
-                .filter(|_| exact_id)
-                .map(query::SheetSelector::Id);
+            let selector = request.sheet.as_deref().map(|name| {
+                if exact_id {
+                    query::SheetSelector::Id(name)
+                } else {
+                    query::SheetSelector::NameOrId(name)
+                }
+            });
             if let Some(range) = range {
-                let name = request.sheet.as_deref().ok_or_else(|| {
+                let selector = selector.ok_or_else(|| {
                     (
                         "invalid_request".into(),
                         "find range requires sheet or sheet_id".into(),
                     )
                 })?;
-                let selector = if exact_id {
-                    query::SheetSelector::Id(name)
-                } else {
-                    query::SheetSelector::NameOrId(name)
-                };
                 find_pager.find_in_range_with_options(
                     &request,
                     limits,

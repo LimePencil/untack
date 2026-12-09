@@ -91,7 +91,7 @@ def measure_session(binary, workbook, source_hash, request, max_pages, timeout=1
                     process.stdin.write(json.dumps(request, ensure_ascii=False, allow_nan=False).encode() + b"\n")
                     process.stdin.flush()
                     line = process.stdout.readline(MAX_LINE_BYTES + 1)
-                    if not line or not line.endswith(b"\n") or len(line) > MAX_LINE_BYTES:
+                    if not line.endswith(b"\n") or len(line) > MAX_LINE_BYTES:
                         raise ValueError("missing, unterminated, or oversized session response")
                     body = json.loads(line)
                     if not isinstance(body, dict) or "error" in body:
@@ -195,9 +195,10 @@ def benchmark(binaries, workbook, request_path, repetitions, max_pages):
         pair = {}
         for mode, binary in (binaries if iteration % 2 == 0 else reversed(binaries)):
             sample = measure_session(binary, workbook, source, request, max_pages)
+            sample_identity = identity(sample)
             if expected is None:
-                expected = identity(sample)
-            if identity(sample) != expected:
+                expected = sample_identity
+            elif sample_identity != expected:
                 raise ValueError(f"{mode} changed response bytes or the session exit code")
             pair[mode] = sample
         if iteration:

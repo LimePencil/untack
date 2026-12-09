@@ -107,7 +107,7 @@ pub fn extract_bytes_with_options(
     limits: &Limits,
     options: OpenOptions,
 ) -> Result<Spreadsheet, PackageError> {
-    let content = crate::extract::extract_content_bytes(bytes, limits, false, options)?;
+    let content = crate::content::extract_saved_values_bytes_with_options(bytes, limits, options)?;
     Ok(Spreadsheet {
         workbook: content.workbook,
     })

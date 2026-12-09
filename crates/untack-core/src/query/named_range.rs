@@ -93,20 +93,14 @@ pub fn resolve_defined_name_range<'a>(
 
 fn parse_reference(definition: &str) -> Option<(Cow<'_, str>, CellRange)> {
     let (qualifier, range) = definition.rsplit_once('!')?;
-    if !range.split(':').all(absolute_cell) {
+    if !range.split(':').all(|cell| {
+        cell.strip_prefix('$')
+            .is_some_and(|cell| cell.contains('$'))
+    }) {
         return None;
     }
-    Some((sheet_name(qualifier)?, range.parse().ok()?))
-}
-
-fn absolute_cell(cell: &str) -> bool {
-    let Some((column, row)) = cell.strip_prefix('$').and_then(|cell| cell.split_once('$')) else {
-        return false;
-    };
-    !column.is_empty()
-        && column.bytes().all(|byte| byte.is_ascii_alphabetic())
-        && matches!(row.as_bytes().first(), Some(b'1'..=b'9'))
-        && row.bytes().all(|byte| byte.is_ascii_digit())
+    let range = range.parse().ok()?;
+    Some((sheet_name(qualifier)?, range))
 }
 
 fn sheet_name(qualifier: &str) -> Option<Cow<'_, str>> {

@@ -138,9 +138,10 @@ pub extern "C" fn export_markdown() -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn export_markdown_with_limit(max_output_bytes: u32) -> u32 {
     if !(1..=MAX_WORKBOOK_OUTPUT_BYTES).contains(&max_output_bytes) {
-        return export_input(|_| {
-            Err(format!(
-                "max_output_bytes must be between 1 and {MAX_WORKBOOK_OUTPUT_BYTES}"
+        return export_input_with_status(|_| {
+            Err((
+                Status::Error,
+                format!("max_output_bytes must be between 1 and {MAX_WORKBOOK_OUTPUT_BYTES}"),
             ))
         });
     }
@@ -461,10 +462,6 @@ pub extern "C" fn close_spreadsheet() {
 
 fn spreadsheet_error(status: Status, error: impl std::fmt::Display) -> u32 {
     write_output(status, error.to_string().into_bytes())
-}
-
-fn export_input(export: impl FnOnce(Vec<u8>) -> Result<(Status, Vec<u8>), String>) -> u32 {
-    export_input_with_status(|input| export(input).map_err(|error| (Status::Error, error)))
 }
 
 fn export_input_with_status(
