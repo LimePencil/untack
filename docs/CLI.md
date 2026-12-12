@@ -145,7 +145,8 @@ the original JSON for verification. The default output, record boundaries,
   addresses and `[literal number]` distinguish the sources.
 - `[display] D2=27%` describes a saved fraction such as `0.270000`.
   Simple formats from `0%` through nine decimal places use decimal rounding
-  with ties away from zero. A zero display from a nonzero value is marked.
+  with ties away from zero. A zero display from a nonzero value is marked,
+  including the original sign for negative values.
   Selected explicit formats also supply `[unit]`, `[currency symbol]` and
   `[display scale]` hints. For example, `K11=/1000(천원)` describes the
   display divisor and suffix. The saved value stays in its original scale.
