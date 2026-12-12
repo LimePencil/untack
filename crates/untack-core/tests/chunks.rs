@@ -970,6 +970,189 @@ fn wide_numeric_rows_headers_and_sparse_ratings_keep_their_coordinates() {
 }
 
 #[test]
+fn adjacent_literal_and_cached_numbers_keep_their_own_addresses_in_both_orders() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Subtotals", 1, "part");
+    let cached = |address| {
+        let mut cell = number(address, 1., "1");
+        cell.formula = Some(Box::new(Formula {
+            cache: CachedResult {
+                raw: RawValue::Text("7".into()),
+                value: Some(CellValue::Number(7.)),
+                ..Default::default()
+            },
+            ..Default::default()
+        }));
+        cell
+    };
+    sheet.cells = vec![
+        number("D1", 2., "2"),
+        cached("E1"),
+        cached("D2"),
+        number("E2", 3., "3"),
+        number("D3", 4., "4"),
+        number("E3", 5., "5"),
+    ];
+    book.sheets.push(sheet);
+    let docs = contextual_records(&book, 512);
+    let text = docs[0]["context_text"].as_str().unwrap();
+    assert!(
+        text.contains("D1=[literal number]2\tE1=[formula cache]7"),
+        "{text}"
+    );
+    assert!(
+        text.contains("D2=[formula cache]7\tE2=[literal number]3"),
+        "{text}"
+    );
+    assert!(text.contains("D3:E3\t4\t5"), "{text}");
+}
+
+#[test]
+fn sparse_links_bound_header_copies_and_stop_at_the_hint_budget() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Ledger", 1, "part");
+    let long = "A".repeat(40);
+    sheet.cells = vec![
+        string("A1", "Day"),
+        string("B1", "East"),
+        string("C1", &long),
+        string("A2", "Day1"),
+        number("B2", 4., "4"),
+        number("C2", 5., "5"),
+    ];
+    for row in 3..=150 {
+        sheet.cells.push(string(&format!("A{row}"), "X"));
+        sheet.cells.push(number(&format!("C{row}"), 8., "8"));
+    }
+    book.sheets.push(sheet);
+    let docs = contextual_records(&book, 4096);
+    let text = docs[0]["context_text"].as_str().unwrap();
+    assert_eq!(text.matches(&long).count(), 1);
+    assert!(text.contains("[header? (C1)] value 8 (C3)"), "{text}");
+    assert_eq!(text.matches("[more labels omitted]").count(), 1);
+    assert!(text.ends_with("C150\t8"), "{text}");
+}
+
+#[test]
+fn duplicate_column_names_do_not_become_sparse_pairs() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Ledger", 1, "part");
+    sheet.cells = vec![
+        string("A1", "Month"),
+        string("B1", "Amount"),
+        string("C1", "Amount"),
+        string("A2", "May"),
+        number("B2", 10., "10"),
+        number("C2", 20., "20"),
+        string("A3", "June"),
+        number("C3", 30., "30"),
+    ];
+    book.sheets.push(sheet);
+    let docs = contextual_records(&book, 512);
+    let text = docs[0]["context_text"].as_str().unwrap();
+    assert!(
+        text.contains("C3\t30") && !text.contains("[header?"),
+        "{text}"
+    );
+}
+
+#[test]
+fn sparse_amounts_link_only_to_visible_headers_in_their_panel() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Ledger", 1, "part");
+    sheet.cells = vec![
+        string("A1", "Month"),
+        string("B1", "Alex"),
+        string("C1", "Blair"),
+        string("A2", "May"),
+        number("B2", 10., "10"),
+        number("C2", 20., "20"),
+        string("A3", "June"),
+        number("C3", 30., "30"),
+        string("A4", "July"),
+        number("C4", 40., "40"),
+    ];
+    book.sheets.push(sheet);
+    let docs = contextual_records(&book, 512);
+    let text = docs[0]["context_text"].as_str().unwrap();
+    assert!(
+        text.contains("[header? \"Blair\" (C1)] value 30 (C3)"),
+        "{text}"
+    );
+    assert_eq!(text.matches("[header?").count(), 2);
+    assert!(!docs[0]["text"].as_str().unwrap().contains("[header?"));
+    let clipped = jsonl_with_options(
+        &book,
+        ChunkSelection {
+            sheet_id: Some("sheet"),
+            range: Some(range("A2:C4")),
+            include_hidden: false,
+            chunk_bytes: 512,
+        },
+        &Limits::default(),
+        ChunkOptions {
+            with_context: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let clipped = std::str::from_utf8(&clipped).unwrap();
+    assert!(!clipped.contains("Blair") && !clipped.contains("[header?"));
+    book.sheets[0].rows.push(RowMetadata {
+        row: 1,
+        hidden: true,
+        ..Default::default()
+    });
+    let hidden = contextual_records(&book, 512);
+    let hidden = hidden[0]["context_text"].as_str().unwrap();
+    assert!(
+        !hidden.contains("Blair") && !hidden.contains("[header?"),
+        "{hidden}"
+    );
+}
+
+#[test]
+fn title_units_keep_the_source_and_do_not_rescale_mixed_rows() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Sales", 1, "part");
+    sheet.merges.push(MergedRange::new(range("A1:C1")));
+    sheet.cells = vec![
+        string("A1", "매출 현황표(단위:천)"),
+        string("A3", "Period"),
+        string("B3", "East"),
+        string("C3", "West"),
+        string("A4", "Sales"),
+        number("B4", 45., "45"),
+        number("C4", 40., "40"),
+        string("A5", "Ratio"),
+        number("B5", 0.5, "0.5"),
+        number("C5", 0.25, "0.25"),
+    ];
+    book.sheets.push(sheet);
+    for size in [512, 20] {
+        let docs = contextual_records(&book, size);
+        let text = docs
+            .iter()
+            .find(|r| r["text"].as_str().unwrap().contains("45"))
+            .unwrap()["context_text"]
+            .as_str()
+            .unwrap();
+        assert!(text.contains("[title unit A1=\"천\"]"), "{text}");
+        assert_eq!(text.matches("매출 현황표").count(), 1);
+        assert!(text.contains("45") && !text.contains("45000"));
+    }
+    book.sheets[0].cells[0] = string("A1", "Sales (2025)");
+    assert!(!format!("{:?}", contextual_records(&book, 512)).contains("[title unit"));
+    book.sheets[0].cells[0] = string("A1", "Sales (Unit: USD)");
+    book.sheets[0].rows.push(RowMetadata {
+        row: 1,
+        hidden: true,
+        ..Default::default()
+    });
+    assert!(!format!("{:?}", contextual_records(&book, 512)).contains("USD"));
+}
+
+#[test]
 fn vertical_merge_cites_its_anchor_only_on_relevant_rows_and_inside_selection() {
     let mut book = workbook();
     let mut sheet = Sheet::new("sheet", "Categories", 1, "part");
@@ -988,6 +1171,10 @@ fn vertical_merge_cites_its_anchor_only_on_relevant_rows_and_inside_selection() 
         number("C4", 9999., "9999"),
     ];
     book.sheets.push(sheet);
+    let local = contextual_records(&book, 512);
+    let local = local[0]["context_text"].as_str().unwrap();
+    assert!(local.contains("merge anchor B2 through row 3"), "{local}");
+    assert_eq!(local.matches("GroupAlpha").count(), 1);
     let docs = contextual_records(&book, 10);
     let ctx = |value: &str| {
         docs.iter()
@@ -998,7 +1185,7 @@ fn vertical_merge_cites_its_anchor_only_on_relevant_rows_and_inside_selection() 
     };
     let row = ctx("8888");
     assert!(
-        row.contains("merge B2:B3=\"GroupAlpha\"")
+        row.contains("merge anchor B2=\"GroupAlpha\" through row 3")
             && !row.contains("\nB3=")
             && !row.contains("\tB3="),
         "{row}"

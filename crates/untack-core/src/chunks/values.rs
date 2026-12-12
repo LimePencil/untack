@@ -72,6 +72,31 @@ pub(super) struct Span<'a> {
 }
 
 impl Span<'_> {
+    pub(super) fn is_fragment(&self) -> bool {
+        self.fragment.is_some()
+    }
+
+    pub(super) fn is_literal_number(&self) -> bool {
+        matches!(self.value_kind, ValueKind::Number)
+            && self.formula_cache.is_none()
+            && self.saved_number.is_none()
+            && self.fragment.is_none()
+            && !self.row_hidden
+            && !self.column_hidden
+    }
+
+    pub(super) fn mixed_numeric_pair(run: &[Self]) -> bool {
+        run.len() == 2
+            && run.iter().any(Self::is_literal_number)
+            && run.iter().any(|c| {
+                c.formula_cache.is_some()
+                    && matches!(c.value_kind, ValueKind::Number)
+                    && !c.is_fragment()
+                    && !c.row_hidden
+                    && !c.column_hidden
+            })
+    }
+
     fn literal<'a>(&self, text: &'a str) -> Option<&'a str> {
         (self.value_kind.is_string() && self.fragment.is_none() && self.formula_cache.is_none())
             .then(|| &text[self.text_bytes[0]..self.text_bytes[1]])
