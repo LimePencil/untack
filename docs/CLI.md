@@ -143,6 +143,23 @@ the original JSON for verification. The default output, record boundaries,
   missing or empty result marker. Untack does not recalculate the formula.
   In a two-number run with one literal and one cached result, the two
   addresses and `[literal number]` distinguish the sources.
+- `[display] D2=27%` describes a saved fraction such as `0.270000`.
+  Simple formats from `0%` through nine decimal places use decimal rounding
+  with ties away from zero. A zero display from a nonzero value is marked.
+  Selected explicit formats also supply `[unit]`, `[currency symbol]` and
+  `[display scale]` hints. For example, `K11=/1000(천원)` describes the
+  display divisor and suffix. The saved value stays in its original scale.
+  A symbol alone does not identify a national currency. Hidden cells, split
+  values, normalized dates and unsupported formats get no display hints.
+- `[saved formula]` cites a simple same-sheet SUM over a single rectangle
+  of 2 to 64 complete, visible numeric cells in the same chunk. If the
+  range contains another such SUM and all its inputs, the first overlap
+  is flagged. This does not establish an error or verify the saved result.
+  The heading flags unknown or mixed cache freshness. Consult each cell's
+  `formula_cache.freshness` for its status.
+  Numeric hint entries share a byte allowance equal to the length of
+  `text` clamped to 1,024–4,096 bytes, excluding headings. If the next entry
+  will not fit, `[more numeric hints omitted]` ends the list.
 - `table?` marks inferred context. Title, unit, column and note labels cite
   their original coordinates. A blank row within one panel can separate
   tables even if a neighbouring panel continues. A vertical hint such as

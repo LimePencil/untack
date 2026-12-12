@@ -3,6 +3,9 @@
 ## Unreleased
 
 - Add optional `chunks --with-context` for sheet and table labels alongside unchanged cell citations.
+- Cite percentage displays, explicit units, currency symbols, display scales
+  and simple saved SUM ranges in chunk context. Flag unknown cache freshness
+  and sums that include a subtotal together with its inputs.
 - Keep wide rows, vertical merges and formula results legible in chunk context.
   Cite sparse column headings and values on separate lines. Keep merged
   labels and title units with their sources.
