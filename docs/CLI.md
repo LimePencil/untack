@@ -141,10 +141,19 @@ the original JSON for verification. The default output, record boundaries,
   errors, hidden data and partial extraction carry explicit markers.
   `[formula cache]` marks the saved result of a formula. Check for an adjacent
   missing or empty result marker. Untack does not recalculate the formula.
+  In a two-number run with one literal and one cached result, the two
+  addresses and `[literal number]` distinguish the sources.
 - `table?` marks inferred context. Title, unit, column and note labels cite
   their original coordinates. A blank row within one panel can separate
-  tables even if a neighbouring panel continues. A vertical `merge` hint
-  cites the original anchor and its span without filling covered cells.
+  tables even if a neighbouring panel continues. A vertical hint such as
+  `merge anchor B2="Team" through row 4` cites B2 as the source and
+  describes B2:B4 without filling covered cells.
+  For a single numeric entry after a gap, `[header? "East" (C1)] value 30 (C3)`
+  links the value in C3 to its inferred column heading in C1. This requires
+  one complete tier of unique visible single-cell headings. Long or multiline
+  headings use just their address. These links share the label budget.
+  A marker such as `[title unit A1="천"]` quotes the unit declared in
+  the title. It does not rescale any values or assign a unit to every row.
   A local label may appear by address alone. A matching repeated header in the same panel
   can supply the label locally. A unit in a column name stays with that column.
   Hints respect the selected range, omit hidden labels and skip labels from other detected panels. With conflicting units,

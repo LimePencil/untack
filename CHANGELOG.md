@@ -4,6 +4,7 @@
 
 - Add optional `chunks --with-context` for sheet and table labels alongside unchanged cell citations.
 - Keep wide rows, vertical merges and formula results legible in chunk context.
+  Cite the source of sparse column headings, merged labels and title units.
   Restart existing contextual pages after upgrading. Plain chunk cursors are unchanged.
 
 ## [0.1.8] (2026-12-09)

@@ -1,6 +1,6 @@
 //! A second, human-readable projection. Never modify the cited text or its offsets.
 use super::{
-    AnnotationSelection, CellRange, ExtractionStatus, Fragment, Sheet, SheetSource,
+    AnnotationSelection, CellAddress, CellRange, ExtractionStatus, Fragment, Sheet, SheetSource,
     SheetVisibility, Span, Workbook,
 };
 use crate::model::CellValue;
@@ -21,6 +21,7 @@ struct Table {
     conflicting_units: bool,
     ambiguous_columns: bool,
     header_rows: BTreeSet<u32>,
+    single_headers: BTreeMap<u32, usize>,
     repeats: Vec<(CellRange, CellRange)>,
 }
 
@@ -63,6 +64,7 @@ impl SheetContext {
 
     pub(super) fn render(&self, source: SheetSource<'_>, cells: &[Span<'_>], text: &str) -> String {
         let mut out = heading(source);
+        let mut remaining = 0;
         if let Some(tables) = &self.tables {
             if self.limited {
                 out.push_str(" [table hints limited to A1:DX128]");
@@ -74,19 +76,24 @@ impl SheetContext {
                 .map(|c| (c.address.row(), c.address.column()))
                 .collect();
             let limit = out.len() + text.len().clamp(1024, 4096);
-            for table in tables {
-                if !table.write_labels(&mut out, cells, &present, limit) {
-                    out.push_str(" [more labels omitted]");
-                    break;
-                }
+            if tables
+                .iter()
+                .all(|t| t.write_labels(&mut out, cells, &present, limit))
+            {
+                remaining = limit - out.len();
+            } else {
+                out.push_str(" [more labels omitted]");
             }
         } else {
             out.push_str(" [table hints unavailable]");
         }
         // A gap, including an excluded hidden column, starts a new run.
+        let mut previous = None;
         for run in cells.chunk_by(|a, b| {
             a.address.row() == b.address.row() && a.address.column() + 1 == b.address.column()
         }) {
+            let left = previous;
+            previous = run.last().map(|c| c.address);
             // A repeated heading such as "H2" under two years is not
             // enough to identify the right value by counting tabs.
             let needs_addresses = || {
@@ -98,13 +105,38 @@ impl SheetContext {
                             && table.header_rows.contains(&run[0].address.row()))
                 })
             };
-            if run.len() > 1 && (Span::needs_addresses(run, text) || needs_addresses()) {
+            let mixed_pair = Span::mixed_numeric_pair(run);
+            if run.len() > 1
+                && (mixed_pair || Span::needs_addresses(run, text) || needs_addresses())
+            {
                 for (index, cell) in run.iter().enumerate() {
                     let sep = if index == 0 { '\n' } else { '\t' };
                     write!(out, "{sep}{}=", cell.address).unwrap();
+                    if mixed_pair && cell.is_literal_number() {
+                        out.push_str("[literal number]");
+                    }
                     cell.write_context(&mut out, text);
                 }
                 continue;
+            }
+            // An isolated amount after a gap can be mistaken for its heading.
+            if let [cell] = run
+                && remaining > 0
+                && cell.is_literal_number()
+                && let Some(left) = left
+                && let Some(header) = self.sparse_header(left, cell.address)
+            {
+                let before = out.len();
+                header.write_reference(&mut out, cells);
+                if let Some(rest) = remaining.checked_sub(out.len() - before) {
+                    remaining = rest;
+                    cell.write_context(&mut out, text);
+                    write!(out, " ({})", cell.address).unwrap();
+                    continue;
+                }
+                out.truncate(before);
+                out.push_str(" [more labels omitted]");
+                remaining = 0;
             }
             write!(out, "\n{}", run[0].address).unwrap();
             if run.len() > 1 {
@@ -116,6 +148,37 @@ impl SheetContext {
             }
         }
         out
+    }
+
+    fn sparse_header(&self, left: CellAddress, at: CellAddress) -> Option<&Label> {
+        if left.row() != at.row() {
+            return None;
+        }
+        let table = self
+            .tables
+            .as_ref()?
+            .iter()
+            .find(|t| t.bounds.contains(left) && t.bounds.contains(at))?;
+        let header = &table.labels[*table.single_headers.get(&at.column())?];
+        (header.range.start().row() < at.row()).then_some(header)
+    }
+}
+
+impl Label {
+    // Keep each value next to its own citation. A fragmented header at
+    // the beginning of a page must not reveal text from the previous page.
+    fn write_reference(&self, out: &mut String, cells: &[Span<'_>]) {
+        let at = self.range.start();
+        out.push_str("\n[header? ");
+        if self.text.len() <= 32
+            && !self.text.contains(['\n', '\r', '\t'])
+            && !cells
+                .first()
+                .is_some_and(|c| c.address == at && c.is_fragment())
+        {
+            write!(out, "{:?} ", self.text).unwrap();
+        }
+        write!(out, "({at})] value ").unwrap();
     }
 }
 
@@ -209,7 +272,7 @@ impl Table {
             .collect();
         // Only use repetitions within this panel. An equal header in a
         // separate table does not establish the same unit or meaning.
-        let repeats = table
+        let repeats: Vec<_> = table
             .repeated_headers
             .iter()
             .filter_map(|item| {
@@ -275,14 +338,35 @@ impl Table {
             .iter()
             .filter(|l| l.role == "header")
             .any(|l| !seen.insert((l.range.start().row(), l.text.trim())));
+        // Only link a single header tier. A repeated or merged heading may
+        // have a more local source or span multiple columns.
+        let header_rows: BTreeSet<_> = labels
+            .iter()
+            .filter(|l| l.role == "header")
+            .map(|l| l.range.start().row())
+            .collect();
+        let mut single_headers: BTreeMap<_, _> = labels
+            .iter()
+            .enumerate()
+            .filter(|(_, l)| {
+                header_rows.len() == 1
+                    && repeats.is_empty()
+                    && l.role == "header"
+                    && l.range.is_single()
+            })
+            .map(|(index, l)| (l.range.start().column(), index))
+            .collect();
+        // Incomplete headings often describe a pivot group, not the
+        // individual columns below it. Avoid promoting these to pairs.
+        let width = bounds.end().column() - bounds.start().column() + 1;
+        if ambiguous_columns || single_headers.len() != width as usize {
+            single_headers.clear();
+        }
         Some(Self {
             bounds,
+            single_headers,
             ambiguous_columns,
-            header_rows: labels
-                .iter()
-                .filter(|l| l.role == "header")
-                .map(|l| l.range.start().row())
-                .collect(),
+            header_rows,
             labels,
             repeats,
             conflicting_units: table.conflicting_units && visible_units > 1,
@@ -343,7 +427,19 @@ impl Table {
             }
             // An in-record label needs no second copy (including fragments).
             let local = present.contains(&(start.row(), start.column()));
-            if local && label.range.is_single() && !self.conflicting_units {
+            let title_unit = (label.role == "title"
+                && (!local
+                    || !cells
+                        .iter()
+                        .any(|cell| cell.address == start && cell.is_fragment())))
+            .then(|| title_unit(&label.text))
+            .flatten();
+            if local
+                && label.range.is_single()
+                && !self.conflicting_units
+                && label.role != "unit"
+                && title_unit.is_none()
+            {
                 continue;
             }
             let before = out.len();
@@ -358,9 +454,19 @@ impl Table {
                 write!(out, " {}", label.role).unwrap();
                 previous = label.role;
             }
-            write!(out, " {}", label.range).unwrap();
+            if label.role == "merge" {
+                write!(out, " anchor {start}").unwrap();
+            } else {
+                write!(out, " {}", label.range).unwrap();
+            }
             if !local {
                 write!(out, "={:?}", label.text).unwrap();
+            }
+            if label.role == "merge" {
+                write!(out, " through row {}", label.range.end().row()).unwrap();
+            }
+            if let Some(unit) = title_unit {
+                write!(out, " [title unit {start}={unit:?}]").unwrap();
             }
             if out.len() > limit {
                 out.truncate(before);
@@ -369,6 +475,20 @@ impl Table {
         }
         true
     }
+}
+
+// A unit in a title is evidence about that title, never a conversion or
+// a claim that counts and percentages use the same scale.
+fn title_unit(text: &str) -> Option<&str> {
+    let (title, suffix) = text.trim().strip_suffix(')')?.rsplit_once('(')?;
+    let (key, value) = suffix.split_once([':', '：'])?;
+    let unit = value.trim();
+    (!title.trim().is_empty()
+        && (key.trim() == "단위" || key.trim().eq_ignore_ascii_case("unit"))
+        && !unit.is_empty()
+        && unit.len() <= 32
+        && !unit.contains(['(', ')', '\n', '\r', '\t', ':', '：']))
+    .then_some(unit)
 }
 
 fn heading(source: SheetSource<'_>) -> String {
