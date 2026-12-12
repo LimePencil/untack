@@ -26,6 +26,224 @@ struct Cursor {
     next_index: u64,
 }
 
+pub(super) fn workbook_request_hash<T: Serialize>(
+    operation: &str,
+    request: &T,
+    selector: Option<SheetSelector<'_>>,
+    workbook: &Workbook,
+) -> Result<String, QueryError> {
+    let request = serde_json::to_value(request).map_err(serialization_error)?;
+    let filter_metadata =
+        operation == "inspect" || operation == "read" && request["cells_only"] != true;
+    let mut hash = request_value_hash(operation, request, selector)?;
+    if let Some(revision) = crate::extract::delimited_cursor_revision(workbook.format) {
+        hash = bind_revision(&hash, revision);
+    }
+    if matches!(operation, "inspect" | "read") {
+        if let Some(revision) = crate::legacy::drawing_cursor_revision(workbook.format) {
+            hash = bind_revision(&hash, revision);
+        }
+        if workbook.date_system == DateSystem::Gregorian1900 {
+            hash = bind_revision(&hash, b"gregorian1900\0");
+        }
+        if workbook.format == DetectedFormat::OoxmlSpreadsheet {
+            hash = bind_revision(&hash, OOXML_UNSIGNED_ZERO);
+            hash = bind_revision(&hash, OOXML_DEFINED_NAME_XSTRING);
+        }
+        // Picture items extend the metadata sequence only for these workbooks.
+        if workbook.sheets.iter().any(|sheet| !sheet.images.is_empty()) {
+            hash = bind_revision(&hash, b"images_v1\0");
+        }
+    }
+    if filter_metadata
+        && workbook
+            .sheets
+            .iter()
+            .any(|sheet| sheet.binary_worksheet_auto_filter.is_some())
+    {
+        hash = bind_revision(&hash, BINARY_WORKSHEET_AUTO_FILTER);
+    }
+    match workbook.format {
+        DetectedFormat::HanCell2010Binary => hash = bind_revision(&hash, CELL8_IFERROR),
+        DetectedFormat::Biff8Spreadsheet => hash = bind_revision(&hash, BINARY_IFERROR),
+        DetectedFormat::OoxmlSpreadsheet => hash = bind_revision(&hash, OOXML_FORMULA_XSTRING),
+        _ => {}
+    }
+    if matches!(
+        workbook.format,
+        DetectedFormat::HanCell2010Binary | DetectedFormat::Biff8Spreadsheet
+    ) {
+        hash = bind_revision(&hash, BINARY_SHEET_SPANS);
+    }
+    if workbook.format == DetectedFormat::HanCell2010Binary {
+        hash = bind_revision(&hash, CELL8_REPEATED_SHEET_SPANS);
+    }
+    if workbook.sheets.iter().any(|sheet| sheet.name_raw.is_some()) {
+        hash = bind_revision(&hash, OOXML_SHEET_NAME_XSTRING);
+    }
+    Ok(hash)
+}
+
+pub(super) fn bind_revision(hash: &str, revision: &[u8]) -> String {
+    let digest = Sha256::new()
+        .chain_update(revision)
+        .chain_update(hash.as_bytes());
+    hex::encode(digest.finalize())
+}
+
+#[cfg(test)]
+fn request_hash<T: Serialize>(
+    operation: &str,
+    request: &T,
+    selector: Option<SheetSelector<'_>>,
+) -> Result<String, QueryError> {
+    request_value_hash(
+        operation,
+        serde_json::to_value(request).map_err(serialization_error)?,
+        selector,
+    )
+}
+
+fn request_value_hash(
+    operation: &str,
+    mut value: Value,
+    selector: Option<SheetSelector<'_>>,
+) -> Result<String, QueryError> {
+    if let Some(options) = value.get_mut("options").and_then(Value::as_object_mut) {
+        options.remove("continuation");
+    }
+    let mut binding = json!({ "operation": operation, "request": value });
+    if matches!(selector, Some(SheetSelector::Id(_))) {
+        // Legacy selectors retain their original cursor binding.
+        binding["sheet_selection"] = json!("id");
+    }
+    if matches!(operation, "inspect" | "read") {
+        // Feature metadata changes item sequences and bounded projections.
+        // Older cursors must not silently resume with different evidence.
+        binding["metadata_order"] = json!(METADATA_ORDER);
+        // Added pivot text changes bounded metadata projections.
+        binding["pivot_text"] = json!("cache_field_xstring_v1");
+    }
+    // Compressed native rows add stored cells; v2 keeps copied formula membership
+    // as source evidence, changing bounded cell projections in all operations.
+    binding["stored_cells"] = json!("native_row_repetition_v2");
+    if operation == "read" {
+        // Reject cursors issued before cells preceded metadata: their indices
+        // refer to a different sequence and would silently skip/repeat evidence.
+        binding["item_order"] = json!("cells_first_v1");
+        if value["options"]["include_hidden"] == false && value["cells_only"] != true {
+            binding["hyperlink_visibility"] = json!("requested_intersection_v1");
+        }
+    }
+    // New reconstructed formulas can add find matches and change bounded cell
+    // projections, even though their saved values and coordinates are unchanged.
+    binding["derived_formulas"] = json!(DERIVED_FORMULAS);
+    // Content-scope changes invalidate all bounded projections and item ordering.
+    binding["content_scope"] = json!(CONTENT_SCOPE);
+    let bytes = serde_json::to_vec(&binding).map_err(serialization_error)?;
+    Ok(hex::encode(Sha256::digest(bytes)))
+}
+
+pub(super) fn decode_cursor(
+    options: &QueryOptions,
+    workbook: &Workbook,
+    request_hash: &str,
+) -> Result<u64, QueryError> {
+    decode_file_cursor(
+        options.continuation.as_deref(),
+        &workbook.source.sha256,
+        request_hash,
+    )
+}
+
+pub(super) fn decode_file_cursor(
+    token: Option<&str>,
+    file_hash: &FileHash,
+    request_hash: &str,
+) -> Result<u64, QueryError> {
+    let Some(cursor) = decode_cursor_input(token, file_hash)? else {
+        return Ok(0);
+    };
+    if cursor.request_hash != request_hash {
+        return Err(QueryError::new(
+            "changed_request",
+            "continuation belongs to a different operation or request; preserve every option",
+        ));
+    }
+    usize::try_from(cursor.next_index).map_err(|_| {
+        QueryError::new(
+            "invalid_continuation",
+            "continuation index exceeds this platform's index range",
+        )
+    })?;
+    Ok(cursor.next_index)
+}
+
+pub(super) fn validate_continuation_input(
+    options: &QueryOptions,
+    workbook: &Workbook,
+) -> Result<(), QueryError> {
+    decode_cursor_input(options.continuation.as_deref(), &workbook.source.sha256).map(|_| ())
+}
+
+fn decode_cursor_input(
+    token: Option<&str>,
+    file_hash: &FileHash,
+) -> Result<Option<Cursor>, QueryError> {
+    let Some(token) = token else {
+        return Ok(None);
+    };
+    if token.len() > 4096 {
+        return Err(QueryError::new(
+            "invalid_continuation",
+            "continuation is too long",
+        ));
+    }
+    let bytes = hex::decode(token).map_err(|_| {
+        QueryError::new("invalid_continuation", "continuation is not a valid token")
+    })?;
+    let cursor: Cursor = serde_json::from_slice(&bytes).map_err(|_| {
+        QueryError::new("invalid_continuation", "continuation is not a valid token")
+    })?;
+    if cursor.version != 1 {
+        return Err(QueryError::new(
+            "invalid_continuation",
+            "unsupported continuation version",
+        ));
+    }
+    if &cursor.file_hash != file_hash {
+        return Err(QueryError::new(
+            "changed_input",
+            "input SHA256 changed; restart the request without continuation",
+        ));
+    }
+    Ok(Some(cursor))
+}
+
+pub(super) fn encode_cursor(
+    workbook: &Workbook,
+    request_hash: &str,
+    next_index: u64,
+) -> Result<String, QueryError> {
+    encode_file_cursor(&workbook.source.sha256, request_hash, next_index)
+}
+
+pub(super) fn encode_file_cursor(
+    file_hash: &FileHash,
+    request_hash: &str,
+    next_index: u64,
+) -> Result<String, QueryError> {
+    let cursor = Cursor {
+        version: 1,
+        file_hash: file_hash.clone(),
+        request_hash: request_hash.into(),
+        next_index,
+    };
+    Ok(hex::encode(
+        serde_json::to_vec(&cursor).map_err(serialization_error)?,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1079,222 +1297,4 @@ mod tests {
             assert_ne!(request_hash(operation, &request, None).unwrap(), old_hash);
         }
     }
-}
-
-pub(super) fn workbook_request_hash<T: Serialize>(
-    operation: &str,
-    request: &T,
-    selector: Option<SheetSelector<'_>>,
-    workbook: &Workbook,
-) -> Result<String, QueryError> {
-    let request = serde_json::to_value(request).map_err(serialization_error)?;
-    let filter_metadata =
-        operation == "inspect" || operation == "read" && request["cells_only"] != true;
-    let mut hash = request_value_hash(operation, request, selector)?;
-    if let Some(revision) = crate::extract::delimited_cursor_revision(workbook.format) {
-        hash = bind_revision(&hash, revision);
-    }
-    if matches!(operation, "inspect" | "read") {
-        if let Some(revision) = crate::legacy::drawing_cursor_revision(workbook.format) {
-            hash = bind_revision(&hash, revision);
-        }
-        if workbook.date_system == DateSystem::Gregorian1900 {
-            hash = bind_revision(&hash, b"gregorian1900\0");
-        }
-        if workbook.format == DetectedFormat::OoxmlSpreadsheet {
-            hash = bind_revision(&hash, OOXML_UNSIGNED_ZERO);
-            hash = bind_revision(&hash, OOXML_DEFINED_NAME_XSTRING);
-        }
-        // Picture items extend the metadata sequence only for these workbooks.
-        if workbook.sheets.iter().any(|sheet| !sheet.images.is_empty()) {
-            hash = bind_revision(&hash, b"images_v1\0");
-        }
-    }
-    if filter_metadata
-        && workbook
-            .sheets
-            .iter()
-            .any(|sheet| sheet.binary_worksheet_auto_filter.is_some())
-    {
-        hash = bind_revision(&hash, BINARY_WORKSHEET_AUTO_FILTER);
-    }
-    match workbook.format {
-        DetectedFormat::HanCell2010Binary => hash = bind_revision(&hash, CELL8_IFERROR),
-        DetectedFormat::Biff8Spreadsheet => hash = bind_revision(&hash, BINARY_IFERROR),
-        DetectedFormat::OoxmlSpreadsheet => hash = bind_revision(&hash, OOXML_FORMULA_XSTRING),
-        _ => {}
-    }
-    if matches!(
-        workbook.format,
-        DetectedFormat::HanCell2010Binary | DetectedFormat::Biff8Spreadsheet
-    ) {
-        hash = bind_revision(&hash, BINARY_SHEET_SPANS);
-    }
-    if workbook.format == DetectedFormat::HanCell2010Binary {
-        hash = bind_revision(&hash, CELL8_REPEATED_SHEET_SPANS);
-    }
-    if workbook.sheets.iter().any(|sheet| sheet.name_raw.is_some()) {
-        hash = bind_revision(&hash, OOXML_SHEET_NAME_XSTRING);
-    }
-    Ok(hash)
-}
-
-pub(super) fn bind_revision(hash: &str, revision: &[u8]) -> String {
-    let digest = Sha256::new()
-        .chain_update(revision)
-        .chain_update(hash.as_bytes());
-    hex::encode(digest.finalize())
-}
-
-#[cfg(test)]
-fn request_hash<T: Serialize>(
-    operation: &str,
-    request: &T,
-    selector: Option<SheetSelector<'_>>,
-) -> Result<String, QueryError> {
-    request_value_hash(
-        operation,
-        serde_json::to_value(request).map_err(serialization_error)?,
-        selector,
-    )
-}
-
-fn request_value_hash(
-    operation: &str,
-    mut value: Value,
-    selector: Option<SheetSelector<'_>>,
-) -> Result<String, QueryError> {
-    if let Some(options) = value.get_mut("options").and_then(Value::as_object_mut) {
-        options.remove("continuation");
-    }
-    let mut binding = json!({ "operation": operation, "request": value });
-    if matches!(selector, Some(SheetSelector::Id(_))) {
-        // Legacy selectors retain their original cursor binding.
-        binding["sheet_selection"] = json!("id");
-    }
-    if matches!(operation, "inspect" | "read") {
-        // Feature metadata changes item sequences and bounded projections.
-        // Older cursors must not silently resume with different evidence.
-        binding["metadata_order"] = json!(METADATA_ORDER);
-        // Added pivot text changes bounded metadata projections.
-        binding["pivot_text"] = json!("cache_field_xstring_v1");
-    }
-    // Compressed native rows add stored cells; v2 keeps copied formula membership
-    // as source evidence, changing bounded cell projections in all operations.
-    binding["stored_cells"] = json!("native_row_repetition_v2");
-    if operation == "read" {
-        // Reject cursors issued before cells preceded metadata: their indices
-        // refer to a different sequence and would silently skip/repeat evidence.
-        binding["item_order"] = json!("cells_first_v1");
-        if value["options"]["include_hidden"] == false && value["cells_only"] != true {
-            binding["hyperlink_visibility"] = json!("requested_intersection_v1");
-        }
-    }
-    // New reconstructed formulas can add find matches and change bounded cell
-    // projections, even though their saved values and coordinates are unchanged.
-    binding["derived_formulas"] = json!(DERIVED_FORMULAS);
-    // Content-scope changes invalidate all bounded projections and item ordering.
-    binding["content_scope"] = json!(CONTENT_SCOPE);
-    let bytes = serde_json::to_vec(&binding).map_err(serialization_error)?;
-    Ok(hex::encode(Sha256::digest(bytes)))
-}
-
-pub(super) fn decode_cursor(
-    options: &QueryOptions,
-    workbook: &Workbook,
-    request_hash: &str,
-) -> Result<u64, QueryError> {
-    decode_file_cursor(
-        options.continuation.as_deref(),
-        &workbook.source.sha256,
-        request_hash,
-    )
-}
-
-pub(super) fn decode_file_cursor(
-    token: Option<&str>,
-    file_hash: &FileHash,
-    request_hash: &str,
-) -> Result<u64, QueryError> {
-    let Some(cursor) = decode_cursor_input(token, file_hash)? else {
-        return Ok(0);
-    };
-    if cursor.request_hash != request_hash {
-        return Err(QueryError::new(
-            "changed_request",
-            "continuation belongs to a different operation or request; preserve every option",
-        ));
-    }
-    usize::try_from(cursor.next_index).map_err(|_| {
-        QueryError::new(
-            "invalid_continuation",
-            "continuation index exceeds this platform's index range",
-        )
-    })?;
-    Ok(cursor.next_index)
-}
-
-pub(super) fn validate_continuation_input(
-    options: &QueryOptions,
-    workbook: &Workbook,
-) -> Result<(), QueryError> {
-    decode_cursor_input(options.continuation.as_deref(), &workbook.source.sha256).map(|_| ())
-}
-
-fn decode_cursor_input(
-    token: Option<&str>,
-    file_hash: &FileHash,
-) -> Result<Option<Cursor>, QueryError> {
-    let Some(token) = token else {
-        return Ok(None);
-    };
-    if token.len() > 4096 {
-        return Err(QueryError::new(
-            "invalid_continuation",
-            "continuation is too long",
-        ));
-    }
-    let bytes = hex::decode(token).map_err(|_| {
-        QueryError::new("invalid_continuation", "continuation is not a valid token")
-    })?;
-    let cursor: Cursor = serde_json::from_slice(&bytes).map_err(|_| {
-        QueryError::new("invalid_continuation", "continuation is not a valid token")
-    })?;
-    if cursor.version != 1 {
-        return Err(QueryError::new(
-            "invalid_continuation",
-            "unsupported continuation version",
-        ));
-    }
-    if &cursor.file_hash != file_hash {
-        return Err(QueryError::new(
-            "changed_input",
-            "input SHA256 changed; restart the request without continuation",
-        ));
-    }
-    Ok(Some(cursor))
-}
-
-pub(super) fn encode_cursor(
-    workbook: &Workbook,
-    request_hash: &str,
-    next_index: u64,
-) -> Result<String, QueryError> {
-    encode_file_cursor(&workbook.source.sha256, request_hash, next_index)
-}
-
-pub(super) fn encode_file_cursor(
-    file_hash: &FileHash,
-    request_hash: &str,
-    next_index: u64,
-) -> Result<String, QueryError> {
-    let cursor = Cursor {
-        version: 1,
-        file_hash: file_hash.clone(),
-        request_hash: request_hash.into(),
-        next_index,
-    };
-    Ok(hex::encode(
-        serde_json::to_vec(&cursor).map_err(serialization_error)?,
-    ))
 }

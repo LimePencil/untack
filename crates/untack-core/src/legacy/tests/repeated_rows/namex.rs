@@ -41,7 +41,7 @@ fn definition_namex_uses_its_load_prefix_and_keeps_unresolved_ordinals_literal()
     for class in [0x39, 0x59, 0x79] {
         for (label, flags, scope) in [("Other", 0, 0), ("\u{6}", 32, 1), ("\u{7}", 32, 9)] {
             let token = operand(class, 0, 0xffff, 0xffff);
-            let controlled = native_control_formula(1, &[0x1d, 1], &[token.clone()]);
+            let controlled = native_control_formula(1, &[0x1d, 1], std::slice::from_ref(&token));
             for definition in [&token, &controlled] {
                 for before_links in [false, true] {
                     let mut records = native_local_links(&[(0, 0, 0)]);

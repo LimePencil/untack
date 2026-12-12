@@ -13,7 +13,8 @@ Use pinned Rust 1.99.0, a platform C linker, and Python 3. Run from the reposito
 - `cargo build --workspace --locked`: build both crates.
 - `cargo test --workspace --locked`: run public Rust tests.
 - `cargo fmt --all -- --check`: verify Rust formatting.
-- `python3 scripts/check_project.py`: run formatting, Rust/Python tests, fixture checks, and documentation-link checks.
+- `cargo clippy --workspace --locked --all-targets --all-features -- -D warnings`: reject Rust and Clippy warnings.
+- `python3 scripts/check_project.py`: run formatting, Clippy, Rust/Python tests, fixture checks, and documentation-link checks.
 - `cargo run -p untack-cli -- sheets fixtures/synthetic/agent-report.cell`: inspect a bundled workbook.
 
 See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for optional linker overrides and private-corpus prerequisites.

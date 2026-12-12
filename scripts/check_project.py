@@ -19,6 +19,7 @@ def run(*arguments: str | Path) -> None:
 
 def public_checks(cargo: str) -> None:
     run(cargo, "fmt", "--all", "--", "--check")
+    run(cargo, "clippy", "--workspace", "--locked", "--all-targets", "--all-features", "--", "-D", "warnings")
     run(cargo, "test", "--workspace", "--locked")
     run(sys.executable, "-m", "unittest", "discover", "-s", "scripts", "-p", "test_*.py")
     run(

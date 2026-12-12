@@ -521,12 +521,11 @@ impl Package {
                     .insert(source.clone());
             }
             for rel in &mut relationships {
-                if let Some(target) = &mut rel.resolved_target {
-                    if let Some(canonical) =
+                if let Some(target) = &mut rel.resolved_target
+                    && let Some(canonical) =
                         package.canonical_names.get(&target.to_ascii_lowercase())
-                    {
-                        *target = canonical.clone();
-                    }
+                {
+                    *target = canonical.clone();
                 }
                 retained_relationship_bytes = retained_relationship_bytes.saturating_add(
                     (std::mem::size_of::<Relationship>() * 2
@@ -1322,17 +1321,19 @@ fn ole_directory_has_stream(bytes: &[u8], expected: &str) -> bool {
     bytes
         .get(512..)
         .into_iter()
-        .flat_map(|tail| tail.chunks_exact(128))
+        .flat_map(|tail| tail.as_chunks::<128>().0)
         .any(|entry| {
             if entry[66] != 2 {
                 return false;
             }
             let length = u16::from_le_bytes([entry[64], entry[65]]) as usize;
-            if !(2..=64).contains(&length) || length % 2 != 0 {
+            if !(2..=64).contains(&length) || !length.is_multiple_of(2) {
                 return false;
             }
             let units: Vec<u16> = entry[..length - 2]
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
                 .collect();
             String::from_utf16(&units).is_ok_and(|name| name == expected)

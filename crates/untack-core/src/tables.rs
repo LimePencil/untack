@@ -835,11 +835,11 @@ fn value_text(
         check_markdown("cell bytes", text.len(), limits.max_cell_bytes, evidence)?;
         return Ok(format!("[unsupported scalar] {text}"));
     }
-    if value.is_none() {
-        if let RawValue::Text(text) = raw {
-            check_markdown("cell bytes", text.len(), limits.max_cell_bytes, evidence)?;
-            return Ok(format!("[uninterpreted scalar] {text}"));
-        }
+    if value.is_none()
+        && let RawValue::Text(text) = raw
+    {
+        check_markdown("cell bytes", text.len(), limits.max_cell_bytes, evidence)?;
+        return Ok(format!("[uninterpreted scalar] {text}"));
     }
     let text = match value {
         Some(CellValue::Blank) => "[explicit blank]",

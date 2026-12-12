@@ -80,11 +80,10 @@ fn string(chars: usize, flags: u8, extension: usize) -> Vec<u8> {
     if flags & 4 != 0 {
         bytes.extend(u32::try_from(extension).unwrap().to_le_bytes());
     }
-    for _ in 0..chars {
-        bytes.push(b'x');
-        if flags & 1 != 0 {
-            bytes.push(0);
-        }
+    if flags & 1 != 0 {
+        bytes.extend(std::iter::repeat_n([b'x', 0], chars).flatten());
+    } else {
+        bytes.resize(bytes.len() + chars, b'x');
     }
     // Payloads deliberately contain bytes that resemble control tokens.
     if flags & 8 != 0 {

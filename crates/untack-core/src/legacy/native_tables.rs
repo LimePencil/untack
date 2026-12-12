@@ -26,7 +26,9 @@ fn string(
         .get(*at..end)
         .ok_or_else(|| malformed("truncated native table string"))?;
     let units: Vec<_> = data
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
         .collect();
     let text = String::from_utf16(&units).map_err(|_| malformed("invalid native table UTF-16"))?;
@@ -187,12 +189,12 @@ fn properties(record: &mut NativeTableRecord, budget: &mut Budget<'_>) -> Result
             // The custom-totals formula is saved in the flag-bit 1 section and
             // is meaningful only when the totals function code is 9 (custom).
             // Other sections/codes retain framing without a guessed role.
-            if fields[1] == 9 {
-                if let Some(evidence) = &mut record.formula_evidence {
-                    for section in &mut evidence.sections {
-                        if section.flag_bit == 1 {
-                            section.role = Some(NativeTableFormulaRole::CustomTotals);
-                        }
+            if fields[1] == 9
+                && let Some(evidence) = &mut record.formula_evidence
+            {
+                for section in &mut evidence.sections {
+                    if section.flag_bit == 1 {
+                        section.role = Some(NativeTableFormulaRole::CustomTotals);
                     }
                 }
             }

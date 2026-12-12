@@ -1,8 +1,8 @@
 use super::{
-    Budget, CellRetention, SheetCells, SheetFeatureCounts, auto_filters, charge_discarded_cell,
-    comments, coordinate, data_tables, drawing_text, encrypted_filepass, error_value, formula,
+    Budget, CellRetention, CellSources, SheetCells, SheetFeatureCounts, auto_filters, comments,
+    coordinate, data_tables, drawing_text, encrypted_filepass, error_value, formula,
     formula_groups, group_coverage, hyperlinks, insert_cell, modern_substream_end, native_tables,
-    physical_cell, pivots,
+    pivots,
     record::{Record, exact, malformed, read_f64, read_u16, read_u32},
     rk_number, row_repeats, scalar_number, sheet_rules, strings, unsupported,
 };
@@ -219,6 +219,11 @@ pub(super) fn parse_sheet(
         recover_value_columns,
         cell_retention,
     } = sources;
+    let cell_sources = CellSources {
+        stream,
+        stream_name,
+        styles,
+    };
     let cell8 = formula_context.cell8;
     let features = WorksheetRecordFeatures::detect(records, || budget.time())?;
     if features.validations {
@@ -847,21 +852,12 @@ pub(super) fn parse_sheet(
                 if let Some(retention) = disposable
                     && stored.rich_text.is_none()
                 {
-                    charge_discarded_cell(record, stream, stream_name, xf, styles, budget, None)?;
+                    cell_sources.charge_discarded_cell(record, xf, budget, None)?;
                     retention.omit(address, sheet);
                     continue;
                 }
-                let mut cell = physical_cell(
-                    record,
-                    stream,
-                    stream_name,
-                    address,
-                    xf,
-                    stored,
-                    styles,
-                    budget,
-                    None,
-                )?;
+                let mut cell =
+                    cell_sources.physical_cell(record, address, xf, stored, budget, None)?;
                 cell.formula = formula_data.map(Box::new);
                 insert_cell(&mut cells, cell, cell8, stream, sheet, budget)?;
             }
@@ -901,12 +897,9 @@ pub(super) fn parse_sheet(
                             .as_mut()
                             .filter(|retention| retention.can_omit(address))
                     {
-                        charge_discarded_cell(
+                        cell_sources.charge_discarded_cell(
                             record,
-                            stream,
-                            stream_name,
                             xf,
-                            styles,
                             budget,
                             Some(at..at + stride),
                         )?;
@@ -927,14 +920,11 @@ pub(super) fn parse_sheet(
                             ..Default::default()
                         }
                     };
-                    let cell = physical_cell(
+                    let cell = cell_sources.physical_cell(
                         record,
-                        stream,
-                        stream_name,
                         address,
                         xf,
                         stored,
-                        styles,
                         budget,
                         Some(at..at + stride),
                     )?;

@@ -482,7 +482,7 @@ impl<'a> Page<'a> {
             schema_version: QUERY_SCHEMA_VERSION.into(),
             operation: self.operation.into(),
             file_hash: self.workbook.source.sha256.clone(),
-            extraction_status: self.workbook.extraction_status.clone(),
+            extraction_status: self.workbook.extraction_status,
             coverage: CoverageOverview::from_workbook(
                 self.workbook,
                 self.coverage_details_operation,

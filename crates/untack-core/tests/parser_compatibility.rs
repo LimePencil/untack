@@ -2926,8 +2926,7 @@ fn ooxml_style_records_consume_the_exact_metadata_allowance() {
             ..Limits::default()
         };
         let error = extract_bytes(source.clone(), &limits)
-            .err()
-            .expect("retained styles must use the metadata allowance");
+            .expect_err("retained styles must use the metadata allowance");
         let PackageError::Limit(limit) = error else {
             panic!("unexpected style budget error {error}");
         };

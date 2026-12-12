@@ -257,7 +257,7 @@ impl<'a> Controls<'a> {
                     return false;
                 }
                 let mut previous = token.end;
-                for word in table[2..].chunks_exact(2) {
+                for word in table[2..].as_chunks::<2>().0 {
                     let Some(target) = token
                         .start
                         .checked_add(usize::from(u16::from_le_bytes([word[0], word[1]])))

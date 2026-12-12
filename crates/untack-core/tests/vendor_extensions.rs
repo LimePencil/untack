@@ -38,9 +38,7 @@ fn custom_package(
     let parts = vec![
         (
             "[Content_Types].xml",
-            format!(
-                r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>"#
-            ),
+            r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>"#.to_string(),
         ),
         (
             "_rels/.rels",
@@ -439,7 +437,7 @@ fn original_xml_mapping_projections() {
         "61281.xlsx",
         "xxe_in_schema.xlsx",
     ] {
-        let book = extract_path(&corpus.join(name), &Limits::default()).unwrap();
+        let book = extract_path(corpus.join(name), &Limits::default()).unwrap();
         assert!(!book.xml_maps.is_empty(), "{name}");
         let sheets: Vec<_> = book
             .sheets

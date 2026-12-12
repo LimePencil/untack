@@ -481,7 +481,7 @@ mod tests {
                 Some("09:00")
             );
             assert_eq!(
-                normalized_clean_value(0.58333333333333337, format, system).as_deref(),
+                normalized_clean_value(0.583_333_333_333_333_4, format, system).as_deref(),
                 Some("14:00")
             );
             assert_eq!(normalized_date(0.375, format, system), None);
@@ -512,7 +512,7 @@ mod tests {
         }
         for code in ["h:mm AM/PM", "hh:mm am/pm;@"] {
             assert_eq!(
-                normalized_time(0.58333333333333337, test_format(167, Some(code))).as_deref(),
+                normalized_time(0.583_333_333_333_333_4, test_format(167, Some(code))).as_deref(),
                 Some("02:00 PM")
             );
         }

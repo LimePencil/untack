@@ -216,7 +216,7 @@ pub(super) fn resolve_inherited_formats(
     }
     let mut inherited = false;
     for (position, cell) in sheet.cells.iter_mut().enumerate() {
-        if position as u64 % TIME_CHECK_INTERVAL == 0 {
+        if (position as u64).is_multiple_of(TIME_CHECK_INTERVAL) {
             budget.check_time()?;
         }
         if cell.style.as_ref().is_some_and(|style| {

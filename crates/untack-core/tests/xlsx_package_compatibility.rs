@@ -650,12 +650,12 @@ fn ascii_utf8_flag_mismatch_is_accepted_with_a_warning_in_both_directions() {
         put16(
             &mut bytes,
             central + 8,
-            flags | u16::from(central_utf8) * 0x800,
+            flags | (u16::from(central_utf8) * 0x800),
         );
         put16(
             &mut bytes,
             local + 6,
-            flags | u16::from(!central_utf8) * 0x800,
+            flags | (u16::from(!central_utf8) * 0x800),
         );
         let package = Package::from_bytes(bytes, &Limits::default()).unwrap();
         let warnings = package.compatibility_warnings();

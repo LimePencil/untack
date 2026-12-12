@@ -428,7 +428,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             ..
         } => {
             check_expected_file_hash(&workbook.source.sha256, expected_file_hash.as_ref())?;
-            let selected = sheet_id(&workbook, &sheet)?;
+            let selected = sheet_id(workbook, &sheet)?;
             let export_limits = Limits {
                 max_output_bytes: max_output,
                 ..limits.clone()
@@ -582,13 +582,13 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
                     normalize_nfc,
                 )
             } else if normalize_nfc {
-                query::find_with_nfc(&workbook, &request, &limits, selector, annotations)
+                query::find_with_nfc(workbook, &request, &limits, selector, annotations)
             } else if annotations {
-                query::find_with_annotations(&workbook, &request, &limits, selector)
+                query::find_with_annotations(workbook, &request, &limits, selector)
             } else if exact_id {
-                query::find_by_sheet_id(&workbook, &request, &limits)
+                query::find_by_sheet_id(workbook, &request, &limits)
             } else {
-                query::find(&workbook, &request, &limits)
+                query::find(workbook, &request, &limits)
             }
         }
         Command::Read {
@@ -625,9 +625,9 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
                 range,
             };
             if exact_id {
-                query::read_by_sheet_id(&workbook, &request, &limits)
+                query::read_by_sheet_id(workbook, &request, &limits)
             } else {
-                query::read(&workbook, &request, &limits)
+                query::read(workbook, &request, &limits)
             }
         }
         Command::Extract { charts, .. } => {
@@ -645,7 +645,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             ..
         } => {
             check_expected_file_hash(&workbook.source.sha256, expected_file_hash.as_ref())?;
-            let sheet_id = sheet_id(&workbook, &sheet)?;
+            let sheet_id = sheet_id(workbook, &sheet)?;
             if max_scanned_cells as u64 > limits.max_cells
                 || max_candidates as u64 > limits.max_response_items
                 || max_label_bytes as u64 > limits.max_string_bytes
@@ -668,7 +668,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
                 })?,
                 nearby_rows,
             };
-            let result = tables::suggest_tables(&workbook, &options)
+            let result = tables::suggest_tables(workbook, &options)
                 .map_err(|error| ("table_request_failed".into(), error.to_string()))?;
             let bytes = query::bounded_json(&result, max_output)
                 .map_err(|error| (error.code, error.message))?;
@@ -735,14 +735,14 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             if let Some(path) = output {
                 let result = match format {
                     TableFormat::Markdown => tables::export_table_document(
-                        &workbook,
+                        workbook,
                         sheet_id,
                         range,
                         &markdown_limits,
                         formula_view,
                     ),
                     TableFormat::Html => tables::export_table_html_document(
-                        &workbook,
+                        workbook,
                         sheet_id,
                         range,
                         &markdown_limits,
@@ -766,7 +766,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             let bytes = match format {
                 TableFormat::Markdown => {
                     let result = tables::read_table_with_formula_view(
-                        &workbook,
+                        workbook,
                         sheet_id,
                         range,
                         &markdown_limits,
@@ -778,7 +778,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
                 }
                 TableFormat::Html => {
                     let result = tables::read_table_html_with_formula_view(
-                        &workbook,
+                        workbook,
                         sheet_id,
                         range,
                         &markdown_limits,

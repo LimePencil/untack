@@ -25,7 +25,20 @@ including the standalone grader and an optimized-Python run of the legacy oracle
 tests. It also compares regenerated fixture bytes, checks independent fixture
 expectations, and verifies local file links in the maintained guides. The
 [Public checks workflow](../.github/workflows/public-checks.yml) runs the same
-command on pushes to `main` and on pull requests.
+command on pushes to `main` and on pull requests. It fails on Rust or Clippy
+warnings in any workspace target, including tests. To run just this check locally:
+
+```bash
+cargo clippy --workspace --locked --all-targets --all-features -- -D warnings
+```
+
+The [WASM workflow](../.github/workflows/wasm-checks.yml) also checks code
+compiled only for WASI. After installing the target with
+`rustup target add wasm32-wasip1`, run:
+
+```bash
+cargo clippy --workspace --locked --all-features --target wasm32-wasip1 -- -D warnings
+```
 
 For the two public [formula answer checks](FORMULA_CONTEXT.md), run
 `cargo test --locked -p untack-cli --test cli_workflow formula_context`.

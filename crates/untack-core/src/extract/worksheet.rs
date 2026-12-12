@@ -89,17 +89,28 @@ fn storage_type(value: Option<&str>) -> CellStorageType {
     }
 }
 
+struct CellValueSource<'a> {
+    kind: CellStorageType,
+    type_attribute: Option<&'a str>,
+    raw: &'a RawValue,
+    inline: Option<&'a XmlNode>,
+    shared_string: Option<&'a SharedString>,
+}
+
 fn typed_value(
-    type_attribute: Option<&str>,
-    raw: &RawValue,
-    inline: Option<&XmlNode>,
-    shared_string: Option<&SharedString>,
+    value: CellValueSource<'_>,
     budget: &mut Budget<'_>,
     diagnostics: &mut Vec<Diagnostic>,
     features: &mut Features,
     citation: Citation<'_>,
-    kind: CellStorageType,
 ) -> Result<Option<CellValue>, PackageError> {
+    let CellValueSource {
+        kind,
+        type_attribute,
+        raw,
+        inline,
+        shared_string,
+    } = value;
     let part = citation.part;
     let text = raw.as_text();
     let value = match kind {
@@ -210,6 +221,7 @@ fn typed_value(
 }
 
 struct CellInputs<'a> {
+    hash: &'a FileHash,
     strings: &'a [SharedString],
     styles: &'a Styles,
     formats: &'a NumberFormatIndex<'a>,
@@ -294,15 +306,17 @@ fn parse_cell(
         None
     };
     let mut typed = typed_value(
-        type_attribute,
-        &raw,
-        inline,
-        shared_string,
+        CellValueSource {
+            kind: storage,
+            type_attribute,
+            raw: &raw,
+            inline,
+            shared_string,
+        },
         budget,
         diagnostics,
         features,
         citation,
-        storage,
     )?;
     if formula_node.is_none()
         && matches!(raw, RawValue::Missing)
@@ -665,17 +679,29 @@ fn insert_column_span(columns: &mut [u64], first: u32, last: u32) -> Option<u32>
     None
 }
 
+/// Shared by streamed rows and rows retained in markup compatibility branches.
+struct WorksheetRows<'a> {
+    inputs: CellInputs<'a>,
+    row_ids: SeenIds,
+    blank_retention: SheetBlankRetention,
+    omitted_unresolved_style: bool,
+}
+
+struct RowContext<'a> {
+    row: &'a XmlNode,
+    index: u32,
+    inherited_row_style: bool,
+    blank_retention: &'a mut SheetBlankRetention,
+    omitted_unresolved_style: &'a mut bool,
+}
+
 fn parse_row(
     row: &XmlNode,
     trailing_blanks: &[ProjectedBlank<'_>],
     sheet: &mut Sheet,
-    inputs: &CellInputs<'_>,
-    hash: &FileHash,
+    rows: &mut WorksheetRows<'_>,
     budget: &mut Budget<'_>,
     features: &mut Features,
-    row_ids: &mut SeenIds,
-    blank_retention: &mut SheetBlankRetention,
-    omitted_unresolved_style: &mut bool,
 ) -> Result<(), PackageError> {
     // The row index is optional. Its default follows the preceding row in
     // document order, including explicit indices and empty rows.
@@ -685,7 +711,10 @@ fn parse_row(
         return Err(malformed(format!("row index out of bounds {index}")));
     }
     // Every inserted row is pushed to sheet.rows before the next insertion.
-    if !row_ids.insert(index, || sheet.rows.iter().map(|row| row.row).collect()) {
+    if !rows
+        .row_ids
+        .insert(index, || sheet.rows.iter().map(|row| row.row).collect())
+    {
         return Err(malformed(format!(
             "duplicate row {index} in {}",
             sheet.part
@@ -718,58 +747,58 @@ fn parse_row(
         {
             &mut SheetBlankRetention::All
         }
-        _ => blank_retention,
+        _ => &mut rows.blank_retention,
     };
-    let ordinary = children(row, "c");
-    if trailing_blanks.is_empty() {
-        return parse_row_cells(
-            row,
-            index,
-            inherited_row_style,
-            ordinary,
-            sheet,
-            inputs,
-            hash,
-            budget,
-            features,
-            blank_retention,
-            omitted_unresolved_style,
-        );
-    }
-    let ordinary = ordinary.map(RowCell::Node);
-    let projected = projected_row_cells(trailing_blanks, index, blank_retention, inputs);
-    parse_row_cells(
+    let context = RowContext {
         row,
         index,
         inherited_row_style,
+        blank_retention,
+        omitted_unresolved_style: &mut rows.omitted_unresolved_style,
+    };
+    let ordinary = children(row, "c");
+    if trailing_blanks.is_empty() {
+        return parse_row_cells(context, ordinary, sheet, &rows.inputs, budget, features);
+    }
+    let ordinary = ordinary.map(RowCell::Node);
+    let projected = projected_row_cells(
+        trailing_blanks,
+        index,
+        context.blank_retention,
+        &rows.inputs,
+    );
+    parse_row_cells(
+        context,
         ordinary.chain(projected),
         sheet,
-        inputs,
-        hash,
+        &rows.inputs,
         budget,
         features,
-        blank_retention,
-        omitted_unresolved_style,
     )
 }
 
 fn parse_row_cells<'a, T: Into<RowCell<'a>>>(
-    row: &XmlNode,
-    index: u32,
-    inherited_row_style: bool,
+    context: RowContext<'_>,
     cells: impl Iterator<Item = T>,
     sheet: &mut Sheet,
     inputs: &CellInputs<'_>,
-    hash: &FileHash,
     budget: &mut Budget<'_>,
     features: &mut Features,
-    blank_retention: &mut SheetBlankRetention,
-    omitted_unresolved_style: &mut bool,
 ) -> Result<(), PackageError> {
+    let RowContext {
+        row,
+        index,
+        inherited_row_style,
+        blank_retention,
+        omitted_unresolved_style,
+    } = context;
+    let hash = inputs.hash;
     let mut cell_ids = SeenIds::default();
     // Duplicate detection includes addresses whose records are omitted.
-    let mut seen_columns = (!matches!(blank_retention, SheetBlankRetention::All))
-        .then(|| [0u64; MAX_COLUMNS.div_ceil(64) as usize]);
+    let mut seen_columns = match blank_retention {
+        SheetBlankRetention::All => None,
+        _ => Some([0u64; MAX_COLUMNS.div_ceil(64) as usize]),
+    };
     let first_cell = sheet.cells.len();
     let mut previous_column = Some(0);
     let mut marked = false;
@@ -1240,16 +1269,25 @@ pub(super) enum SheetRead {
     },
 }
 
+pub(super) struct WorkbookInputs<'a> {
+    pub(super) strings: &'a [SharedString],
+    pub(super) workbook_styles: &'a WorkbookStyles<'a>,
+    pub(super) hash: &'a FileHash,
+}
+
 pub(super) fn parse_sheet(
     package: &Package,
     sheet: &mut Sheet,
-    strings: &[SharedString],
-    workbook_styles: &WorkbookStyles<'_>,
-    hash: &FileHash,
+    workbook: WorkbookInputs<'_>,
     budget: &mut Budget<'_>,
     features: &mut Features,
     mut content: Option<&mut crate::content::ContentReader>,
 ) -> Result<SheetRead, PackageError> {
+    let WorkbookInputs {
+        strings,
+        workbook_styles,
+        hash,
+    } = workbook;
     let styles = workbook_styles.source;
     budget.check_time()?;
     let recover = budget.snapshot_options.recover_sheets;
@@ -1270,9 +1308,11 @@ pub(super) fn parse_sheet(
                 &bytes,
                 sheet,
                 styles,
-                budget.limits,
-                budget.cells,
-                budget.started,
+                crate::content::ScanBudget {
+                    limits: budget.limits,
+                    previous_cells: budget.cells,
+                    started: budget.started,
+                },
             )
         })
         .transpose()
@@ -1292,9 +1332,8 @@ pub(super) fn parse_sheet(
         .as_ref()
         .map_or(bytes.as_ref(), |prepared| prepared.bytes.as_slice());
     let mut remaining = remaining_xml_limits(budget)?;
-    let mut row_ids = SeenIds::default();
     // A comments part can attach a comment to a cell that would otherwise be omitted.
-    let mut blank_retention = if !matches!(budget.styled_blanks, StyledBlankRetention::All)
+    let blank_retention = if !matches!(budget.styled_blanks, StyledBlankRetention::All)
         && !package
             .relationships_for(&sheet.part)
             .iter()
@@ -1343,26 +1382,20 @@ pub(super) fn parse_sheet(
     } else {
         false
     };
-    let cell_inputs = CellInputs {
-        strings,
-        styles,
-        formats: workbook_styles.number_formats(),
-        omit_default_shared_strings,
-    };
-    let mut omitted_unresolved_style = false;
-    let mut on_row = |row: &XmlNode, trailing_blanks: &[ProjectedBlank<'_>]| {
-        parse_row(
-            row,
-            trailing_blanks,
-            sheet,
-            &cell_inputs,
+    let mut rows = WorksheetRows {
+        inputs: CellInputs {
             hash,
-            budget,
-            features,
-            &mut row_ids,
-            &mut blank_retention,
-            &mut omitted_unresolved_style,
-        )
+            strings,
+            styles,
+            formats: workbook_styles.number_formats(),
+            omit_default_shared_strings,
+        },
+        row_ids: SeenIds::default(),
+        blank_retention,
+        omitted_unresolved_style: false,
+    };
+    let mut on_row = |row: &XmlNode, trailing_blanks: &[ProjectedBlank<'_>]| {
+        parse_row(row, trailing_blanks, sheet, &mut rows, budget, features)
     };
     // Unchanged original bytes are observed for the package inventory in this
     // same pass; a content projection's rewritten bytes are inventoried later.
@@ -1391,15 +1424,11 @@ pub(super) fn parse_sheet(
         let merge_count = parse_worksheet_metadata(
             &document.root,
             sheet,
-            &cell_inputs,
-            hash,
+            &mut rows,
             budget,
             features,
-            &mut row_ids,
             prepared.as_ref(),
-            &mut blank_retention,
             &plain_merges,
-            &mut omitted_unresolved_style,
         )?;
         singleton(&document.root, "hyperlinks")?;
         Ok((document, merge_count))
@@ -1522,18 +1551,18 @@ pub(super) fn parse_sheet(
             mark(features, "comments", part, false);
         }
     }
-    if let (Some(declared), Some(observed)) = (sheet.declared_bounds, sheet.observed_bounds) {
-        if !declared.contains_range(observed) {
-            diagnostic(
-                &mut sheet.diagnostics,
-                budget,
-                "declared_bounds_exclude_cells",
-                "Declared bounds exclude actual cells; observed bounds use sparse stored records",
-                &sheet.part,
-                None,
-                Severity::Info,
-            )?;
-        }
+    if let (Some(declared), Some(observed)) = (sheet.declared_bounds, sheet.observed_bounds)
+        && !declared.contains_range(observed)
+    {
+        diagnostic(
+            &mut sheet.diagnostics,
+            budget,
+            "declared_bounds_exclude_cells",
+            "Declared bounds exclude actual cells; observed bounds use sparse stored records",
+            &sheet.part,
+            None,
+            Severity::Info,
+        )?;
     }
     mark(features, "cells", &sheet.part, false);
     mark(features, "visibility", &sheet.part, false);
@@ -1544,7 +1573,7 @@ pub(super) fn parse_sheet(
     if let Some(reader) = content {
         reader.apply(sheet, prepared);
     }
-    match (&mut budget.styled_blanks, blank_retention) {
+    match (&mut budget.styled_blanks, rows.blank_retention) {
         (StyledBlankRetention::Inventory(counts), SheetBlankRetention::Inventory(count))
         | (
             StyledBlankRetention::RangeWithCounts {
@@ -1572,15 +1601,11 @@ pub(super) fn parse_sheet(
 fn parse_worksheet_metadata(
     root: &XmlNode,
     sheet: &mut Sheet,
-    inputs: &CellInputs<'_>,
-    hash: &FileHash,
+    rows: &mut WorksheetRows<'_>,
     budget: &mut Budget<'_>,
     features: &mut Features,
-    row_ids: &mut SeenIds,
     prepared: Option<&crate::content::PreparedSheet>,
-    blank_retention: &mut SheetBlankRetention,
     plain_merges: &PlainMergeRun,
-    omitted_unresolved_style: &mut bool,
 ) -> Result<usize, PackageError> {
     budget.check_time()?;
     if root.local_name() != "worksheet" || !spreadsheet(root) {
@@ -1613,20 +1638,11 @@ fn parse_worksheet_metadata(
     // than silently dropping them; consume these effective rows once here.
     if let Some(data) = singleton(root, "sheetData")? {
         for row in children(data, "row") {
-            parse_row(
-                row,
-                &[],
-                sheet,
-                inputs,
-                hash,
-                budget,
-                features,
-                row_ids,
-                blank_retention,
-                omitted_unresolved_style,
-            )?;
+            parse_row(row, &[], sheet, rows, budget, features)?;
         }
     }
+    let inputs = &rows.inputs;
+    let hash = inputs.hash;
     if let Some(prepared) = prepared {
         sheet.observed_bounds = prepared.observed_bounds;
         if prepared.omitted != 0 {
@@ -1639,7 +1655,7 @@ fn parse_worksheet_metadata(
     sheet.rows.sort_unstable_by_key(|row| row.row);
     let mut checkpoints = 0u64;
     crate::formula_metadata::validate(&sheet.cells, |finding| {
-        if checkpoints % TIME_CHECK_INTERVAL == 0 {
+        if checkpoints.is_multiple_of(TIME_CHECK_INTERVAL) {
             budget.check_time()?;
         }
         checkpoints += 1;
@@ -1684,7 +1700,7 @@ fn parse_worksheet_metadata(
         inputs.formats,
         budget,
         features,
-        *omitted_unresolved_style,
+        rows.omitted_unresolved_style,
     )?;
     let mut merge_count = 0;
     if let Some(merges) = singleton(root, "mergeCells")? {

@@ -153,10 +153,10 @@ pub(super) fn extract(
             _ => unreachable!(),
         }
     }
-    if let Some(validations) = &sheet.data_validations {
-        if validations.declared_count != Some(validations.rules.len() as u32) {
-            return Err(malformed("DVal count does not match its Dv records"));
-        }
+    if let Some(validations) = &sheet.data_validations
+        && validations.declared_count != Some(validations.rules.len() as u32)
+    {
+        return Err(malformed("DVal count does not match its Dv records"));
     }
     Ok(())
 }

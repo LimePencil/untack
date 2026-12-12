@@ -73,11 +73,9 @@ fn string(chars: usize, flags: u8, extension: usize) -> Vec<u8> {
     if flags & 4 != 0 {
         token.extend((extension as u32).to_le_bytes());
     }
+    let unit: &[u8] = if flags & 1 != 0 { b"x\0" } else { b"x" };
     for _ in 0..chars {
-        token.push(b'x');
-        if flags & 1 != 0 {
-            token.push(0);
-        }
+        token.extend_from_slice(unit);
     }
     if flags & 8 != 0 {
         token.extend([0x19, 2, 0x19, 8]);

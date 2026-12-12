@@ -623,12 +623,11 @@ fn properties(body: &[u8], count: u16, shape: &mut Shape) {
             0x0104 if blip_reference && !complex && value != 0 => shape.picture = value,
             0x0380 => shape.name = data.and_then(utf16z),
             0x0381 => shape.description = data.and_then(utf16z),
-            0x03bf => {
+            0x03bf
                 // Group shape Boolean properties: fUsefHidden is bit 17, fHidden is bit 1.
-                if value & (1 << 17) != 0 {
+                if value & (1 << 17) != 0 => {
                     shape.hidden = Some(value & (1 << 1) != 0);
                 }
-            }
             _ => {}
         }
     }
@@ -636,7 +635,9 @@ fn properties(body: &[u8], count: u16, shape: &mut Shape) {
 
 fn utf16z(bytes: &[u8]) -> Option<String> {
     let units: Vec<u16> = bytes
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|b| u16::from_le_bytes([b[0], b[1]]))
         .take_while(|unit| *unit != 0)
         .collect();

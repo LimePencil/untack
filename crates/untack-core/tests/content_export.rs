@@ -1200,8 +1200,7 @@ fn content_export_checks_html_colspan_after_remapping_merges() {
 
     book.sheets[0].merges[0] = horizontal(1001);
     let error = markdown(&book, None, &Limits::default())
-        .err()
-        .expect("oversized non-full-width merge must fail");
+        .expect_err("oversized non-full-width merge must fail");
     match error {
         ExportError::Limit(limit) => {
             assert_eq!(limit.resource, "HTML column span");

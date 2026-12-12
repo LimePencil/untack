@@ -164,7 +164,11 @@ fn repeated_reference_operators_preserve_leaf_classes_dollars_and_area_atoms() {
 fn repeated_reference_operators_require_saved_union_parentheses_at_direct_call_arguments() {
     let union = binary(leaf(0), leaf(1), 0x10);
     for fixed in [0x21, 0x41, 0x61] {
-        check(&call(&[union.clone()], fixed, 24), "ABS((A1,B2))", false);
+        check(
+            &call(std::slice::from_ref(&union), fixed, 24),
+            "ABS((A1,B2))",
+            false,
+        );
         check(
             &call(&[paren(union.clone())], fixed, 24),
             "ABS((A1,B2))",
@@ -172,7 +176,11 @@ fn repeated_reference_operators_require_saved_union_parentheses_at_direct_call_a
         );
     }
     for variable in [0x22, 0x42, 0x62] {
-        check(&call(&[union.clone()], variable, 4), "SUM((A1,B2))", false);
+        check(
+            &call(std::slice::from_ref(&union), variable, 4),
+            "SUM((A1,B2))",
+            false,
+        );
         check(
             &call(&[paren(union.clone())], variable, 4),
             "SUM((A1,B2))",

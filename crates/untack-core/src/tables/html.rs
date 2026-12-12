@@ -478,13 +478,12 @@ impl MergeRows {
             let range = merges[index].range.range;
             if start {
                 if let Some((_, &previous)) = self.active.range(..=range.end().column()).next_back()
+                    && merges[previous].range.range.end().column() >= range.start().column()
                 {
-                    if merges[previous].range.range.end().column() >= range.start().column() {
-                        return Err(TableError::OverlappingMerges {
-                            first: merges[previous].range.clone(),
-                            second: merges[index].range.clone(),
-                        });
-                    }
+                    return Err(TableError::OverlappingMerges {
+                        first: merges[previous].range.clone(),
+                        second: merges[index].range.clone(),
+                    });
                 }
                 self.active.insert(range.start().column(), index);
             } else {

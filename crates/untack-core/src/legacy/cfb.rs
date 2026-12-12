@@ -249,7 +249,7 @@ fn directory(
     // an Entry. Only live objects consume the configured entry budget.
     let mut entries = BTreeMap::new();
     let mut live = 0u64;
-    for (index, raw) in bytes.chunks_exact(128).enumerate() {
+    for (index, raw) in bytes.as_chunks::<128>().0.iter().enumerate() {
         limits.check_processing_time(started)?;
         let kind = raw[66];
         if kind == 0 {
@@ -262,12 +262,17 @@ fn directory(
         Limits::check("CFB directory entries", live, limits.max_zip_entries)?;
         let length = u16_at(raw, 64)? as usize;
         let decode_name = || {
-            if !(2..=64).contains(&length) || length % 2 != 0 || raw[length - 2..length] != [0, 0] {
+            if !(2..=64).contains(&length)
+                || !length.is_multiple_of(2)
+                || raw[length - 2..length] != [0, 0]
+            {
                 return Err(malformed("invalid directory name length or terminator"));
             }
             let units: Vec<u16> = raw[..length - 2]
-                .chunks_exact(2)
-                .map(|word| u16::from_le_bytes(word.try_into().unwrap()))
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|word| u16::from_le_bytes(*word))
                 .collect();
             let name = String::from_utf16(&units)
                 .map_err(|_| malformed("invalid UTF-16 directory name"))?;
@@ -534,8 +539,10 @@ pub(crate) fn extract_workbook_stream(
         difat_ids.push(next);
         let words: Vec<u32> = reader
             .sector(next)?
-            .chunks_exact(4)
-            .map(|word| u32::from_le_bytes(word.try_into().unwrap()))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|word| u32::from_le_bytes(*word))
             .collect();
         for &id in &words[..words.len() - 1] {
             if id != FREE {
@@ -568,8 +575,10 @@ pub(crate) fn extract_workbook_stream(
         limits.check_processing_time(started)?;
         let words: Vec<u32> = reader
             .sector(id)?
-            .chunks_exact(4)
-            .map(|word| u32::from_le_bytes(word.try_into().unwrap()))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|word| u32::from_le_bytes(*word))
             .collect();
         reader.fat.extend(words);
     }
@@ -661,8 +670,10 @@ pub(crate) fn extract_workbook_stream(
         },
     )?;
     let mini_fat: Vec<u32> = raw_mini
-        .chunks_exact(4)
-        .map(|word| u32::from_le_bytes(word.try_into().unwrap()))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|word| u32::from_le_bytes(*word))
         .collect();
     drop(raw_mini);
     Limits::check(

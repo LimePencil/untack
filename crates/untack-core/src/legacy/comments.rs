@@ -457,7 +457,12 @@ fn parse_cell8_text(
             ],
             budget,
         )?;
-        for (index, bytes) in payload[first_end..second_end].chunks_exact(4).enumerate() {
+        for (index, bytes) in payload[first_end..second_end]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .enumerate()
+        {
             budget.time()?;
             references.children.push(super::strings::binary_metadata(
                 "cell8_txo_reference",
@@ -465,10 +470,7 @@ fn parse_cell8_text(
                 [
                     ("index", index.to_string()),
                     ("offset", (first_end + index * 4).to_string()),
-                    (
-                        "value",
-                        u32::from_le_bytes(bytes.try_into().unwrap()).to_string(),
-                    ),
+                    ("value", u32::from_le_bytes(*bytes).to_string()),
                     ("decode_status", "unresolved_reference_targets".into()),
                 ],
                 budget,
@@ -551,7 +553,7 @@ fn biff8_text_layout(
     }
     let count = read_u16(payload, 10)? as usize;
     let runs = read_u16(payload, 12)? as usize;
-    if (count == 0 && runs != 0) || (count != 0 && (runs < 16 || runs % 8 != 0)) {
+    if (count == 0 && runs != 0) || (count != 0 && (runs < 16 || !runs.is_multiple_of(8))) {
         return Err(malformed("invalid BIFF8 TXO formatting length"));
     }
     let mut remaining = count;
@@ -653,7 +655,9 @@ fn decode_biff8_txo_text(
         if flags & 1 != 0 {
             units.extend(
                 bytes
-                    .chunks_exact(2)
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
                     .map(|b| u16::from_le_bytes([b[0], b[1]])),
             );
         } else {
@@ -715,7 +719,9 @@ fn biff8_text_runs(
 fn bounded_utf16(bytes: &[u8], budget: &mut Budget<'_>) -> Result<String, PackageError> {
     bounded_unicode(
         bytes
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| u16::from_le_bytes([b[0], b[1]])),
         bytes.len() / 2,
         budget,

@@ -130,7 +130,9 @@ pub(super) fn parse_cell8_txo(
     let mut text = String::new();
     for character in char::decode_utf16(
         bytes
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| u16::from_le_bytes([b[0], b[1]])),
     ) {
         text.push(character.map_err(|_| malformed("invalid Cell8 TXO UTF-16 text"))?);

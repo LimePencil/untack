@@ -165,6 +165,12 @@ pub(crate) struct PreparedSheet {
     values: Option<BTreeMap<CellAddress, CellValue>>,
 }
 
+pub(crate) struct ScanBudget<'a> {
+    pub limits: &'a Limits,
+    pub previous_cells: u64,
+    pub started: Instant,
+}
+
 const MIN_CALAMINE_OMISSIONS: u64 = 4096;
 
 impl ContentReader {
@@ -262,10 +268,13 @@ impl ContentReader {
         bytes: &[u8],
         sheet: &Sheet,
         styles: &Styles,
-        limits: &Limits,
-        previous_cells: u64,
-        started: Instant,
+        budget: ScanBudget<'_>,
     ) -> Result<Option<PreparedSheet>, PackageError> {
+        let ScanBudget {
+            limits,
+            previous_cells,
+            started,
+        } = budget;
         if matches!(self.reader, CalamineReader::Disabled) {
             return Ok(None);
         }
@@ -634,13 +643,12 @@ fn plain_initialization_xml(
                 for attribute in event.attributes() {
                     let attribute =
                         attribute.map_err(|_| "invalid initialization XML attributes")?;
-                    if attribute.key.as_namespace_binding().is_some() {
-                        if attribute.value.contains('&') {
-                            return Err(
-                                "calamine initialization namespace requires canonical decoding"
-                                    .into(),
-                            );
-                        }
+                    if attribute.key.as_namespace_binding().is_some()
+                        && attribute.value.contains('&')
+                    {
+                        return Err(
+                            "calamine initialization namespace requires canonical decoding".into(),
+                        );
                     }
                     if root == "sst" && stack.is_empty() && attribute.key.as_ref() == "uniqueCount"
                     {

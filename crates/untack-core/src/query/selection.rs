@@ -286,11 +286,11 @@ impl VisibilityIndex {
         columns.sort_unstable();
         for (first, last) in columns {
             check_time()?;
-            if let Some(previous) = index.hidden_columns.last_mut() {
-                if first <= previous.1.saturating_add(1) {
-                    previous.1 = previous.1.max(last);
-                    continue;
-                }
+            if let Some(previous) = index.hidden_columns.last_mut()
+                && first <= previous.1.saturating_add(1)
+            {
+                previous.1 = previous.1.max(last);
+                continue;
             }
             index.hidden_columns.push((first, last));
         }

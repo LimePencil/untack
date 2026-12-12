@@ -410,17 +410,27 @@ fn omitted_parts<'a>(
     Ok(omitted)
 }
 
+pub(super) struct WorksheetInventory<'a> {
+    pub inventoried: &'a BTreeSet<String>,
+    pub observed: BTreeMap<String, extensions::ObservedPart>,
+    pub unavailable: &'a BTreeSet<String>,
+    pub unselected: &'a BTreeSet<&'a str>,
+}
+
 pub(super) fn inventory_package(
     package: &Package,
     supported: &BTreeSet<String>,
-    inventoried_worksheets: &BTreeSet<String>,
-    mut observed_worksheets: BTreeMap<String, extensions::ObservedPart>,
-    unavailable_sheet_parts: &BTreeSet<String>,
-    unselected_sheet_parts: &BTreeSet<&str>,
+    sheets: WorksheetInventory<'_>,
     budget: &mut Budget<'_>,
     features: &mut Features,
     workbook: &mut Workbook,
 ) -> Result<Vec<PackagePart>, PackageError> {
+    let WorksheetInventory {
+        inventoried: inventoried_worksheets,
+        observed: mut observed_worksheets,
+        unavailable: unavailable_sheet_parts,
+        unselected: unselected_sheet_parts,
+    } = sheets;
     let mut observed_xml_parts = std::mem::take(&mut budget.observed_xml_parts);
     let mut result = Vec::new();
     let mut chart_targets = BTreeSet::new();

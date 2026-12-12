@@ -44,17 +44,26 @@ struct Link {
     self_link: bool,
 }
 
+pub(super) struct Scope<'a> {
+    pub(super) sheet_names: &'a [String],
+    pub(super) current_sheet: Option<usize>,
+    pub(super) reference_base: usize,
+}
+
 pub(super) fn extract(
     records: &[Record<'_>],
     stream_name: &str,
     version: Version,
     codepage: CodePage,
-    sheet_names: &[String],
-    current_sheet: Option<usize>,
-    reference_base: usize,
+    scope: Scope<'_>,
     diagnostics: &mut Vec<Diagnostic>,
     budget: &mut Budget<'_>,
 ) -> Result<Links, PackageError> {
+    let Scope {
+        sheet_names,
+        current_sheet,
+        reference_base,
+    } = scope;
     let mut links = Vec::<Link>::new();
     let mut references = Vec::new();
     let mut depth = 0usize;
@@ -552,9 +561,11 @@ mod tests {
             "Book",
             Version::Five,
             CodePage(1252),
-            &[],
-            None,
-            0,
+            Scope {
+                sheet_names: &[],
+                current_sheet: None,
+                reference_base: 0,
+            },
             &mut diagnostics,
             &mut budget,
         )

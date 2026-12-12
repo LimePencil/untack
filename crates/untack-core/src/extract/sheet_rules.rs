@@ -223,12 +223,11 @@ fn validation_extension(
         if let Some(uid) = source_uid
             .as_ref()
             .filter(|uid| !scalar_text(uid).is_empty())
+            && let Some(matches) = ids.get(&normalized_id(uid))
         {
-            if let Some(matches) = ids.get(&normalized_id(uid)) {
-                for index in matches {
-                    budget.metadata_item()?;
-                    standard_fallbacks.push(*index);
-                }
+            for index in matches {
+                budget.metadata_item()?;
+                standard_fallbacks.push(*index);
             }
         }
         rule_metadata.push(DataValidationExtensionMetadata {

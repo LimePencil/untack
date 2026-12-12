@@ -70,8 +70,8 @@ fn worksheet_parts(zip: &mut ZipArchive<File>) -> Result<Vec<(String, String)>> 
                 let a = attrs(&e)?;
                 if a.get("Type").is_some_and(|t| t.ends_with("/worksheet")) {
                     let target = a.get("Target").ok_or("missing relationship target")?;
-                    let path = if target.starts_with('/') {
-                        target[1..].to_owned()
+                    let path = if let Some(path) = target.strip_prefix('/') {
+                        path.to_owned()
                     } else {
                         format!("xl/{target}")
                     };

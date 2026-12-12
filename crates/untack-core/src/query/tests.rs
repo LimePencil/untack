@@ -1821,8 +1821,8 @@ fn annotation_find_preserves_anchors_and_excludes_fully_hidden_evidence() {
     request.options.include_hidden = false;
     request.options.text_limit = 4;
     let limits = Limits::default();
-    let selector = Some(SheetSelector::Id("sheet:1"));
-    let visible = find_with_annotations(&workbook, &request, &limits, selector).unwrap();
+    let selector = SheetSelector::Id("sheet:1");
+    let visible = find_with_annotations(&workbook, &request, &limits, Some(selector)).unwrap();
     assert_eq!(visible.total_items, 3);
     assert_eq!(visible.items[0].source.range, Some("C3".parse().unwrap()));
     assert_eq!(visible.items[0].data["source_part"], "xl/comments1.xml");
@@ -1846,12 +1846,11 @@ fn annotation_find_preserves_anchors_and_excludes_fully_hidden_evidence() {
     }
 
     request.options.include_hidden = true;
-    let all = find_with_annotations(&workbook, &request, &limits, selector).unwrap();
+    let all = find_with_annotations(&workbook, &request, &limits, Some(selector)).unwrap();
     assert_eq!(all.total_items, 5);
     assert_eq!(all.items[0].source.range, Some("A1".parse().unwrap()));
     assert_eq!(all.items[3].source.range, Some("D1:E1".parse().unwrap()));
 
-    let selector = selector.unwrap();
     let bounded = |bounds: &str, request: &FindRequest| {
         find_in_range(
             &workbook,

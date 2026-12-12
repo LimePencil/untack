@@ -1,5 +1,5 @@
 use super::super::{
-    Budget, coordinate, data_tables, error_value, formula, formula_groups, physical_cell,
+    Budget, CellSources, coordinate, data_tables, error_value, formula, formula_groups,
     record::{Record, exact, malformed, read_f64, read_u16, read_u32},
     rk_number, scalar_number,
 };
@@ -9,25 +9,36 @@ use crate::{
     model::{
         CachedResult, Cell, CellStorageType, CellStyle, CellValue, ColumnMetadata,
         DerivationProvenance, DerivedContent, Diagnostic, Formula, FormulaKind, NumberFormatOrigin,
-        RawValue, RowMetadata, Severity, Sheet, StoredCell, Styles,
+        RawValue, RowMetadata, Severity, Sheet, StoredCell,
     },
     package::PackageError,
 };
 use std::collections::BTreeMap;
 
-#[allow(clippy::too_many_arguments)]
+pub(super) struct SheetSources<'a> {
+    pub(super) cells: CellSources<'a>,
+    pub(super) version: Version,
+    pub(super) codepage: CodePage,
+}
+
 pub(super) fn parse_sheet(
     records: &[Record<'_>],
-    stream: &[u8],
-    stream_name: &str,
-    version: Version,
-    codepage: CodePage,
+    sources: SheetSources<'_>,
     formula_context: &formula::FormulaContext<'_>,
-    styles: &Styles,
     sheet: &mut Sheet,
     budget: &mut Budget<'_>,
     unsupported_records: &mut BTreeMap<u16, u64>,
 ) -> Result<(), PackageError> {
+    let SheetSources {
+        cells: cell_sources,
+        version,
+        codepage,
+    } = sources;
+    let CellSources {
+        stream,
+        stream_name,
+        styles,
+    } = cell_sources;
     let extracted_comments =
         super::super::comments::extract_older(records, stream_name, codepage, budget)?;
     let groups = formula_groups::extract_older(records, version.formula_version(), budget)?;
@@ -460,17 +471,8 @@ pub(super) fn parse_sheet(
                         });
                     }
                 }
-                let mut cell = physical_cell(
-                    record,
-                    stream,
-                    stream_name,
-                    address,
-                    xf,
-                    stored,
-                    styles,
-                    budget,
-                    None,
-                )?;
+                let mut cell =
+                    cell_sources.physical_cell(record, address, xf, stored, budget, None)?;
                 if biff2 && styles.cell_formats.is_empty() {
                     let format = (b[5] & 0x3f) as u32;
                     let custom = styles.number_formats.iter().find(|item| item.id == format);
@@ -527,14 +529,11 @@ pub(super) fn parse_sheet(
                             ..Default::default()
                         }
                     };
-                    let cell = physical_cell(
+                    let cell = cell_sources.physical_cell(
                         record,
-                        stream,
-                        stream_name,
                         address,
                         read_u16(b, at)?,
                         stored,
-                        styles,
                         budget,
                         Some(at..at + width),
                     )?;

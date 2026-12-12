@@ -164,16 +164,26 @@ fn sheet_args(sheet: Option<String>, sheet_id: Option<String>) -> Result<SheetAr
     Ok(SheetArgs { sheet, sheet_id })
 }
 
+struct SessionReaders<'a> {
+    range_reader: RangeReader<'a>,
+    find_pager: FindPager<'a>,
+    chunk_pager: ChunkPager<'a>,
+    formula_cache_pager: FormulaCachePager<'a>,
+}
+
 fn response(
     workbook: &Workbook,
-    range_reader: &mut RangeReader<'_>,
-    find_pager: &mut FindPager<'_>,
-    chunk_pager: &mut ChunkPager<'_>,
-    formula_cache_pager: &mut FormulaCachePager<'_>,
+    readers: &mut SessionReaders<'_>,
     limits: &Limits,
     include_charts: bool,
     line: &[u8],
 ) -> Result<(Vec<u8>, bool), Error> {
+    let SessionReaders {
+        range_reader,
+        find_pager,
+        chunk_pager,
+        formula_cache_pager,
+    } = readers;
     let request: Request = serde_json::from_slice(line)
         .map_err(|error| ("invalid_request".into(), error.to_string()))?;
     let result = match request {
@@ -552,10 +562,12 @@ pub fn run(
     let mut output = io::stdout().lock();
     let mut count = 0;
     let mut line = Vec::new();
-    let mut range_reader = RangeReader::new_with_options(&workbook, options);
-    let mut find_pager = FindPager::new_with_options(&workbook, options);
-    let mut chunk_pager = ChunkPager::new_with_options(&workbook, options);
-    let mut formula_cache_pager = FormulaCachePager::new(&workbook);
+    let mut readers = SessionReaders {
+        range_reader: RangeReader::new_with_options(&workbook, options),
+        find_pager: FindPager::new_with_options(&workbook, options),
+        chunk_pager: ChunkPager::new_with_options(&workbook, options),
+        formula_cache_pager: FormulaCachePager::new(&workbook),
+    };
     loop {
         line.clear();
         // Take bounds allocation even when an input line has no newline.
@@ -576,10 +588,7 @@ pub fn run(
         count += 1;
         let bytes = match response(
             &workbook,
-            &mut range_reader,
-            &mut find_pager,
-            &mut chunk_pager,
-            &mut formula_cache_pager,
+            &mut readers,
             &limits,
             options.include_charts,
             &line,

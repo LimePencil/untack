@@ -135,9 +135,13 @@ fn unknown_attribute_map_is_recoverable_through_metadata_windows() {
         .map(|i| format!(" future{i:02}=\"value{i:02}\""))
         .collect();
     let workbook = extract(&format!("<calcPr{attributes}/>"));
-    let mut request = InspectRequest::default();
-    request.preview_cells = 0;
-    request.options.object_limit = 32;
+    let mut request = InspectRequest {
+        preview_cells: 0,
+        options: QueryOptions {
+            object_limit: 32,
+            ..QueryOptions::default()
+        },
+    };
     let limits = Limits::default();
     let first = query::inspect(&workbook, &request, &limits).unwrap();
     let first = first.items.iter().find(|i| i.kind == "workbook").unwrap();
@@ -190,7 +194,9 @@ fn calculation_attribute_values_obey_retention_limits() {
         "<calcPr futureOption=\"{}\"/>",
         "x".repeat(16_384)
     ));
-    let mut limits = Limits::default();
-    limits.max_string_bytes = 8192;
+    let limits = Limits {
+        max_string_bytes: 8192,
+        ..Limits::default()
+    };
     assert!(extract_bytes(bytes, &limits).is_err());
 }

@@ -114,7 +114,9 @@ impl<'a> ChartReader<'a> {
             .ok_or_else(|| malformed("invalid Unicode copy of Cell8 chart string"))?;
         budget.string_bound(wide.len() / 2)?;
         let value = char::decode_utf16(
-            wide.chunks_exact(2)
+            wide.as_chunks::<2>()
+                .0
+                .iter()
                 .map(|pair| u16::from_le_bytes([pair[0], pair[1]])),
         )
         .collect::<Result<String, _>>()

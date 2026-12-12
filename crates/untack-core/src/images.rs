@@ -303,7 +303,7 @@ fn tiff_size(bytes: &[u8]) -> Option<(u32, u32)> {
     // here describe only the first image, so the pointer is left unread.
     let entries = &directory.get(..entries_end + 4)?[2..entries_end];
     let mut dimensions = [None, None];
-    for entry in entries.chunks_exact(12) {
+    for entry in entries.as_chunks::<12>().0 {
         let index = match read_short(entry, 0)? {
             256 => 0, // ImageWidth
             257 => 1, // ImageLength

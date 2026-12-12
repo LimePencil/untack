@@ -25,9 +25,7 @@ fn package(sheet_body: &str, metadata: &str) -> Vec<u8> {
     let files = vec![
         (
             "[Content_Types].xml",
-            format!(
-                r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/metadata.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml"/></Types>"#
-            ),
+            r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/metadata.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheetMetadata+xml"/></Types>"#.to_string(),
         ),
         (
             "_rels/.rels",
@@ -399,11 +397,15 @@ fn external_metadata_relationships_are_never_read() {
 #[test]
 fn metadata_projection_obeys_model_item_and_text_budgets() {
     let bytes = package(r#"<c r="A1" cm="1"><v>7</v></c>"#, &metadata());
-    let mut limits = Limits::default();
-    limits.max_metadata_items = 12;
+    let limits = Limits {
+        max_metadata_items: 12,
+        ..Limits::default()
+    };
     assert!(extract_bytes(bytes.clone(), &limits).is_err());
-    limits = Limits::default();
-    limits.max_string_bytes = 512;
+    let limits = Limits {
+        max_string_bytes: 512,
+        ..Limits::default()
+    };
     let bytes = change_part(
         bytes,
         "xl/rich/data.xml",

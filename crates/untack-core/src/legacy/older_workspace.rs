@@ -4,14 +4,13 @@ use super::*;
 
 pub(super) fn parse(
     records: &[Record<'_>],
-    stream: &[u8],
-    stream_name: &str,
+    streams: &WorkbookStreams<'_>,
     source: SourceFile,
     version: Version,
     budget: &mut Budget<'_>,
-    pivot_streams: Option<&BTreeMap<String, Vec<u8>>>,
     external_reference_base: usize,
 ) -> Result<Workbook, PackageError> {
+    let stream_name = streams.stream_name;
     let end = substream_end(records, 0)?;
     if end + 1 != records.len() {
         return Err(malformed("records follow older workspace EOF"));
@@ -71,9 +70,11 @@ pub(super) fn parse(
             stream_name,
             version,
             codepage,
-            &[],
-            None,
-            external_reference_base,
+            links::Scope {
+                sheet_names: &[],
+                current_sheet: None,
+                reference_base: external_reference_base,
+            },
             &mut workbook.diagnostics,
             budget,
         )?;
@@ -132,11 +133,9 @@ pub(super) fn parse(
         }
         let mut child = parse_records(
             &records[begin..=sheet_end],
-            stream,
-            stream_name,
+            streams,
             workbook.source.clone(),
             budget,
-            pivot_streams,
             Some((&name, codepage)),
             external_reference_base + workbook.external_references.len(),
         )?;

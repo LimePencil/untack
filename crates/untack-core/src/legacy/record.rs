@@ -71,7 +71,7 @@ pub(super) fn frame<'a>(
             result.len() as u64 + 1,
             limits.max_binary_records,
         )?;
-        if result.len() % 1024 == 0 {
+        if result.len().is_multiple_of(1024) {
             limits.check_processing_time(started)?;
         }
         let id = read_u16(bytes, offset)?;

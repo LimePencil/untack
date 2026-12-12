@@ -187,10 +187,10 @@ fn render_markdown(
         limits,
         start: Instant::now(),
     };
-    if let Some(id) = sheet_id {
-        if workbook.sheet_by_id(id).is_none() {
-            return Err(ExportError::UnknownSheet(id.into()));
-        }
+    if let Some(id) = sheet_id
+        && workbook.sheet_by_id(id).is_none()
+    {
+        return Err(ExportError::UnknownSheet(id.into()));
     }
     let mut output = String::new();
     let mut has_readable_sheet = false;
@@ -346,10 +346,10 @@ pub(crate) fn saved_cell_text<'a>(cell: &'a Cell, workbook: &Workbook) -> Option
     {
         return None;
     }
-    if let (Some(CellValue::Number(number)), Some(style)) = (value, cell.style.as_ref()) {
-        if let Some(date_or_time) = cell_date_or_time(*number, style, workbook) {
-            return Some(date_or_time.into());
-        }
+    if let (Some(CellValue::Number(number)), Some(style)) = (value, cell.style.as_ref())
+        && let Some(date_or_time) = cell_date_or_time(*number, style, workbook)
+    {
+        return Some(date_or_time.into());
     }
     Some(match value {
         Some(CellValue::Blank) => "".into(),

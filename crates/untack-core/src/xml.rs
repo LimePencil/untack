@@ -585,10 +585,11 @@ fn append_text(
         } else {
             node.text.push_str(text);
         }
-        if new_boundary && node.text_boundaries.capacity() == 0 {
-            if let Some(reused) = budget.recycler.boundaries.pop() {
-                node.text_boundaries = reused;
-            }
+        if new_boundary
+            && node.text_boundaries.capacity() == 0
+            && let Some(reused) = budget.recycler.boundaries.pop()
+        {
+            node.text_boundaries = reused;
         }
         if new_boundary {
             node.text_boundaries
@@ -1060,10 +1061,10 @@ fn finish_node(
         parent.has_alternate_content |=
             node.has_alternate_content || node.is(MC_NS, "AlternateContent");
         parent.retained_bytes = parent.retained_bytes.saturating_add(node.retained_bytes);
-        if parent.children.capacity() == 0 {
-            if let Some(reused) = budget.recycler.children.pop() {
-                parent.children = reused;
-            }
+        if parent.children.capacity() == 0
+            && let Some(reused) = budget.recycler.children.pop()
+        {
+            parent.children = reused;
         }
         parent.children.push(node);
     } else {
@@ -1089,7 +1090,7 @@ pub(crate) struct PlainStyledBlankSpan<'a> {
 }
 
 impl PlainStyledBlankSpan<'_> {
-    pub(crate) fn to_xml_node(&self, namespace: &str, address: CellAddress) -> XmlNode {
+    pub(crate) fn to_xml_node(self, namespace: &str, address: CellAddress) -> XmlNode {
         self.materialize(namespace, address, &mut Recycler::default())
     }
 
@@ -1177,7 +1178,7 @@ pub(crate) struct PlainStyledBlank<'a> {
 }
 
 impl PlainStyledBlank<'_> {
-    pub(crate) fn to_xml_node(&self, namespace: &str) -> XmlNode {
+    pub(crate) fn to_xml_node(self, namespace: &str) -> XmlNode {
         self.materialize(namespace, &mut Recycler::default())
     }
 
@@ -1221,10 +1222,10 @@ fn restore_plain_blanks(
     }
     let row = stack.last_mut().unwrap();
     let namespace = row.name.namespace.as_deref().unwrap();
-    if row.children.capacity() == 0 {
-        if let Some(reused) = budget.recycler.children.pop() {
-            row.children = reused;
-        }
+    if row.children.capacity() == 0
+        && let Some(reused) = budget.recycler.children.pop()
+    {
+        row.children = reused;
     }
     row.children.reserve(blanks.cell_count.saturating_add(1));
     let mut restored = 0;
@@ -1410,7 +1411,7 @@ fn checked_attributes<'a>(
 
 #[inline]
 fn start_event(events: &mut u32, budget: &Budget<'_>) -> Result<(), XmlError> {
-    if *events % 64 == 0 {
+    if (*events).is_multiple_of(64) {
         budget.elapsed()?;
     }
     *events = (*events).wrapping_add(1);
@@ -1629,10 +1630,10 @@ fn parse_xml_impl<'a, const PROJECT: bool>(
         None
     };
     let decoded = if let Some(little_endian) = utf16_little_endian {
-        if bytes.len() % 2 != 0 {
+        if !bytes.len().is_multiple_of(2) {
             return Err(XmlError::Malformed("truncated UTF-16 XML code unit".into()));
         }
-        let units = bytes[2..].chunks_exact(2).map(|pair| {
+        let units = bytes[2..].as_chunks::<2>().0.iter().map(|pair| {
             if little_endian {
                 u16::from_le_bytes([pair[0], pair[1]])
             } else {
@@ -1808,11 +1809,11 @@ fn parse_xml_impl<'a, const PROJECT: bool>(
                 let recent = recent_names.iter().any(|known| {
                     known.local_name == name.local_name && known.namespace == name.namespace
                 });
-                if let Some(ns) = name.namespace.as_ref().filter(|_| !recent) {
-                    if !namespace_uris.contains(ns) {
-                        namespace_uris.insert(ns.clone());
-                        budget.add_inventory(size_of::<String>() * 3 + ns.len() * 2)?;
-                    }
+                if let Some(ns) = name.namespace.as_ref().filter(|_| !recent)
+                    && !namespace_uris.contains(ns)
+                {
+                    namespace_uris.insert(ns.clone());
+                    budget.add_inventory(size_of::<String>() * 3 + ns.len() * 2)?;
                 }
                 if !recent {
                     if recent_names.len() == RECENT_NAMES {

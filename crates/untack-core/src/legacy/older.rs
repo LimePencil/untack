@@ -235,25 +235,25 @@ pub(super) fn parse_stream_with_pivots(
         limits.max_part_bytes,
     )?;
     let records = record::frame(stream, false, limits, started)?;
-    parse_records(
-        &records,
+    let streams = WorkbookStreams {
         stream,
         stream_name,
-        source,
-        &mut budget,
         pivot_streams,
-        None,
-        0,
-    )
+    };
+    parse_records(&records, &streams, source, &mut budget, None, 0)
+}
+
+struct WorkbookStreams<'a> {
+    stream: &'a [u8],
+    stream_name: &'a str,
+    pivot_streams: Option<&'a BTreeMap<String, Vec<u8>>>,
 }
 
 fn parse_records(
     records: &[Record<'_>],
-    stream: &[u8],
-    stream_name: &str,
+    streams: &WorkbookStreams<'_>,
     source: SourceFile,
-    mut budget: &mut Budget<'_>,
-    pivot_streams: Option<&BTreeMap<String, Vec<u8>>>,
+    budget: &mut Budget<'_>,
     raw_context: Option<(&str, CodePage)>,
     external_reference_base: usize,
 ) -> Result<Workbook, PackageError> {
@@ -273,16 +273,19 @@ fn parse_records(
     if read_u16(first.data, 2)? == 0x100 {
         return workspace::parse(
             records,
-            stream,
-            stream_name,
+            streams,
             source,
             version,
             budget,
-            pivot_streams,
             external_reference_base,
         );
     }
-    let first_end = substream_end(&records, 0)?;
+    let WorkbookStreams {
+        stream,
+        stream_name,
+        pivot_streams,
+    } = *streams;
+    let first_end = substream_end(records, 0)?;
     let global = if version.workbook() {
         if read_u16(first.data, 2)? != 5 {
             return Err(malformed("older workbook BOF is not globals"));
@@ -356,7 +359,7 @@ fn parse_records(
             _ => return Err(malformed("invalid older BIFF date system")),
         };
     }
-    workbook.styles = parse_styles(global, stream_name, version, codepage, &mut budget)?;
+    workbook.styles = parse_styles(global, stream_name, version, codepage, budget)?;
     let mut infos = Vec::new();
     if version.workbook() {
         let offsets: BTreeMap<usize, usize> = records
@@ -385,7 +388,7 @@ fn parse_records(
                 return Err(malformed("invalid older BIFF sheet visibility"));
             }
             let kind = *b.get(5).ok_or_else(|| malformed("short BOUNDSHEET"))?;
-            let (name, end) = codepage.counted(b, 6, false, &mut budget)?;
+            let (name, end) = codepage.counted(b, 6, false, budget)?;
             exact(b, end, "BOUNDSHEET")?;
             infos.push(SheetInfo {
                 name,
@@ -403,7 +406,7 @@ fn parse_records(
             if !seen.contains(&records[next].offset) {
                 return Err(malformed("unreferenced older BIFF sheet substream"));
             }
-            next = substream_end(&records, next)? + 1;
+            next = substream_end(records, next)? + 1;
         }
         if top_level != seen {
             return Err(malformed(
@@ -436,13 +439,15 @@ fn parse_records(
         stream_name,
         version,
         codepage,
-        &sheet_names,
-        // BIFF2–4 sheet streams have one document-local NAME/link table,
-        // including when embedded in BIFF4W (Excel 4 SDK chSelf encoding).
-        (!version.workbook()).then_some(0),
-        external_reference_base,
+        links::Scope {
+            sheet_names: &sheet_names,
+            // BIFF2–4 sheet streams have one document-local NAME/link table,
+            // including when embedded in BIFF4W (Excel 4 SDK chSelf encoding).
+            current_sheet: (!version.workbook()).then_some(0),
+            reference_base: external_reference_base,
+        },
         &mut workbook.diagnostics,
-        &mut budget,
+        budget,
     )?;
     workbook
         .external_references
@@ -459,7 +464,7 @@ fn parse_records(
             codepage,
             &sheet_names,
             &global_links,
-            &mut budget,
+            budget,
         )?;
         if raw_context.is_some() {
             name.scope = NameScope::Sheet {
@@ -505,7 +510,7 @@ fn parse_records(
             true,
             &mut |bytes| {
                 codepage
-                    .decode(bytes, &mut budget)
+                    .decode(bytes, budget)
                     .map_err(|error| error.to_string())
             },
         ) {
@@ -536,7 +541,7 @@ fn parse_records(
                             .extra
                             .get(at..end)
                             .ok_or_else(|| malformed("truncated older NAME UI text"))?,
-                        &mut budget,
+                        budget,
                     )?;
                     if length != 0 {
                         name.attributes
@@ -568,7 +573,7 @@ fn parse_records(
             2 => SheetVisibility::VeryHidden,
             _ => SheetVisibility::Visible,
         };
-        let end = substream_end(&records, info.record_index)?;
+        let end = substream_end(records, info.record_index)?;
         let bof = records[info.record_index];
         let subtype = read_u16(bof.data, 2)?;
         if version.workbook() {
@@ -593,11 +598,13 @@ fn parse_records(
             stream_name,
             version,
             codepage,
-            &sheet_names,
-            Some(order),
-            external_reference_base + workbook.external_references.len(),
+            links::Scope {
+                sheet_names: &sheet_names,
+                current_sheet: Some(order),
+                reference_base: external_reference_base + workbook.external_references.len(),
+            },
             &mut sheet.diagnostics,
-            &mut budget,
+            budget,
         )?;
         workbook
             .external_references
@@ -606,14 +613,18 @@ fn parse_records(
             let context = sheet_links.formula_context(&sheet_names, &names);
             worksheet::parse_sheet(
                 &records[info.record_index + 1..end],
-                stream,
-                stream_name,
-                version,
-                codepage,
+                worksheet::SheetSources {
+                    cells: super::CellSources {
+                        stream,
+                        stream_name,
+                        styles: &workbook.styles,
+                    },
+                    version,
+                    codepage,
+                },
                 &context,
-                &workbook.styles,
                 &mut sheet,
-                &mut budget,
+                budget,
                 &mut unsupported_records,
             )?;
             if version.workbook() {
@@ -623,7 +634,7 @@ fn parse_records(
                     stream_name,
                     codepage,
                     &mut sheet,
-                    &mut budget,
+                    budget,
                 )?;
             }
         }
@@ -698,7 +709,7 @@ fn parse_records(
             stream_name,
             codepage,
             &mut workbook,
-            &mut budget,
+            budget,
             pivot_streams,
         )?;
     }
@@ -707,7 +718,7 @@ fn parse_records(
         .iter()
         .flat_map(|sheet| &sheet.cells)
         .any(|cell| cell.formula.is_some());
-    let rich_coverage = super::strings::rich_coverage(&workbook, stream_name, &mut budget)?;
+    let rich_coverage = super::strings::rich_coverage(&workbook, stream_name, budget)?;
     workbook.coverage.push(rich_coverage);
     let comments = workbook
         .sheets

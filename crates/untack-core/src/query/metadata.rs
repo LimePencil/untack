@@ -360,7 +360,7 @@ fn add_extension_content(
         })
     };
     if let Some((cache, key)) = index_to_build {
-        cache.build(key, page, &included)?;
+        cache.build(key, page, included)?;
         if !cache.spans.is_empty() {
             return cache.add(page);
         }

@@ -1114,6 +1114,11 @@ fn discarded_physical_cells_use_the_same_caps_as_retained_evidence() {
         }],
         ..Default::default()
     };
+    let sources = CellSources {
+        stream: &stream,
+        stream_name: "Workbook",
+        styles: &styles,
+    };
     let run = |limits: &Limits, discard, range: Option<Range<usize>>| {
         let mut budget = Budget {
             limits,
@@ -1123,20 +1128,18 @@ fn discarded_physical_cells_use_the_same_caps_as_retained_evidence() {
             metadata_items: 0,
         };
         let result = if discard {
-            charge_discarded_cell(record, &stream, "Workbook", 0, &styles, &mut budget, range)
+            sources.charge_discarded_cell(record, 0, &mut budget, range)
         } else {
-            physical_cell(
-                record,
-                &stream,
-                "Workbook",
-                "A1".parse().unwrap(),
-                0,
-                StoredCell::default(),
-                &styles,
-                &mut budget,
-                range,
-            )
-            .map(|_| ())
+            sources
+                .physical_cell(
+                    record,
+                    "A1".parse().unwrap(),
+                    0,
+                    StoredCell::default(),
+                    &mut budget,
+                    range,
+                )
+                .map(|_| ())
         };
         (
             result.map_err(|error| error.to_string()),

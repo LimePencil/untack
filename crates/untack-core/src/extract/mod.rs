@@ -1041,20 +1041,19 @@ fn extract_content_package(
         content.report.backend.push_str("-saved-values");
     }
     workbook.extractor.backend = copied(&content.report.backend, budget)?;
-    if content.report.omitted_blank_cells != 0 {
-        if let Some(coverage) = workbook
+    if content.report.omitted_blank_cells != 0
+        && let Some(coverage) = workbook
             .coverage
             .iter_mut()
             .find(|item| item.feature == "cells")
-        {
-            coverage.detail = Some(copied(
-                &format!(
-                    "Saved-content projection; {} simple blank cell records omitted. Use canonical extraction to inspect every stored record.",
-                    content.report.omitted_blank_cells
-                ),
-                budget,
-            )?);
-        }
+    {
+        coverage.detail = Some(copied(
+            &format!(
+                "Saved-content projection; {} simple blank cell records omitted. Use canonical extraction to inspect every stored record.",
+                content.report.omitted_blank_cells
+            ),
+            budget,
+        )?);
     }
     content.report.total_micros = crate::content::micros(budget.started);
     Ok(crate::content::ContentWorkbook {
@@ -1474,9 +1473,11 @@ fn extract_package(
                 match worksheet::parse_sheet(
                     package,
                     &mut sheet,
-                    &strings,
-                    &workbook_styles,
-                    &workbook.source.sha256,
+                    worksheet::WorkbookInputs {
+                        strings: &strings,
+                        workbook_styles: &workbook_styles,
+                        hash: &workbook.source.sha256,
+                    },
                     budget,
                     sheet_features,
                     content.as_deref_mut(),
@@ -1784,10 +1785,12 @@ fn extract_package(
     workbook.package_parts = inventory::inventory_package(
         package,
         &supported,
-        &inventoried_worksheets,
-        observed_worksheets,
-        &unavailable_sheet_parts,
-        &unselected_sheet_parts,
+        inventory::WorksheetInventory {
+            inventoried: &inventoried_worksheets,
+            observed: observed_worksheets,
+            unavailable: &unavailable_sheet_parts,
+            unselected: &unselected_sheet_parts,
+        },
         budget,
         &mut features,
         &mut workbook,

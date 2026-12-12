@@ -592,7 +592,9 @@ fn parse_ext_rst(
         return Ok(None);
     };
     let utf16 = raw_text
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|unit| u16::from_le_bytes([unit[0], unit[1]]))
         .collect::<Vec<_>>();
     let Ok(text) = String::from_utf16(&utf16) else {
@@ -636,7 +638,7 @@ fn parse_ext_rst(
     };
     let mut mappings = Vec::with_capacity(count);
     let mut sum = 0usize;
-    for raw in raw_runs.chunks_exact(6) {
+    for raw in raw_runs.as_chunks::<6>().0 {
         budget.time()?;
         let first = read_u16(raw, 0)? as usize;
         let base = read_u16(raw, 2)? as usize;
@@ -738,7 +740,7 @@ pub(super) fn number_format(
         .ok_or_else(|| malformed("short BIFF8 FORMAT string header"))?;
     let character_bytes = &bytes[3..];
     let width = if flags & 1 != 0 { 2 } else { 1 };
-    if character_bytes.len() % width != 0 {
+    if !character_bytes.len().is_multiple_of(width) {
         return Err(malformed("BIFF8 FORMAT is missing a UTF-16 high byte"));
     }
     let actual_units = character_bytes.len() / width;
@@ -839,7 +841,7 @@ pub(super) fn format_runs(
     stream_name: &str,
     budget: &mut Budget<'_>,
 ) -> Result<Option<RichText>, PackageError> {
-    if !matches!(stride, 4 | 8) || formatting.len() % stride != 0 {
+    if !matches!(stride, 4 | 8) || !formatting.len().is_multiple_of(stride) {
         return Ok(None);
     }
     let mut starts = Vec::new();
@@ -958,7 +960,7 @@ pub(super) fn older_rich_text(
     budget: &mut Budget<'_>,
 ) -> Result<(Option<RichText>, bool), PackageError> {
     let mut expanded = Vec::with_capacity(formatting.len() * 2);
-    for run in formatting.chunks_exact(2) {
+    for run in formatting.as_chunks::<2>().0 {
         expanded.extend(u16::from(run[0]).to_le_bytes());
         expanded.extend(u16::from(run[1]).to_le_bytes());
     }

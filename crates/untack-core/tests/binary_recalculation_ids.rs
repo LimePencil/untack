@@ -138,7 +138,10 @@ fn truncated_oversized_and_wrong_embedded_identifiers_are_rejected_only_in_globa
             for length in (0..size).chain([size + 1]) {
                 let raw = record(id, &vec![0; length]);
                 assert!(matches!(
-                    extract_bytes(workbook(version, &[raw.clone()], &[]), &Limits::default()),
+                    extract_bytes(
+                        workbook(version, std::slice::from_ref(&raw), &[]),
+                        &Limits::default()
+                    ),
                     Err(PackageError::MalformedPackage(_))
                 ));
                 assert!(

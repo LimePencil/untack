@@ -72,8 +72,10 @@ fn metadata_and_text_limits_bound_rules_without_counting_covered_cells() {
     let bytes = package(
         r#"<dataValidations count="1"><dataValidation type="whole" sqref="A1:XFD1048576"><formula1>1</formula1></dataValidation></dataValidations>"#,
     );
-    let mut limits = Limits::default();
-    limits.max_metadata_items = 0;
+    let mut limits = Limits {
+        max_metadata_items: 0,
+        ..Limits::default()
+    };
     assert!(
         extract_bytes(bytes.clone(), &limits)
             .unwrap_err()

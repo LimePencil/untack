@@ -273,9 +273,7 @@ fn pivot_items_share_the_global_metadata_and_text_budgets() {
 
 #[test]
 fn cache_record_streaming_preserves_selected_compatibility_order_and_namespaces() {
-    let records = format!(
-        r#"<r><n v="1"/></r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="foreign" xmlns:foreign="urn:not-supported"><r><n v="99"/></r></mc:Choice><mc:Fallback><r><n v="2"/></r></mc:Fallback></mc:AlternateContent><r><n v="3"/><fake:n xmlns:fake="urn:foreign" v="7"/></r>"#
-    );
+    let records = r#"<r><n v="1"/></r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="foreign" xmlns:foreign="urn:not-supported"><r><n v="99"/></r></mc:Choice><mc:Fallback><r><n v="2"/></r></mc:Fallback></mc:AlternateContent><r><n v="3"/><fake:n xmlns:fake="urn:foreign" v="7"/></r>"#.to_string();
     let workbook = extract_bytes(
         package(r#"<worksheetSource name="A"/>"#, &records, "1"),
         &Limits::default(),

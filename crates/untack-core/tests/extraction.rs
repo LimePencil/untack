@@ -303,24 +303,30 @@ fn damaged_missing_and_resource_exhausted_inputs_fail_explicitly() {
             "{name}"
         );
     }
-    let mut limits = Limits::default();
-    limits.max_string_bytes = 1024;
+    let limits = Limits {
+        max_string_bytes: 1024,
+        ..Limits::default()
+    };
     assert!(
         extract_path(fixture("limit-text"), &limits)
             .unwrap_err()
             .to_string()
             .contains("limit")
     );
-    limits = Limits::default();
-    limits.max_cells = 1;
+    let limits = Limits {
+        max_cells: 1,
+        ..Limits::default()
+    };
     assert!(
         extract_path(fixture("sparse-bounds"), &limits)
             .unwrap_err()
             .to_string()
             .contains("cells")
     );
-    limits = Limits::default();
-    limits.max_shared_strings = 0;
+    let limits = Limits {
+        max_shared_strings: 0,
+        ..Limits::default()
+    };
     assert!(
         extract_path(fixture("cell-semantics"), &limits)
             .unwrap_err()
@@ -369,8 +375,10 @@ fn repeated_shared_text_is_charged_for_each_retained_copy() {
             &format!("<sheetData><row r=\"100\">{cells}</row>"),
         )
     });
-    let mut limits = Limits::default();
-    limits.max_decoded_text_bytes = 20_000;
+    let limits = Limits {
+        max_decoded_text_bytes: 20_000,
+        ..Limits::default()
+    };
     // The original shared-string table and all its normal metadata fit. Only
     // retained repetitions cross the limit; cell and XML node counts still fit.
     assert!(extract_path(fixture("cell-semantics"), &limits).is_ok());

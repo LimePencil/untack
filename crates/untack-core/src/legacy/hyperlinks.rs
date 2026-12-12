@@ -234,14 +234,16 @@ impl<'a> Reader<'a> {
 }
 
 fn unicode(bytes: &[u8], budget: &mut Budget<'_>) -> Result<String, PackageError> {
-    if bytes.len() % 2 != 0 {
+    if !bytes.len().is_multiple_of(2) {
         return Err(malformed("odd hyperlink Unicode byte length"));
     }
     budget.string_bound(bytes.len() / 2)?;
     let mut text = String::new();
     for character in char::decode_utf16(
         bytes
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| u16::from_le_bytes([b[0], b[1]])),
     ) {
         let character = character.map_err(|_| malformed("invalid hyperlink UTF-16"))?;
@@ -323,12 +325,14 @@ fn parse_hlink(
                     let size = reader.u32()? as usize;
                     budget.string_bound(size / 2)?;
                     let data = reader.take(size)?;
-                    if size % 2 != 0 {
+                    if !size.is_multiple_of(2) {
                         return Err(malformed("odd URL moniker byte length"));
                     }
                     let end = data
-                        .chunks_exact(2)
-                        .position(|b| b == [0, 0])
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .position(|b| *b == [0, 0])
                         .ok_or_else(|| malformed("unterminated URL moniker"))?;
                     let end = (end + 1) * 2;
                     let tail = &data[end..];
@@ -806,8 +810,10 @@ mod tests {
 
     #[test]
     fn text_count_and_parent_prefix_limits_are_enforced_before_expansion() {
-        let mut limits = Limits::default();
-        limits.max_string_bytes = 16;
+        let mut limits = Limits {
+            max_string_bytes: 16,
+            ..Limits::default()
+        };
         assert!(parse_hlink(&file(b"x", None, u16::MAX), false, &mut budget(&limits)).is_err());
         let mut text = header(0x10, false);
         text.extend(string("😀😀😀😀😀"));

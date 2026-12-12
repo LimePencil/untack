@@ -28,7 +28,9 @@ fn text(
         .get(*at..end)
         .ok_or_else(|| malformed("truncated AutoFilter string"))?;
     let units: Vec<_> = if wide {
-        data.chunks_exact(2)
+        data.as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| u16::from_le_bytes([b[0], b[1]]))
             .collect()
     } else {
@@ -109,7 +111,7 @@ pub(super) fn decode(
             // Top N's operand bytes are undefined, even when they resemble
             // string operands. Do not consume invented trailing strings.
             if flags & 0x10 == 0 {
-                for operand in bytes[4..24].chunks_exact(10) {
+                for operand in bytes[4..24].as_chunks::<10>().0 {
                     budget.metadata_item()?;
                     let value_type = operand[0];
                     let mut item = BinaryFilterOperand {

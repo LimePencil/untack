@@ -754,7 +754,7 @@ fn parse_stream_with_pivots(
                 if b.len() != 2 + n * 6 {
                     return Err(malformed("invalid EXTERNSHEET length"));
                 }
-                for x in b[2..].chunks_exact(6) {
+                for x in b[2..].as_chunks::<6>().0 {
                     budget.metadata_item()?;
                     let saved_book = read_u16(x, 0)?;
                     let supbook = usize::from(saved_book);
@@ -862,15 +862,14 @@ fn parse_stream_with_pivots(
     }
     let sheet_names = infos.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
     for (prefix, link) in external_sheet_prefixes.iter_mut().zip(&local_sheet_links) {
-        if let Some((first, last)) = link.ordinary_span() {
-            if [first, last].iter().all(|index| {
+        if let Some((first, last)) = link.ordinary_span()
+            && [first, last].iter().all(|index| {
                 infos
                     .get(*index as usize)
                     .is_some_and(|info| matches!(info.kind, 0 | 1))
-            }) {
-                *prefix =
-                    external::local_sheet_span_prefix(&sheet_names, first, last, &mut budget)?;
-            }
+            })
+        {
+            *prefix = external::local_sheet_span_prefix(&sheet_names, first, last, &mut budget)?;
         }
     }
     // Defined-name token streams remain exact binary evidence even where the
@@ -1933,45 +1932,49 @@ fn physical_cell_bytes<'a>(
     Ok((raw, raw_offset))
 }
 
-fn charge_discarded_cell(
-    record: Record<'_>,
-    stream: &[u8],
-    stream_name: &str,
-    xf: u16,
-    styles: &Styles,
-    budget: &mut Budget<'_>,
-    local_range: Option<Range<usize>>,
-) -> Result<(), PackageError> {
-    let (raw, _) = physical_cell_bytes(record, stream, budget, local_range)?;
-    budget.charge_hex(raw)?;
-    charged_number_format(xf, styles, budget)?;
-    budget.text(stream_name)
+struct CellSources<'a> {
+    stream: &'a [u8],
+    stream_name: &'a str,
+    styles: &'a Styles,
 }
 
-fn physical_cell(
-    record: Record<'_>,
-    stream: &[u8],
-    stream_name: &str,
-    address: CellAddress,
-    xf: u16,
-    stored: StoredCell,
-    styles: &Styles,
-    budget: &mut Budget<'_>,
-    local_range: Option<std::ops::Range<usize>>,
-) -> Result<Cell, PackageError> {
-    let (raw, raw_offset) = physical_cell_bytes(record, stream, budget, local_range)?;
-    let raw_hex = budget.hex(raw)?;
-    let mut cell = Cell::new(address, stored);
-    cell.style = Some(style(xf, styles, budget)?);
-    budget.text(stream_name)?;
-    cell.binary_source = Some(Box::new(BinaryRecordEvidence {
-        stream: stream_name.into(),
-        offset: record.offset as u64,
-        record_id: record.id,
-        raw_hex,
-        raw_offset,
-    }));
-    Ok(cell)
+impl CellSources<'_> {
+    fn charge_discarded_cell(
+        &self,
+        record: Record<'_>,
+        xf: u16,
+        budget: &mut Budget<'_>,
+        local_range: Option<Range<usize>>,
+    ) -> Result<(), PackageError> {
+        let (raw, _) = physical_cell_bytes(record, self.stream, budget, local_range)?;
+        budget.charge_hex(raw)?;
+        charged_number_format(xf, self.styles, budget)?;
+        budget.text(self.stream_name)
+    }
+
+    fn physical_cell(
+        &self,
+        record: Record<'_>,
+        address: CellAddress,
+        xf: u16,
+        stored: StoredCell,
+        budget: &mut Budget<'_>,
+        local_range: Option<Range<usize>>,
+    ) -> Result<Cell, PackageError> {
+        let (raw, raw_offset) = physical_cell_bytes(record, self.stream, budget, local_range)?;
+        let raw_hex = budget.hex(raw)?;
+        let mut cell = Cell::new(address, stored);
+        cell.style = Some(style(xf, self.styles, budget)?);
+        budget.text(self.stream_name)?;
+        cell.binary_source = Some(Box::new(BinaryRecordEvidence {
+            stream: self.stream_name.into(),
+            offset: record.offset as u64,
+            record_id: record.id,
+            raw_hex,
+            raw_offset,
+        }));
+        Ok(cell)
+    }
 }
 
 fn coordinate(bytes: &[u8], cell8: bool) -> Result<(CellAddress, u16, usize), PackageError> {

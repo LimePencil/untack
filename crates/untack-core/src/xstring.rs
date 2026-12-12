@@ -40,14 +40,13 @@ pub(crate) fn decode_with_status(text: &str) -> (String, bool) {
         let rest = &text[offset..];
         if let Some(first) = unit(rest.as_bytes()) {
             if (0xD800..=0xDBFF).contains(&first) {
-                if let Some(second) = unit(&rest.as_bytes()[7..]) {
-                    if (0xDC00..=0xDFFF).contains(&second) {
-                        let scalar =
-                            0x10000 + ((first as u32 - 0xD800) << 10) + second as u32 - 0xDC00;
-                        result.push(char::from_u32(scalar).unwrap());
-                        offset += 14;
-                        continue;
-                    }
+                if let Some(second) = unit(&rest.as_bytes()[7..])
+                    && (0xDC00..=0xDFFF).contains(&second)
+                {
+                    let scalar = 0x10000 + ((first as u32 - 0xD800) << 10) + second as u32 - 0xDC00;
+                    result.push(char::from_u32(scalar).unwrap());
+                    offset += 14;
+                    continue;
                 }
             } else if let Some(ch) = char::from_u32(first as u32) {
                 result.push(ch);

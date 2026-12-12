@@ -3,50 +3,6 @@
 
 use super::{inventory::inventory_xml, *};
 
-#[cfg(test)]
-mod text_tests {
-    use super::*;
-
-    #[test]
-    fn decoded_attribute_keys_and_values_share_exact_text_budget() {
-        let limits = Limits::default();
-        let document = parse_xml(
-            format!(r#"<cacheField xmlns="{SPREADSHEET_NS}" name="_x0041_" caption="" formula="_x000A_" propertyName="plain"/>"#).as_bytes(),
-            &limits,
-        ).unwrap();
-        let mut budget = Budget::new(&limits, Instant::now());
-        let mut decoded = 0;
-        let field = cache_field(&document.root, 0, &mut decoded, &mut budget).unwrap();
-        assert_eq!(decoded, 2);
-        let expected = field
-            .attributes
-            .iter()
-            .chain(field.decoded_attributes.iter())
-            .map(|(key, value)| key.len() + value.len())
-            .sum::<usize>()
-            + field.name.as_ref().unwrap().len()
-            + field.caption.as_ref().unwrap().len()
-            + field.formula.as_ref().unwrap().len();
-        assert_eq!(budget.decoded_text, expected as u64);
-        for (allowance, succeeds) in [(expected as u64, true), (expected as u64 - 1, false)] {
-            let limits = Limits {
-                max_decoded_text_bytes: allowance,
-                ..Limits::default()
-            };
-            let result = cache_field(
-                &document.root,
-                0,
-                &mut 0,
-                &mut Budget::new(&limits, Instant::now()),
-            );
-            assert_eq!(result.is_ok(), succeeds);
-            if let Err(error) = result {
-                assert!(error.to_string().contains("decoded model text bytes"));
-            }
-        }
-    }
-}
-
 fn index(index: usize) -> Result<u32, PackageError> {
     u32::try_from(index).map_err(|_| malformed("pivot collection index overflow"))
 }
@@ -220,10 +176,10 @@ fn source(node: &XmlNode, budget: &mut Budget<'_>) -> Result<PivotCacheSource, P
         })
         .transpose()?;
     let mut extras = other_children(node, &["worksheetSource"], budget)?;
-    if let Some(worksheet) = singleton(node, "worksheetSource")? {
-        if !worksheet.children.is_empty() {
-            extras.push(metadata(worksheet, budget)?);
-        }
+    if let Some(worksheet) = singleton(node, "worksheetSource")?
+        && !worksheet.children.is_empty()
+    {
+        extras.push(metadata(worksheet, budget)?);
     }
     Ok(PivotCacheSource {
         source_type: copied_option(node.attr("type"), budget)?,
@@ -415,10 +371,10 @@ fn parse_cache(
     supported.insert(part.to_owned());
     mark(features, "pivot_structures", part, false);
     let mut extras = other_children(root, &["cacheSource", "cacheFields"], budget)?;
-    if let Some(collection) = field_collection {
-        if let Some(extra) = collection_extras(collection, "cacheField", |_| false, budget)? {
-            extras.push(extra);
-        }
+    if let Some(collection) = field_collection
+        && let Some(extra) = collection_extras(collection, "cacheField", |_| false, budget)?
+    {
+        extras.push(extra);
     }
     Ok(PivotCache {
         cache_id: uint(required_attr(registration, "cacheId")?, "pivot cacheId")?,
@@ -460,12 +416,11 @@ fn field(
         }
     }
     let mut extras = other_children(node, &["items"], budget)?;
-    if let Some(collection) = collection {
-        if let Some(extra) =
+    if let Some(collection) = collection
+        && let Some(extra) =
             collection_extras(collection, "item", |item| !item.children.is_empty(), budget)?
-        {
-            extras.push(extra);
-        }
+    {
+        extras.push(extra);
     }
     Ok(PivotField {
         index: index(position)?,
@@ -723,4 +678,48 @@ pub(super) fn extract_workbook(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod text_tests {
+    use super::*;
+
+    #[test]
+    fn decoded_attribute_keys_and_values_share_exact_text_budget() {
+        let limits = Limits::default();
+        let document = parse_xml(
+            format!(r#"<cacheField xmlns="{SPREADSHEET_NS}" name="_x0041_" caption="" formula="_x000A_" propertyName="plain"/>"#).as_bytes(),
+            &limits,
+        ).unwrap();
+        let mut budget = Budget::new(&limits, Instant::now());
+        let mut decoded = 0;
+        let field = cache_field(&document.root, 0, &mut decoded, &mut budget).unwrap();
+        assert_eq!(decoded, 2);
+        let expected = field
+            .attributes
+            .iter()
+            .chain(field.decoded_attributes.iter())
+            .map(|(key, value)| key.len() + value.len())
+            .sum::<usize>()
+            + field.name.as_ref().unwrap().len()
+            + field.caption.as_ref().unwrap().len()
+            + field.formula.as_ref().unwrap().len();
+        assert_eq!(budget.decoded_text, expected as u64);
+        for (allowance, succeeds) in [(expected as u64, true), (expected as u64 - 1, false)] {
+            let limits = Limits {
+                max_decoded_text_bytes: allowance,
+                ..Limits::default()
+            };
+            let result = cache_field(
+                &document.root,
+                0,
+                &mut 0,
+                &mut Budget::new(&limits, Instant::now()),
+            );
+            assert_eq!(result.is_ok(), succeeds);
+            if let Err(error) = result {
+                assert!(error.to_string().contains("decoded model text bytes"));
+            }
+        }
+    }
 }

@@ -24,6 +24,8 @@ jobs:
         run: |
           rustup toolchain install --no-self-update
           rustup target add wasm32-wasip1
+      - name: Lint WASI-specific code
+        run: cargo clippy --workspace --locked --all-features --target wasm32-wasip1 -- -D warnings
       - name: Build the WASI CLI and Node.js module
         run: python scripts/build_wasm.py
       - name: Package and verify the WASI archive

@@ -303,8 +303,7 @@ fn stored_biff_xf_records_consume_the_metadata_allowance() {
             ..Limits::default()
         };
         let error = extract_bytes(source.clone(), &limits)
-            .err()
-            .expect("retained XF must use the metadata allowance");
+            .expect_err("retained XF must use the metadata allowance");
         let PackageError::Limit(limit) = error else {
             panic!("unexpected style budget error {error}");
         };
@@ -443,7 +442,7 @@ fn native_memory_n_names_keep_full_payloads_and_unresolved_reference_context() {
     for class in [0x2e, 0x2f, 0x4e, 0x4f, 0x6e, 0x6f] {
         let tokens = [class, 0xff, 0xff, 0x1e, 7, 0];
         let original = defined_name_record("Count", &tokens, true);
-        let result = parse(&workbook(true, &[original.clone()], &[vec![]])).unwrap();
+        let result = parse(&workbook(true, std::slice::from_ref(&original), &[vec![]])).unwrap();
         let name = &result.defined_names[0];
         assert_eq!(name.name, "Count");
         assert!(name.definition.is_empty());

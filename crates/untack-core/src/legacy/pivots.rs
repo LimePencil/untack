@@ -73,7 +73,9 @@ fn no_count_string(
         .ok_or_else(|| malformed("truncated pivot Unicode text"))?;
     *at += length;
     let units: Vec<u16> = if wide {
-        text.chunks_exact(2)
+        text.as_chunks::<2>()
+            .0
+            .iter()
             .map(|b| u16::from_le_bytes([b[0], b[1]]))
             .collect()
     } else {
@@ -408,8 +410,8 @@ fn record_metadata(
             metadata_field(&mut fields, "subtotal_flags", read_u16(b, 4)?, budget)?;
             metadata_field(&mut fields, "item_count", read_u16(b, 6)?, budget)?;
         }
-        0x00f5 if matches!(dialect, Dialect::Biff8) && b.len() % 2 == 0 => {
-            for (index, item) in b.chunks_exact(2).enumerate() {
+        0x00f5 if matches!(dialect, Dialect::Biff8) && b.len().is_multiple_of(2) => {
+            for (index, item) in b.as_chunks::<2>().0.iter().enumerate() {
                 metadata_field(
                     &mut fields,
                     &format!("item_index.{index}"),
@@ -481,7 +483,7 @@ fn layout_lines(
     let width = 8 + field_count * index_width;
     // SXLIItem.isxviMac is the displayed count; the physical array always has
     // the axis's field count entries, including undefined grand-total entries.
-    if record.data.len() % width != 0 {
+    if !record.data.len().is_multiple_of(width) {
         return Ok(());
     }
     for (index, b) in record.data.chunks_exact(width).enumerate() {
@@ -604,7 +606,7 @@ fn extract_sheet_dialect(
                 } else {
                     &mut table.column_fields
                 };
-                for value in b.chunks_exact(2) {
+                for value in b.as_chunks::<2>().0 {
                     budget.metadata_item()?;
                     target.push(i16::from_le_bytes([value[0], value[1]]));
                 }

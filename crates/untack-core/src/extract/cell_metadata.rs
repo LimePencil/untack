@@ -214,11 +214,15 @@ fn future_block(
     })
 }
 
+struct MetadataSource<'a> {
+    source: &'a str,
+    part: &'a str,
+    rel: &'a Relationship,
+}
+
 fn metadata_part(
     document: &XmlDocument,
-    source: &str,
-    part: &str,
-    rel: &Relationship,
+    MetadataSource { source, part, rel }: MetadataSource<'_>,
     workbook: &mut Workbook,
     budget: &mut Budget<'_>,
     features: &mut Features,
@@ -349,9 +353,7 @@ fn metadata_part(
 
 fn rich_part(
     document: &XmlDocument,
-    source: &str,
-    part: &str,
-    rel: &Relationship,
+    MetadataSource { source, part, rel }: MetadataSource<'_>,
     package: &Package,
     workbook: &mut Workbook,
     budget: &mut Budget<'_>,
@@ -726,13 +728,16 @@ pub(super) fn extract_workbook(
             continue;
         }
         let document = xml_part(package, part, budget)?;
+        let origin = MetadataSource {
+            source: &source,
+            part,
+            rel: &rel,
+        };
         if feature == "cell_metadata" {
-            let parsed = metadata_part(&document, &source, part, &rel, workbook, budget, features)?;
+            let parsed = metadata_part(&document, origin, workbook, budget, features)?;
             workbook.cell_metadata.push(parsed);
         } else {
-            let parsed = rich_part(
-                &document, &source, part, &rel, package, workbook, budget, features,
-            )?;
+            let parsed = rich_part(&document, origin, package, workbook, budget, features)?;
             workbook.rich_value_parts.push(parsed);
         }
         supported.insert(part.to_owned());

@@ -1271,7 +1271,7 @@ fn check_repeated_bounded_query_with_globals(globals: Vec<Vec<u8>>, tokens: &[u8
     let workbook = parse(&cell8_stream(
         globals.clone(),
         vec![
-            native_formula(&tokens, 0, &[]),
+            native_formula(tokens, 0, &[]),
             row_repeat(1, 2),
             row_repeat(2, 4),
         ],
@@ -1296,7 +1296,7 @@ fn check_repeated_bounded_query_with_globals(globals: Vec<Vec<u8>>, tokens: &[u8
         let page = query::find(&workbook, &request, &limits).unwrap();
         assert_eq!(page.total_items, 4);
         assert!(page.items.len() <= 1);
-        assert!(serde_json::to_vec(&page).unwrap().len() + 1 <= 8192);
+        assert!(serde_json::to_vec(&page).unwrap().len() < 8192);
         for item in &page.items {
             addresses.push(item.source.range.unwrap().to_string());
         }
@@ -1333,7 +1333,7 @@ fn check_repeated_bounded_query_with_globals(globals: Vec<Vec<u8>>, tokens: &[u8
         for _ in 0..16 {
             let page = query::read(&workbook, &request, &limits).unwrap();
             assert!(page.items.len() <= 1);
-            assert!(serde_json::to_vec(&page).unwrap().len() + 1 <= 8192);
+            assert!(serde_json::to_vec(&page).unwrap().len() < 8192);
             for item in page.items.iter().filter(|item| item.kind == "cell") {
                 let address = item.source.range.unwrap().to_string();
                 seen.push(address.clone());
@@ -1577,13 +1577,10 @@ fn check_repeated_query_evidence_with_globals(
     };
     let workbook = parse(&cell8_stream(
         globals.clone(),
-        vec![native_formula(&tokens, 0, &[]), row_repeat(1, 2)],
+        vec![native_formula(tokens, 0, &[]), row_repeat(1, 2)],
     ));
     let sheet = &workbook.sheets[0];
-    let source_only = parse(&cell8_stream(
-        globals,
-        vec![native_formula(&tokens, 0, &[])],
-    ));
+    let source_only = parse(&cell8_stream(globals, vec![native_formula(tokens, 0, &[])]));
     assert_eq!(sheet.cells[0], source_only.sheets[0].cells[0]);
     let limits = Limits::default();
     let mut request = FindRequest {
@@ -1638,7 +1635,7 @@ fn check_repeated_query_evidence_with_globals(
     );
     assert_eq!(
         item.data["formula"]["attributes"]["binary_tokens_hex"],
-        hex::encode(&tokens)
+        hex::encode(tokens)
     );
     let expected_source = SourceRef {
         file_hash: workbook.source.sha256.clone(),
@@ -1704,7 +1701,7 @@ fn cell8_repeated_text_provenance_is_budgeted_before_cloning() {
     function.extend([0x21, 24, 0]);
     let mut annotated_missing = ordinary.clone();
     annotated_missing.extend([0x19, 0x10, 0, 0, 0x16, 0x22, 2, 4, 0]);
-    let control = native_control_formula(1, &[0x1d, 1], &[ordinary.clone()]);
+    let control = native_control_formula(1, &[0x1d, 1], std::slice::from_ref(&ordinary));
     let range = native_range(&ordinary, &native_reference(1, 0xc001));
     let union = native_reference_operator(&ordinary, &native_reference(1, 0xc001), 0x10);
     let intersection = native_reference_operator(&ordinary, &native_reference(1, 0xc001), 0x0f);

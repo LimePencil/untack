@@ -424,7 +424,7 @@ fn table_memory_window_includes_the_following_wrapper_in_extended_records() {
         payload.extend(((following_tokens - 8) as u32).to_le_bytes());
         payload.extend(vec![0; following_tokens - 8]);
         let raw = record(0xb00b, &payload);
-        let book = parse(workbook(0x1001, &[raw.clone()], &[]));
+        let book = parse(workbook(0x1001, std::slice::from_ref(&raw), &[]));
         assert_eq!(
             expression(&book, 0),
             (following_tokens == 65533).then_some("$A$1:$A$2")

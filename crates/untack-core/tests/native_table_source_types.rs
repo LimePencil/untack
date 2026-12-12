@@ -37,14 +37,17 @@ fn native_table_source_labels_preserve_payload_words_and_both_header_widths() {
             let encoded = record(0xb005, &payload);
             let header_size = if extended { 6 } else { 4 };
             assert_eq!(encoded.len(), payload.len() + header_size);
-            let bytes = workbook(0x1001, &[encoded.clone()], &[]);
+            let bytes = workbook(0x1001, std::slice::from_ref(&encoded), &[]);
             let model = parse(bytes.clone());
             let item = &model.native_table_records[0];
             assert_eq!(
                 item.fields,
                 payload[..64]
-                    .chunks_exact(4)
-                    .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .copied()
+                    .map(u32::from_le_bytes)
                     .collect::<Vec<_>>()
             );
             let named = item.definition_properties.as_ref().unwrap();
@@ -196,7 +199,7 @@ fn source_type_labels_are_recoverable_through_bounded_inspect_and_read_windows()
                 };
                 assert!(page.items.len() <= 1);
                 assert!(
-                    serde_json::to_vec(&page).unwrap().len() as u64 + 1 <= options.max_output_bytes
+                    (serde_json::to_vec(&page).unwrap().len() as u64) < options.max_output_bytes
                 );
                 records.extend(
                     page.items
@@ -259,7 +262,11 @@ fn source_type_labels_add_no_resource_charge_or_content_behavior() {
     let number = record(0x203, &number);
     let mut unknown = definition();
     unknown[16..20].copy_from_slice(&4u32.to_le_bytes());
-    let control_bytes = workbook(0x1001, &[record(0xb005, &unknown)], &[number.clone()]);
+    let control_bytes = workbook(
+        0x1001,
+        &[record(0xb005, &unknown)],
+        std::slice::from_ref(&number),
+    );
     let exact_text = minimum_budget(&control_bytes, |value| Limits {
         max_decoded_text_bytes: value,
         ..Limits::default()
@@ -311,7 +318,11 @@ fn source_type_labels_add_no_resource_charge_or_content_behavior() {
     for code in 0..4u32 {
         let mut payload = definition();
         payload[16..20].copy_from_slice(&code.to_le_bytes());
-        let bytes = workbook(0x1001, &[record(0xb005, &payload)], &[number.clone()]);
+        let bytes = workbook(
+            0x1001,
+            &[record(0xb005, &payload)],
+            std::slice::from_ref(&number),
+        );
         // The same exact limits as an unknown code suffice for every annotation.
         let model = extract_bytes(bytes.clone(), &limits).unwrap();
         assert!(

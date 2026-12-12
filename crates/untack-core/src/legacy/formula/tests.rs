@@ -15,7 +15,9 @@ fn decoded(tokens: &[u8], cell8: bool) -> Result<String, String> {
 }
 fn from_hex(hex: &str) -> Vec<u8> {
     hex.as_bytes()
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|bytes| u8::from_str_radix(std::str::from_utf8(bytes).unwrap(), 16).unwrap())
         .collect()
 }
@@ -305,7 +307,7 @@ fn biff_references_keep_independent_absolute_flags_and_class_bits() {
 #[test]
 fn biff_relative_offset_references_wrap_on_the_biff_grid() {
     assert_eq!(decoded(&from_hex("4cfffffec0"), false).unwrap(), "C9");
-    assert_eq!(
+    assert!(
         decode(
             &from_hex("4cffffffffff"),
             false,
@@ -314,8 +316,7 @@ fn biff_relative_offset_references_wrap_on_the_biff_grid() {
             &[],
             &[]
         )
-        .is_err(),
-        true
+        .is_err()
     );
     assert_eq!(
         decode(
@@ -3982,7 +3983,7 @@ fn native_memory_n_keeps_dialect_mode_and_conversion_limits() {
         assert!(decode_mode(&tokens, &[], &context(true), mode).is_err());
     }
     for count in [4095, 4096] {
-        let tokens = [vec![0x2e, 0xff, 0xff].repeat(count), int(7)].concat();
+        let tokens = [[0x2e, 0xff, 0xff].repeat(count), int(7)].concat();
         let result = decode_with_context(&tokens, &[], &context(true)).unwrap();
         assert_eq!(result.expression, "7");
         assert_eq!(result.ordinary_repeat_text, count == 4095);

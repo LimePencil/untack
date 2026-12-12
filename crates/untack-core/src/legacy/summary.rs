@@ -49,13 +49,13 @@ fn properties<'a>(
     )?;
     let mut offsets = BTreeMap::new();
     let mut ids = BTreeSet::new();
-    for entry in section[8..table_end].chunks_exact(8) {
+    for entry in section[8..table_end].as_chunks::<8>().0 {
         budget.time()?;
         let id = word(entry, 0).unwrap();
         let offset = word(entry, 4).unwrap();
         if offset < table_end
             || offset >= section.len()
-            || offset % 4 != 0
+            || !offset.is_multiple_of(4)
             || !ids.insert(id)
             || offsets.insert(offset, id).is_some()
         {

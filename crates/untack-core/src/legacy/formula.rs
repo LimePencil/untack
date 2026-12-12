@@ -311,7 +311,7 @@ fn repeated_array_if_text(tokens: &[u8]) -> bool {
             return None;
         };
         let length = usize::from(u16::from_le_bytes([*low, *high]));
-        Some(4 + length).filter(|_| length <= text.len())
+        (length <= text.len()).then_some(4 + length)
     };
     let Some(first_end) = skip_literal(arms) else {
         return false;
@@ -714,10 +714,10 @@ fn decode_mode_dialect(
                 {
                     return Err("formula memory operator requires reference operands".into());
                 }
-                if kind >= 0x0f {
-                    if let Some(scope) = memory_scopes.last_mut() {
-                        scope.last_reference_end = reader.pos;
-                    }
+                if kind >= 0x0f
+                    && let Some(scope) = memory_scopes.last_mut()
+                {
+                    scope.last_reference_end = reader.pos;
                 }
                 let (operator, precedence) = match kind {
                     0x03 => ("+", 30),
@@ -820,7 +820,9 @@ fn decode_mode_dialect(
                             .ok_or("formula string length overflow")?,
                     )?;
                     let utf16: Vec<u16> = bytes
-                        .chunks_exact(2)
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
                         .map(|b| u16::from_le_bytes([b[0], b[1]]))
                         .collect();
                     String::from_utf16(&utf16).map_err(|_| "invalid UTF-16 formula string")?
@@ -2074,7 +2076,9 @@ fn array_constant_dialect(
                             .ok_or("formula array string length overflow")?,
                     )?;
                     let units: Vec<u16> = bytes
-                        .chunks_exact(2)
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
                         .map(|b| u16::from_le_bytes([b[0], b[1]]))
                         .collect();
                     String::from_utf16(&units).map_err(|_| "invalid UTF-16 formula array string")?

@@ -725,7 +725,7 @@ mod tests {
                 .find(|entry| entry.feature == "chart_content")
                 .unwrap();
             assert_eq!(coverage.status, CoverageStatus::PresentButUnsupported);
-            assert_eq!(coverage.sheet_ids, [sheet.id.clone()]);
+            assert_eq!(coverage.sheet_ids, std::slice::from_ref(&sheet.id));
         }
 
         let chart = format!(

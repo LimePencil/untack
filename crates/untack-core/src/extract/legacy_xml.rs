@@ -501,27 +501,25 @@ fn worksheet(
         .children
         .iter()
         .find(|node| node.is(EXCEL, "WorksheetOptions"))
-    {
-        if let Some(visible) = options
+        && let Some(visible) = options
             .children
             .iter()
             .find(|node| node.is(EXCEL, "Visible"))
-        {
-            sheet.visibility = match scalar_text(simple_text(visible)?) {
-                "SheetHidden" => SheetVisibility::Hidden,
-                "SheetVeryHidden" => SheetVisibility::VeryHidden,
-                "SheetVisible" => SheetVisibility::Visible,
-                _ => {
-                    warning(
-                        workbook,
-                        budget,
-                        "xml2003_unknown_visibility",
-                        "Unknown saved worksheet visibility remains in original XML",
-                    )?;
-                    SheetVisibility::Visible
-                }
-            };
-        }
+    {
+        sheet.visibility = match scalar_text(simple_text(visible)?) {
+            "SheetHidden" => SheetVisibility::Hidden,
+            "SheetVeryHidden" => SheetVisibility::VeryHidden,
+            "SheetVisible" => SheetVisibility::Visible,
+            _ => {
+                warning(
+                    workbook,
+                    budget,
+                    "xml2003_unknown_visibility",
+                    "Unknown saved worksheet visibility remains in original XML",
+                )?;
+                SheetVisibility::Visible
+            }
+        };
     }
     if !selected {
         return Ok(sheet);
@@ -847,18 +845,16 @@ pub(super) fn extract(
         .children
         .iter()
         .find(|node| node.is(OFFICE, "DocumentProperties"))
-    {
-        if let Some(application) = properties
+        && let Some(application) = properties
             .children
             .iter()
             .find(|node| node.is(OFFICE, "Application"))
-        {
-            workbook.producer = Some(ProducerInfo {
-                application: Some(copied(simple_text(application)?, budget)?),
-                version: None,
-                source_part: copied(PART, budget)?,
-            });
-        }
+    {
+        workbook.producer = Some(ProducerInfo {
+            application: Some(copied(simple_text(application)?, budget)?),
+            version: None,
+            source_part: copied(PART, budget)?,
+        });
     }
     // DateTime Data is ISO lexical content, not a serial number. No date-system
     // default is assigned to a document with no saved Date1904 marker.
@@ -866,21 +862,19 @@ pub(super) fn extract(
         .children
         .iter()
         .find(|node| node.is(EXCEL, "ExcelWorkbook"))
-    {
-        if let Some(date1904) = properties
+        && let Some(date1904) = properties
             .children
             .iter()
             .find(|node| node.is(EXCEL, "Date1904"))
+    {
+        workbook.date_system_attribute = Some(copied(simple_text(date1904)?, budget)?);
+        workbook.date_system = if scalar_text(&date1904.text).is_empty()
+            || boolean(scalar_text(&date1904.text), "Date1904")?
         {
-            workbook.date_system_attribute = Some(copied(simple_text(date1904)?, budget)?);
-            workbook.date_system = if scalar_text(&date1904.text).is_empty()
-                || boolean(scalar_text(&date1904.text), "Date1904")?
-            {
-                DateSystem::Excel1904
-            } else {
-                DateSystem::Excel1900
-            };
-        }
+            DateSystem::Excel1904
+        } else {
+            DateSystem::Excel1900
+        };
     }
     for node in children_ss(root, "Worksheet") {
         Limits::check(
