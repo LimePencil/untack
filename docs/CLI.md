@@ -166,7 +166,14 @@ the original JSON for verification. The default output, record boundaries,
   tables even if a neighbouring panel continues. A vertical hint such as
   `merge anchor B2="Team" through row 4` cites B2 as the source and
   describes B2:B4 without filling covered cells. A run containing a
-  vertical merge anchor uses individual cell addresses. Multi-tier
+  vertical merge anchor uses individual cell addresses.
+  On later rows, `[merged label B16] C18=Overseas` ties the row to the
+  label stored at B16. The value still belongs to C18. No B18 value is
+  created. This requires a cited vertical text label and a run in the
+  same table starting immediately to its right with a complete visible
+  literal number or nonblank string. Short linked runs of up to eight
+  cells use individual addresses. Sparse number-to-header links take
+  precedence. The label budget also covers these merge references. Multi-tier
   header hints follow column order to keep groups beside their children.
   For a single numeric entry after a gap, the inferred column heading
   and its value each cite their source on a separate line. For example,

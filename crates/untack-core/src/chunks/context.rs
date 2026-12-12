@@ -67,6 +67,7 @@ impl SheetContext {
         let mut out = heading(source);
         Span::write_cache_status(cells, &mut out);
         let mut remaining = 0;
+        let mut merges = Vec::new();
         if let Some(tables) = &self.tables {
             if self.limited {
                 out.push_str(" [table hints limited to A1:DX128]");
@@ -80,7 +81,7 @@ impl SheetContext {
             let limit = out.len() + text.len().clamp(1024, 4096);
             if tables
                 .iter()
-                .all(|t| t.write_labels(&mut out, cells, &present, limit))
+                .all(|t| t.write_labels(&mut out, cells, &present, limit, &mut merges))
             {
                 remaining = limit - out.len();
             } else {
@@ -109,20 +110,6 @@ impl SheetContext {
                             && table.header_rows.contains(&run[0].address.row()))
                 })
             };
-            let mixed_pair = Span::mixed_numeric_pair(run);
-            if run.len() > 1
-                && (mixed_pair || Span::needs_addresses(run, text) || needs_addresses())
-            {
-                for (index, cell) in run.iter().enumerate() {
-                    let sep = if index == 0 { '\n' } else { '\t' };
-                    write!(out, "{sep}{}=", cell.address).unwrap();
-                    if mixed_pair && cell.is_literal_number() {
-                        out.push_str("[literal number]");
-                    }
-                    cell.write_context(&mut out, text);
-                }
-                continue;
-            }
             // An isolated amount after a gap can be mistaken for its heading.
             if let [cell] = run
                 && remaining > 0
@@ -142,7 +129,42 @@ impl SheetContext {
                 out.push_str(" [more labels omitted]");
                 remaining = 0;
             }
-            write!(out, "\n{}", run[0].address).unwrap();
+            let mixed_pair = Span::mixed_numeric_pair(run);
+            let mut addressed = run.len() > 1
+                && (mixed_pair || Span::needs_addresses(run, text) || needs_addresses());
+            out.push('\n');
+            if remaining > 0
+                && !merges.is_empty()
+                && run[0].can_link_merge(text)
+                && let Some(anchor) = adjacent_anchor(&merges, run)
+            {
+                let before = out.len();
+                write!(out, "[merged label {anchor}] ").unwrap();
+                if let Some(rest) = remaining.checked_sub(out.len() - before) {
+                    remaining = rest;
+                    // Keep short runs explicit so the label's address is not
+                    // mistaken for the address of the first data cell.
+                    addressed |= run.len() <= 8;
+                } else {
+                    out.truncate(before);
+                    out.push_str("[more labels omitted]\n");
+                    remaining = 0;
+                }
+            }
+            if addressed {
+                for (index, cell) in run.iter().enumerate() {
+                    if index > 0 {
+                        out.push('\t');
+                    }
+                    write!(out, "{}=", cell.address).unwrap();
+                    if mixed_pair && cell.is_literal_number() {
+                        out.push_str("[literal number]");
+                    }
+                    cell.write_context(&mut out, text);
+                }
+                continue;
+            }
+            write!(out, "{}", run[0].address).unwrap();
             if run.len() > 1 {
                 write!(out, ":{}", run[run.len() - 1].address).unwrap();
             }
@@ -167,6 +189,21 @@ impl SheetContext {
         let header = &table.labels[*table.single_headers.get(&at.column())?];
         (header.range.start().row() < at.row()).then_some(header)
     }
+}
+
+// Only ranges actually cited in this chunk are eligible. Never expand a
+// merge into a list of rows or link across a gap or an ambiguous overlap.
+fn adjacent_anchor(merges: &[(CellRange, u32)], run: &[Span<'_>]) -> Option<CellAddress> {
+    let at = run.first()?.address;
+    let last = run.last()?.address.column();
+    let mut hits = merges.iter().filter(|(range, table_end)| {
+        last <= *table_end
+            && range.start().column() + 1 == at.column()
+            && range.start().row() < at.row()
+            && at.row() <= range.end().row()
+    });
+    let first = hits.next()?.0.start();
+    hits.next().is_none().then_some(first)
 }
 
 impl Label {
@@ -394,6 +431,7 @@ impl Table {
         cells: &[Span<'_>],
         present: &BTreeSet<(u32, u32)>,
         limit: usize,
+        merges: &mut Vec<(CellRange, u32)>,
     ) -> bool {
         let mut columns = BTreeSet::new();
         let mut rows = BTreeSet::new();
@@ -486,6 +524,12 @@ impl Table {
             if out.len() > limit {
                 out.truncate(before);
                 return false;
+            }
+            if label.role == "merge"
+                && start.column() < self.bounds.end().column()
+                && !(local && cells.iter().any(|c| c.address == start && c.is_fragment()))
+            {
+                merges.push((label.range, self.bounds.end().column()));
             }
         }
         true

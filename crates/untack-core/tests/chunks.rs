@@ -1441,6 +1441,112 @@ fn vertical_merge_cites_its_anchor_only_on_relevant_rows_and_inside_selection() 
 }
 
 #[test]
+fn merged_month_links_the_correct_rows_but_never_invents_cells() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Sales", 1, "part");
+    for group in ["B14:B15", "B16:B18", "B19:B20"] {
+        sheet.merges.push(MergedRange::new(range(group)));
+    }
+    sheet.cells = vec![
+        string("B13", "Month"),
+        string("C13", "Region"),
+        string("D13", "Sales"),
+        string("B14", "March"),
+        string("C14", "Main"),
+        number("D14", 100., "100"),
+        string("C15", "Branch"),
+        string("B16", "April"),
+        string("C16", "Main"),
+        number("D16", 4000., "4000"),
+        string("C17", "Branch"),
+        string("C18", "Overseas"),
+        number("D18", 250., "250"),
+        string("B19", "May"),
+        string("C19", "Branch"),
+        number("D19", 5000., "5000"),
+        string("C20", "Overseas"),
+    ];
+    book.sheets.push(sheet);
+    let mut docs = contextual_records(&book, 512);
+    let text = docs[0]
+        .as_object_mut()
+        .unwrap()
+        .remove("context_text")
+        .unwrap();
+    let text = text.as_str().unwrap();
+    assert!(text.contains("[merged label B14] C15=Branch"), "{text}");
+    assert!(text.contains("[merged label B16] C17=Branch"), "{text}");
+    assert!(
+        text.contains("[merged label B16] C18=Overseas\tD18=250"),
+        "{text}"
+    );
+    assert!(text.contains("[merged label B19] C20=Overseas"), "{text}");
+    assert_eq!(text.matches("[merged label ").count(), 4);
+    assert_eq!(text.matches("April").count(), 1);
+    assert!(!text.contains("B18="));
+    let plain = jsonl(&book, None, None, false, 512, &Limits::default()).unwrap();
+    assert_eq!(docs, records(&plain));
+    let split = contextual_records(&book, 15);
+    let split_text = split
+        .iter()
+        .find(|r| r["text"].as_str().unwrap().contains("Overseas"))
+        .unwrap()["context_text"]
+        .as_str()
+        .unwrap();
+    assert!(
+        split_text.contains("anchor B16=\"April\" through row 18"),
+        "{split_text}"
+    );
+    assert!(
+        split_text.contains("[merged label B16] C18=Overseas"),
+        "{split_text}"
+    );
+    book.sheets[0].rows.push(RowMetadata {
+        row: 16,
+        hidden: true,
+        ..Default::default()
+    });
+    let hidden = contextual_records(&book, 512);
+    let text = hidden[0]["context_text"].as_str().unwrap();
+    assert!(!text.contains("April") && !text.contains("[merged label B16]"));
+}
+
+#[test]
+fn merged_row_links_stop_at_gaps_fragments_and_the_label_budget() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Teams", 1, "part");
+    sheet.merges.push(MergedRange::new(range("A2:A180")));
+    sheet.cells = vec![
+        string("A1", "Group"),
+        string("B1", "Name"),
+        string("C1", "Count"),
+        string("A2", "East"),
+        string("B2", "Lead"),
+        number("C2", 1., "1"),
+        string("C3", "Gap"),
+    ];
+    for row in 4..=180 {
+        sheet.cells.push(string(&format!("B{row}"), "Member"));
+        sheet.cells.push(number(&format!("C{row}"), 2., "2"));
+    }
+    book.sheets.push(sheet);
+    let docs = contextual_records(&book, 4096);
+    let text = docs[0]["context_text"].as_str().unwrap();
+    assert!(text.contains("\nC3\tGap"), "{text}");
+    assert!(text.contains("[merged label A2] B4=Member\tC4=2"));
+    assert!(text.contains("[more labels omitted]"));
+    assert_eq!(text.matches("Member").count(), 177);
+    assert!(text.contains("B180:C180\tMember\t2"));
+    let split = contextual_records(&book, 4);
+    assert!(split.iter().all(|r| {
+        !r["context_text"]
+            .as_str()
+            .unwrap()
+            .contains("[merged label ")
+    }));
+}
+
+#[test]
 fn oversized_sheet_limits_hints_without_dropping_later_values() {
     let mut book = workbook();
     let mut sheet = Sheet::new("sheet", "Stats", 1, "part");
