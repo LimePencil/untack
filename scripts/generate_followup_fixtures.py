@@ -87,7 +87,7 @@ def main() -> None:
         path = DEST / name
         check_or_write(path, data, check=args.check)
         records.append({
-            "path": str(path.relative_to(ROOT)),
+            "path": path.relative_to(ROOT).as_posix(),
             "sha256": hashlib.sha256(data).hexdigest(),
             "kind": "project_authored",
             "redistribution": "project-authored fixture; no source workbook bytes",

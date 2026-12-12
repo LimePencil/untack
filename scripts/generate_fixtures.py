@@ -261,7 +261,7 @@ def generate(destination: Path) -> None:
                     "sha256": hashlib.sha256(legacy.read_bytes()).hexdigest(), "compressed_bytes": legacy.stat().st_size,
                     "producer": "scripts/generate_fixtures.py; not a genuine legacy file", "redistribution_status": "project_authored",
                     "expected_support_status": "unsupported", "features": ["non_zip_detection"], "expectations": "fixtures/expected/non-ooxml.json"})
-    (destination / "manifest.json").write_text(json.dumps({"fixture_manifest_version": "1", "fixtures": records}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (destination / "manifest.json").write_text(json.dumps({"fixture_manifest_version": "1", "fixtures": records}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
 def main() -> None:

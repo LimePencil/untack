@@ -2,9 +2,9 @@
 """Compare complete Markdown exports in sequential, fresh CLI processes.
 
 The timer includes process startup, extraction, rendering, stdout writes, and
-process exit, plus the same GNU time wrapper overhead for both binaries.
+process exit. Linux timings include GNU time wrapper overhead for both binaries.
 Output hashing, input inspection, and report writing are outside the timer.
-Peak RSS is GNU time's individual export-child maximum RSS, in Linux KiB.
+Peak memory is GNU time maximum RSS on Linux or peak working set on Windows, in KiB.
 Default runs use one warm-up and three measurements per binary/input, rotating
 binary order over a deterministic shuffled corpus. OS caches are not flushed.
 """
@@ -46,17 +46,55 @@ def _timeout(_signal, _frame):
     raise TimeoutError("export child exceeded timeout")
 
 
-def run_export(binary, path, expected, timeout):
-    """Native wrapper avoids inheriting the Python parent's RSS measurement floor."""
-    with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr, tempfile.NamedTemporaryFile() as rss:
+def _windows_peak_kib(child):
+    """Query the measured process while Popen still holds its Windows handle."""
+    import ctypes
+    from ctypes import wintypes
+
+    class ProcessMemoryCounters(ctypes.Structure):
+        _fields_ = [
+            ("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+            ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
+            ("QuotaPeakPagedPoolUsage", ctypes.c_size_t), ("QuotaPagedPoolUsage", ctypes.c_size_t),
+            ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t), ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+            ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t),
+        ]
+
+    counters = ProcessMemoryCounters()
+    counters.cb = ctypes.sizeof(counters)
+    get_memory = ctypes.WinDLL("psapi", use_last_error=True).GetProcessMemoryInfo
+    get_memory.argtypes = (wintypes.HANDLE, ctypes.POINTER(ProcessMemoryCounters), wintypes.DWORD)
+    get_memory.restype = wintypes.BOOL
+    if not get_memory(int(child._handle), ctypes.byref(counters), counters.cb):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return counters.PeakWorkingSetSize // 1024
+
+
+def _measure_windows(command, stdout, stderr, timeout):
+    start = time.perf_counter_ns()
+    with subprocess.Popen(command, stdout=stdout, stderr=stderr) as child:
+        sample = {}
+        try:
+            child.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            sample["timeout"] = True
+            child.kill()
+            child.wait()
+        sample["wall_seconds"] = (time.perf_counter_ns() - start) / 1e9
+        sample["exit_code"] = child.returncode
+        sample["peak_rss_kib"] = _windows_peak_kib(child)
+        return sample
+
+
+def _measure_linux(command, stdout, stderr, timeout):
+    """GNU time avoids inheriting the Python parent's RSS measurement floor."""
+    with tempfile.NamedTemporaryFile() as rss:
         previous_handler = signal.signal(signal.SIGALRM, _timeout)
-        child = None
         sample = {}
         start = time.perf_counter_ns()
         try:
             child = subprocess.Popen(
-                [str(TIME_BINARY), "--quiet", "--format=%M", f"--output={rss.name}",
-                 str(binary), "export", str(path)],
+                [str(TIME_BINARY), "--quiet", "--format=%M", f"--output={rss.name}", *command],
                 stdout=stdout, stderr=stderr, start_new_session=True,
             )
             signal.setitimer(signal.ITIMER_REAL, timeout)
@@ -65,17 +103,29 @@ def run_export(binary, path, expected, timeout):
             sample["timeout"] = True
             os.killpg(child.pid, signal.SIGKILL)
             _, status, _usage = os.wait4(child.pid, 0)
-        except OSError as error:
-            sample["error"] = str(error)
         finally:
             elapsed = (time.perf_counter_ns() - start) / 1e9
             signal.setitimer(signal.ITIMER_REAL, 0)
             signal.signal(signal.SIGALRM, previous_handler)
         sample["wall_seconds"] = elapsed
-        if "error" in sample:
-            return sample
         child.returncode = os.waitstatus_to_exitcode(status)
         sample["exit_code"] = child.returncode
+        rss.seek(0)
+        value = rss.read().strip()
+        if value.isdigit():
+            sample["peak_rss_kib"] = int(value)
+        return sample
+
+
+def run_export(binary, path, expected, timeout):
+    """Accept a native executable or an explicit interpreter command."""
+    command = [binary] if isinstance(binary, (str, os.PathLike)) else binary
+    measure = _measure_windows if os.name == "nt" else _measure_linux
+    with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
+        try:
+            sample = measure([*command, "export", str(path)], stdout, stderr, timeout)
+        except OSError as error:
+            return {"error": str(error)}
         stdout.seek(0)
         stderr.seek(0)
         data = stdout.read()
@@ -87,14 +137,11 @@ def run_export(binary, path, expected, timeout):
         problems = []
         if sample.get("timeout"):
             problems.append("timeout")
-        try:
-            rss.seek(0)
-            sample["peak_rss_kib"] = int(rss.read().strip())
-        except ValueError:
+        if "peak_rss_kib" not in sample:
             problems.append("missing or invalid GNU time peak RSS")
-        if child.returncode not in (0, 2):
+        if sample["exit_code"] not in (0, 2):
             problems.append("export failed")
-        if child.returncode != expected["exit_code"]:
+        if sample["exit_code"] != expected["exit_code"]:
             problems.append("exit code differs from golden")
         if len(data) != expected["markdown_bytes"]:
             problems.append("Markdown length differs from golden")
@@ -142,9 +189,9 @@ def main():
     parser.add_argument("--timeout", type=float, default=180)
     parser.add_argument("--directional", action="store_true", help="explicit single-input probe; permits no warm-up")
     args = parser.parse_args()
-    if platform.system() != "Linux":
-        parser.error("Linux is required for GNU time peak-RSS units")
-    if not TIME_BINARY.is_file():
+    if platform.system() not in ("Linux", "Windows"):
+        parser.error("child memory measurement requires Linux or Windows")
+    if os.name != "nt" and not TIME_BINARY.is_file():
         parser.error("GNU time is required at /usr/bin/time")
     if args.repetitions < 3 or args.warmups < 0 or args.timeout <= 0:
         parser.error("at least three repetitions, nonnegative warm-ups, and a positive timeout are required")
@@ -172,8 +219,17 @@ def main():
     fingerprints = source_fingerprints()
     manifest_hash = sha256(corpus_manifest)
     args.output.mkdir(parents=True, exist_ok=True)
-    cpu = next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
-                if line.startswith("model name")), "unknown")
+    if os.name == "nt":
+        cpu = platform.processor()
+        rss_source = "Windows PeakWorkingSetSize divided by 1024"
+        wall_wrapper = "direct Windows child process"
+        time_hash = None
+    else:
+        cpu = next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
+                    if line.startswith("model name")), "unknown")
+        rss_source = "GNU time individual export-child maximum RSS, Linux KiB; native wrapper avoids Python RSS inheritance"
+        wall_wrapper = "GNU time wrapper startup and exit included identically for both binaries"
+        time_hash = sha256(TIME_BINARY)
     provenance = {
         "method": __doc__,
         "mb_bytes": MB,
@@ -183,9 +239,9 @@ def main():
         "directional_probe": args.directional,
         "cache_policy": "warm filesystem caches; no cache flushing",
         "stdout_destination": "temporary regular file; bytes checked after child exit",
-        "rss_source": "GNU time individual export-child maximum RSS, Linux KiB; native wrapper avoids Python RSS inheritance",
-        "wall_wrapper": "GNU time wrapper startup and exit included identically for both binaries",
-        "time_binary_sha256": sha256(TIME_BINARY),
+        "rss_source": rss_source,
+        "wall_wrapper": wall_wrapper,
+        "time_binary_sha256": time_hash,
         "binary_paths": {k: str(v) for k, v in binaries.items()},
         "binary_sha256": identities,
         "golden_manifest_sha256": golden_hash,
