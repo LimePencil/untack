@@ -216,10 +216,12 @@ fn percent(raw: &str, places: u32) -> Option<String> {
         digits / divisor + u128::from(digits % divisor >= divisor / 2)
     };
     let sign = if negative && scaled != 0 { "-" } else { "" };
-    let rounding = if scaled == 0 && digits != 0 {
-        "(rounded from nonzero)"
-    } else {
+    let rounding = if scaled != 0 || digits == 0 {
         ""
+    } else if negative {
+        "(rounded from negative)"
+    } else {
+        "(rounded from nonzero)"
     };
     if places == 0 {
         return Some(format!("{sign}{scaled}%{rounding}"));
@@ -318,6 +320,7 @@ mod tests {
             ("-1.005e-2", 2, "-1.01%"),
             ("-.005", 0, "-1%"),
             ("-0.0", 1, "0.0%"),
+            ("-0.00000001", 2, "0.00%(rounded from negative)"),
             ("+2.345", 1, "234.5%"),
             ("9.9995e-1", 2, "100.00%"),
             ("1e-300", 2, "0.00%(rounded from nonzero)"),
