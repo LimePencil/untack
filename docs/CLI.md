@@ -173,7 +173,16 @@ the original JSON for verification. The default output, record boundaries,
   same table starting immediately to its right with a complete visible
   literal number or nonblank string. Short linked runs of up to eight
   cells use individual addresses. Sparse number-to-header links take
-  precedence. The label budget also covers these merge references. Multi-tier
+  precedence. The label budget also covers these merge references.
+  When a vertical merge continues into a chunk with no cells in the
+  label column, Untack can cite its heading and group on separate lines.
+  For example, `[header?] "Category" (source cell B5)` followed by
+  `[merged label] "Arts" (source cell B14) through row 26` distinguishes
+  the column name from the group. This requires one visible heading above
+  the anchor in that column. Repeated headings and headings spanning
+  multiple columns are excluded. If the pair exceeds the label budget,
+  Untack tries the compact merge citation instead.
+  Multi-tier
   header hints follow column order to keep groups beside their children.
   For a single numeric entry after a gap, the inferred column heading
   and its value each cite their source on a separate line. For example,
