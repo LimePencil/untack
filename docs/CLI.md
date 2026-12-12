@@ -133,20 +133,27 @@ the original JSON for verification. The default output, record boundaries,
 `chunks::jsonl_with_options` and `ChunkPager::page_with_options`.
 
 - Each contiguous row run normally starts with its A1 address or range.
-  A gap starts a new run. For checkmarks, runs of three or more quantity-like
-  strings and tables with repeated column names in a header tier, a multi-cell
-  run uses `address=value` pairs to disambiguate the columns. Tabs separate
+  A gap starts a new run. Multi-cell runs use `address=value` pairs for
+  checkmarks, star ratings, three or more quantity-like strings, repeated
+  column names, wide headers and long sequences of numbers. Tabs separate
   values. Quoting distinguishes numeric-looking strings and escapes embedded delimiters. A fragment has a half-open byte
   interval in its original rendered value. Repeated labels, cached results,
   errors, hidden data and partial extraction carry explicit markers.
+  `[formula cache]` marks the saved result of a formula. Check for an adjacent
+  missing or empty result marker. Untack does not recalculate the formula.
 - `table?` marks inferred context. Title, unit, column and note labels cite
-  their original coordinates. Merged labels can cite a range. A local label
-  may appear by address alone. A matching repeated header in the same panel
+  their original coordinates. A blank row within one panel can separate
+  tables even if a neighbouring panel continues. A vertical `merge` hint
+  cites the original anchor and its span without filling covered cells.
+  A local label may appear by address alone. A matching repeated header in the same panel
   can supply the label locally. A unit in a column name stays with that column.
   Hints respect the selected range, omit hidden labels and skip labels from other detected panels. With conflicting units,
   verify their scope in the original workbook before doing arithmetic.
 - Inference can miss tables. `[table hints unavailable]` signals that discovery
-  could not finish. The extra label allowance is the byte length of `text`
+  could not finish. Above 100,000 stored cells, chunk hints use only the first
+  128 rows and columns and carry `[table hints limited to A1:DX128]`.
+  This bound applies to label discovery. Selected cell values beyond that area
+  still appear. The extra label allowance is the byte length of `text`
   clamped to 1024–4096. `[more labels omitted]` marks a limit reached between
   labels. Both cases retain the rendered values. `--max-output-bytes` counts
   the entire serialized output, including context. Budget tokens separately

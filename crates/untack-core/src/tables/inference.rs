@@ -4,6 +4,7 @@ use super::{
 };
 use crate::address::{CellAddress, CellRange};
 use crate::model::{Cell, CellValue, RowVisibility, Sheet, SourceRef, Workbook};
+use crate::query::OrderedCells;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
@@ -14,13 +15,31 @@ const BOUNDARY_UNCERTAINTY: &str = "Empty rows or columns may be spacers within 
 struct SheetCells<'a> {
     cells: &'a [Cell],
     row_ordered: bool,
+    window: Vec<&'a Cell>,
 }
 
 impl<'a> SheetCells<'a> {
     fn new(cells: &'a [Cell]) -> Self {
         Self {
             cells,
+            window: Vec::new(),
             row_ordered: cells.is_sorted_by_key(|cell| cell.address.row()),
+        }
+    }
+
+    // For oversized sheets the chunk caller already has a row index. A wide
+    // styled row must not consume the entire hint budget before the data rows.
+    fn leading_window(stored: &OrderedCells<'a>, budget: usize) -> Self {
+        const SIDE: u32 = 128;
+        let window = (1..=SIDE)
+            .flat_map(|row| stored.iter(Some(row..=row)).take(SIDE as usize))
+            .take(budget)
+            .filter(|cell| cell.address.column() <= SIDE)
+            .collect();
+        Self {
+            cells: &[],
+            row_ordered: true,
+            window,
         }
     }
 
@@ -37,9 +56,12 @@ impl<'a> SheetCells<'a> {
         } else {
             self.cells
         };
-        cells.iter().filter(move |cell| {
-            rows.contains(&cell.address.row()) && columns.contains(&cell.address.column())
-        })
+        cells
+            .iter()
+            .chain(self.window.iter().copied())
+            .filter(move |cell| {
+                rows.contains(&cell.address.row()) && columns.contains(&cell.address.column())
+            })
     }
 }
 
@@ -48,6 +70,24 @@ impl<'a> SheetCells<'a> {
 pub fn suggest_tables(
     workbook: &Workbook,
     options: &TableOptions,
+) -> Result<TableResponse, TableError> {
+    suggest(workbook, options, None)
+}
+
+/// A neighbouring table may occupy a blank separator row. Resolve these
+/// local breaks for chunk hints without changing public table candidates.
+pub(crate) fn suggest_chunk_tables(
+    workbook: &Workbook,
+    options: &TableOptions,
+    stored: &OrderedCells<'_>,
+) -> Result<TableResponse, TableError> {
+    suggest(workbook, options, Some(stored))
+}
+
+fn suggest(
+    workbook: &Workbook,
+    options: &TableOptions,
+    chunk_index: Option<&OrderedCells<'_>>,
 ) -> Result<TableResponse, TableError> {
     let sheets: Vec<&Sheet> = match &options.sheet_id {
         Some(id) => vec![
@@ -61,7 +101,10 @@ pub fn suggest_tables(
         .iter()
         .try_fold(0usize, |count, sheet| count.checked_add(sheet.cells.len()))
         .unwrap_or(usize::MAX);
-    check_inference("scanned cells", scanned, options.max_scanned_cells)?;
+    let limited = chunk_index.filter(|_| scanned > options.max_scanned_cells && sheets.len() == 1);
+    if limited.is_none() {
+        check_inference("scanned cells", scanned, options.max_scanned_cells)?;
+    }
     let scanned_merges = sheets.iter().fold(0usize, |count, sheet| {
         count.saturating_add(sheet.merges.len())
     });
@@ -72,13 +115,21 @@ pub fn suggest_tables(
     let mut label_budget = 0usize;
     for sheet in sheets {
         let first_candidate = candidates.len();
-        let sheet_cells = SheetCells::new(&sheet.cells);
+        let sheet_cells = match limited {
+            Some(index) => SheetCells::leading_window(index, options.max_scanned_cells),
+            None => SheetCells::new(&sheet.cells),
+        };
         let row_visibility =
             RowVisibility::from_sheet(sheet, || Ok::<(), std::convert::Infallible>(())).unwrap();
         // Ordering and grouping concern existing records only. No dense range
         // between isolated or distant cells is allocated.
         let mut rows = BTreeMap::<u32, Vec<&Cell>>::new();
-        for cell in sheet.cells.iter().filter(|cell| is_meaningful(cell)) {
+        for cell in sheet_cells
+            .cells
+            .iter()
+            .chain(sheet_cells.window.iter().copied())
+            .filter(|cell| is_meaningful(cell))
+        {
             rows.entry(cell.address.row()).or_default().push(cell);
         }
         let row_groups = contiguous_groups(rows.keys().copied());
@@ -104,7 +155,12 @@ pub fn suggest_tables(
                     block.push(cell);
                 }
             }
-            for (_, block) in blocks {
+            for block in blocks.iter().flat_map(|(_, block)| {
+                // Cells were collected in row order. No scan across empty coordinates.
+                block.chunk_by(|a, b| {
+                    chunk_index.is_none() || b.address.row() <= a.address.row() + 1
+                })
+            }) {
                 if block.len() < 4 {
                     continue;
                 }
@@ -113,7 +169,7 @@ pub fn suggest_tables(
                     sheet,
                     &sheet_cells,
                     &row_visibility,
-                    &block,
+                    block,
                     options,
                     &mut label_budget,
                 )? {
@@ -125,6 +181,11 @@ pub fn suggest_tables(
                     candidates.push(candidate);
                 }
             }
+        }
+        // A sampled panel cannot describe the full sheet. Never walk all of
+        // its stored cells to construct a sheet-wide envelope in this mode.
+        if limited.is_some() {
+            continue;
         }
         // Charge a lower bound before cloning dynamic strings, then count
         // exact serialized context bytes. Keep this separate from heuristic
