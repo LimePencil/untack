@@ -65,6 +65,7 @@ impl SheetContext {
 
     pub(super) fn render(&self, source: SheetSource<'_>, cells: &[Span<'_>], text: &str) -> String {
         let mut out = heading(source);
+        Span::write_cache_status(cells, &mut out);
         let mut remaining = 0;
         if let Some(tables) = &self.tables {
             if self.limited {
@@ -150,6 +151,7 @@ impl SheetContext {
                 cell.write_context(&mut out, text);
             }
         }
+        Span::write_numeric_evidence(cells, text, &mut out);
         out
     }
 

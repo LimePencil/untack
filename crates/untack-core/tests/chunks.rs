@@ -332,6 +332,181 @@ fn visibility_and_range_filter_before_selecting_row_context() {
 }
 
 #[test]
+fn numeric_evidence_preserves_saved_decimals_and_never_invents_units() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Numbers", 1, "part");
+    for (at, raw, code) in [
+        ("A1", "0.270000", "0%"),
+        ("B1", "1.2151377758182438E-5", "0.00000%"),
+        ("C1", "3.5033523881166032E-9", "0.00000%"),
+        ("D1", "45", "#,##0\"km\""),
+        ("E1", "1000", "[$¥-411]#,##0"),
+        ("F1", "1234567", "#,,\"백만원\""),
+        ("G1", "0.5", "0\"%\""),
+        ("H1", "33", "#,##0\"[bogus]\""),
+    ] {
+        let mut c = number(at, raw.parse().unwrap(), raw);
+        c.style = Some(CellStyle {
+            number_format_id: Some(165),
+            number_format_code: Some(code.into()),
+            number_format_origin: NumberFormatOrigin::Custom,
+            ..Default::default()
+        });
+        sheet.cells.push(c);
+    }
+    book.sheets.push(sheet);
+    let mut docs = contextual_records(&book, 512);
+    let row = &mut docs[0];
+    let text = row.as_object_mut().unwrap().remove("context_text").unwrap();
+    let text = text.as_str().unwrap();
+    assert!(
+        text.contains("[display] A1=27% B1=0.00122% C1=0.00000%(rounded from nonzero)"),
+        "{text}"
+    );
+    assert!(text.contains("[unit] D1=km") && text.contains("[currency symbol] E1=¥"));
+    assert!(text.contains("[display scale] F1=/1000000(백만원)"));
+    assert!(!text.contains("G1=50%") && !text.contains("[bogus]"));
+    assert_eq!(span_text(row, &row["cells"][1]), "1.2151377758182438E-5");
+    let plain = jsonl(&book, None, None, false, 512, &Limits::default()).unwrap();
+    assert_eq!(docs, records(&plain));
+}
+
+fn cached_sum(at: &str, expression: &str, raw: &str) -> Cell {
+    let value = raw.parse().unwrap();
+    let mut c = number(at, value, raw);
+    c.formula = Some(Box::new(Formula {
+        text: expression.to_owned(),
+        cache: CachedResult {
+            raw: RawValue::Text(raw.to_owned()),
+            value: Some(CellValue::Number(value)),
+            ..Default::default()
+        },
+        ..Default::default()
+    }));
+    c
+}
+
+#[test]
+fn visible_sum_ranges_cite_overlap_without_recalculating_or_exposing_other_formulas() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Totals", 1, "part");
+    sheet.cells = vec![
+        number("A1", 1., "1"),
+        number("B1", 2., "2"),
+        cached_sum("C1", "SUM(A1:B1)", "3"),
+        cached_sum("D1", "SUM($A$1:C1)", "99"),
+        cached_sum("E1", "SUM(A1:B1)+SECRET()", "0"),
+        cached_sum("F1", "SUM(Private!A1:B1)", "0"),
+        cached_sum("G1", "SUM(A1:XFD1048576)", "0"),
+        cached_sum("H1", "SUM(H1:I1)", "0"),
+    ];
+    book.sheets.push(sheet);
+    let docs = contextual_records(&book, 512);
+    let text = docs[0]["context_text"].as_str().unwrap();
+    assert!(
+        text.contains("[saved formula] C1=SUM(A1:B1) D1=SUM($A$1:C1) [includes C1 and its inputs]"),
+        "{text}"
+    );
+    assert!(text.contains("[formula cache]99") && text.contains("[cache freshness unknown]"));
+    assert_eq!(text.matches("SUM(").count(), 2);
+    assert!(!text.contains("Private") && !text.contains("SECRET"));
+    assert!(!docs[0]["text"].as_str().unwrap().contains("SUM("));
+    let split = contextual_records(&book, 4);
+    assert!(split.iter().all(|r| {
+        !r["context_text"]
+            .as_str()
+            .unwrap()
+            .contains("[saved formula]")
+    }));
+    book.sheets[0].columns.push(ColumnMetadata {
+        first: 2,
+        last: 2,
+        hidden: true,
+        ..Default::default()
+    });
+    let hidden = contextual_records(&book, 512);
+    assert!(
+        !hidden[0]["context_text"]
+            .as_str()
+            .unwrap()
+            .contains("[saved formula]")
+    );
+}
+
+#[test]
+fn hidden_rows_break_sum_evidence_and_mixed_caches_do_not_imply_verification() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Totals", 1, "part");
+    let mut verified = cached_sum("A3", "SUM(A1:A2)", "3");
+    verified.formula.as_mut().unwrap().cache.freshness =
+        untack_core::model::CacheFreshness::IndependentlyVerified;
+    sheet.cells = vec![
+        number("A1", 1., "1"),
+        number("A2", 2., "2"),
+        verified,
+        cached_sum("A4", "SUM(A1:A3)", "6"),
+    ];
+    book.sheets.push(sheet);
+    let docs = contextual_records(&book, 512);
+    let text = docs[0]["context_text"].as_str().unwrap();
+    assert!(text.contains("[mixed cache freshness]"), "{text}");
+    assert!(text.contains("A4=SUM(A1:A3) [includes A3 and its inputs]"));
+    book.sheets[0].rows.push(RowMetadata {
+        row: 2,
+        hidden: true,
+        ..RowMetadata::default()
+    });
+    let hidden = contextual_records(&book, 512);
+    let text = hidden[0]["context_text"].as_str().unwrap();
+    assert!(!text.contains("[saved formula]"), "{text}");
+}
+
+#[test]
+fn numeric_fragments_and_disabled_styles_do_not_generate_displays() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Styles", 1, "part");
+    for at in ["A1", "B1"] {
+        let mut c = number(at, 0.123456, "0.123456");
+        c.style = Some(CellStyle {
+            number_format_id: Some(9),
+            apply_number_format: Some(at == "A1"),
+            ..Default::default()
+        });
+        sheet.cells.push(c);
+    }
+    book.sheets.push(sheet);
+    let split = contextual_records(&book, 4);
+    assert!(
+        split
+            .iter()
+            .all(|r| !r["context_text"].as_str().unwrap().contains("[display]"))
+    );
+    let docs = contextual_records(&book, 512);
+    let text = docs[0]["context_text"].as_str().unwrap();
+    assert!(text.ends_with("[display] A1=12%"), "{text}");
+}
+
+#[test]
+fn numeric_hint_limit_never_truncates_a_value_or_part_of_a_hint() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Rates", 1, "part");
+    for row in 1..=300 {
+        let mut c = number(&format!("A{row}"), 0.1, "0.1");
+        c.style = Some(CellStyle {
+            number_format_id: Some(10),
+            ..Default::default()
+        });
+        sheet.cells.push(c);
+    }
+    book.sheets.push(sheet);
+    let docs = contextual_records(&book, 4096);
+    let text = docs[0]["context_text"].as_str().unwrap();
+    assert!(text.contains("A300\t[percent fraction]0.1"));
+    assert!(text.ends_with("10.00%\n[more numeric hints omitted]"));
+    assert_eq!(docs[0]["cells"].as_array().unwrap().len(), 300);
+}
+
+#[test]
 fn saved_formula_states_and_formatted_dates_remain_distinct() {
     let mut workbook = workbook();
     workbook.date_system = DateSystem::Excel1900;

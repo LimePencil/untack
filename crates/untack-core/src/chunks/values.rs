@@ -1,8 +1,10 @@
+mod numeric;
+
 use super::{Fragment, Hidden, is_false};
 use crate::{
     address::CellAddress,
     date_display::cell_date_or_time,
-    model::{CacheFreshness, Cell, CellValue, NumberFormatOrigin, RawValue, Workbook},
+    model::{CacheFreshness, Cell, CellValue, Formula, NumberFormatOrigin, RawValue, Workbook},
 };
 use serde::Serialize;
 use std::{borrow::Cow, ops::Range};
@@ -52,6 +54,8 @@ struct NumberFormat<'a> {
 #[derive(Serialize)]
 pub(super) struct Span<'a> {
     pub(super) address: CellAddress,
+    #[serde(skip)]
+    formula: Option<&'a Formula>,
     text_bytes: [usize; 2],
     #[serde(skip_serializing_if = "is_false")]
     row_hidden: bool,
@@ -195,6 +199,7 @@ impl Span<'_> {
 
 pub(super) struct SavedValue<'a> {
     pub(super) address: CellAddress,
+    formula: Option<&'a Formula>,
     hidden: Hidden,
     pub(super) text: Cow<'a, str>,
     kind: ValueKind,
@@ -215,6 +220,7 @@ impl<'a> SavedValue<'a> {
     pub(super) fn span(&self, start: usize, window: Range<usize>, context: bool) -> Span<'a> {
         Span {
             address: self.address,
+            formula: self.formula,
             text_bytes: [start, start + window.len()],
             row_hidden: self.hidden.row,
             column_hidden: self.hidden.column,
@@ -248,6 +254,7 @@ impl<'a> SavedValue<'a> {
         };
         let mut saved = Self {
             address: cell.address,
+            formula: cell.formula.as_deref(),
             hidden,
             text: Cow::Borrowed(""),
             kind: ValueKind::String,
