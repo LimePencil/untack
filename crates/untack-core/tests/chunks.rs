@@ -1406,7 +1406,7 @@ fn vertical_merge_cites_its_anchor_only_on_relevant_rows_and_inside_selection() 
     };
     let row = ctx("8888");
     assert!(
-        row.contains("merge anchor B2=\"GroupAlpha\" through row 3")
+        row.contains("[header?] \"Type\" (source cell B1)\n[merged label] \"GroupAlpha\" (source cell B2) through row 3")
             && !row.contains("\nB3=")
             && !row.contains("\tB3="),
         "{row}"
@@ -1494,7 +1494,7 @@ fn merged_month_links_the_correct_rows_but_never_invents_cells() {
         .as_str()
         .unwrap();
     assert!(
-        split_text.contains("anchor B16=\"April\" through row 18"),
+        split_text.contains("[header?] \"Month\" (source cell B13)\n[merged label] \"April\" (source cell B16) through row 18"),
         "{split_text}"
     );
     assert!(
@@ -1509,6 +1509,137 @@ fn merged_month_links_the_correct_rows_but_never_invents_cells() {
     let hidden = contextual_records(&book, 512);
     let text = hidden[0]["context_text"].as_str().unwrap();
     assert!(!text.contains("April") && !text.contains("[merged label B16]"));
+}
+
+#[test]
+fn continuation_cites_the_group_and_heading_once_and_respects_selection() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Activities", 1, "part");
+    sheet.merges.push(MergedRange::new(range("A2:A5")));
+    sheet.cells = vec![
+        string("A1", "Category"),
+        string("B1", "Program"),
+        string("C1", "Count"),
+        string("A2", "Activities next year\nProposed"),
+        string("B2", "Art"),
+        number("C2", 7., "7"),
+        string("B3", "Design"),
+        number("C3", 6., "6"),
+        string("B4", "Dance"),
+        number("C4", 3., "3"),
+        string("B5", "Golf"),
+        number("C5", 1., "1"),
+    ];
+    book.sheets.push(sheet);
+    let docs = contextual_records(&book, 16);
+    let last = docs.last().unwrap();
+    let text = last["context_text"].as_str().unwrap();
+    assert!(
+        text.contains("[header?] \"Category\" (source cell A1)"),
+        "{text}"
+    );
+    assert!(
+        text.contains(
+            "[merged label] \"Activities next year\\nProposed\" (source cell A2) through row 5"
+        ),
+        "{text}"
+    );
+    assert_eq!(text.matches("Activities next year").count(), 1);
+    assert_eq!(text.matches("Category").count(), 1);
+    assert!(
+        !last["text"]
+            .as_str()
+            .unwrap()
+            .contains("Activities next year")
+    );
+    let selected = jsonl_with_options(
+        &book,
+        ChunkSelection {
+            sheet_id: Some("sheet"),
+            range: Some(range("A2:C5")),
+            include_hidden: false,
+            chunk_bytes: 16,
+        },
+        &Limits::default(),
+        ChunkOptions {
+            with_context: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let clipped = records(&selected);
+    let text = clipped.last().unwrap()["context_text"].as_str().unwrap();
+    assert!(!text.contains("Category") && !text.contains("source cell A1"));
+    assert!(
+        text.contains("anchor A2=\"Activities next year\\nProposed\" through row 5"),
+        "{text}"
+    );
+    book.sheets[0].rows.push(RowMetadata {
+        row: 1,
+        hidden: true,
+        ..Default::default()
+    });
+    let hidden = contextual_records(&book, 16);
+    assert!(
+        hidden
+            .iter()
+            .all(|r| !r["context_text"].as_str().unwrap().contains("Category"))
+    );
+}
+
+#[test]
+fn clipped_multi_column_heading_cannot_become_a_group_header() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Regions", 1, "part");
+    sheet.merges = vec![
+        MergedRange::new(range("B1:C1")),
+        MergedRange::new(range("B2:B4")),
+    ];
+    sheet.cells = vec![
+        string("A1", "Count"),
+        string("B1", "Details"),
+        number("A2", 2., "2"),
+        string("B2", "North"),
+        string("C2", "Art"),
+        number("A3", 12345., "12345"),
+        string("C3", "Dance"),
+        number("A4", 4., "4"),
+        string("C4", "Design"),
+        number("A5", 5., "5"),
+        string("B5", "West"),
+        string("C5", "Golf"),
+    ];
+    book.sheets.push(sheet);
+    let bytes = jsonl_with_options(
+        &book,
+        ChunkSelection {
+            sheet_id: Some("sheet"),
+            range: Some(range("A1:B5")),
+            include_hidden: false,
+            chunk_bytes: 5,
+        },
+        &Limits::default(),
+        ChunkOptions {
+            with_context: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let docs = records(&bytes);
+    let ctx = |value: &str| {
+        docs.iter()
+            .find(|r| r["text"].as_str().unwrap().contains(value))
+            .unwrap()["context_text"]
+            .as_str()
+            .unwrap()
+    };
+    assert!(ctx("North").contains("B1=\"Details\""), "{}", ctx("North"));
+    let text = ctx("12345");
+    assert!(text.contains("anchor B2=\"North\" through row 4"), "{text}");
+    assert!(
+        !text.contains("Details") && !text.contains("source cell B1"),
+        "{text}"
+    );
 }
 
 #[test]

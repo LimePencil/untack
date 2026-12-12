@@ -29,6 +29,7 @@ struct Table {
 struct Label {
     role: &'static str,
     range: CellRange,
+    spans_columns: bool,
     text: String,
 }
 
@@ -207,6 +208,26 @@ fn adjacent_anchor(merges: &[(CellRange, u32)], run: &[Span<'_>]) -> Option<Cell
 }
 
 impl Label {
+    fn write_merge_pair(&self, out: &mut String, header: &Label, limit: usize) -> bool {
+        let before = out.len();
+        write!(
+            out,
+            "\n[header?] {:?} (source cell {})\n[merged label] {:?} (source cell {}) through row {}",
+            header.text,
+            header.range.start(),
+            self.text,
+            self.range.start(),
+            self.range.end().row()
+        )
+        .unwrap();
+        if out.len() <= limit {
+            return true;
+        }
+        // Fall back to the compact citation without a partial heading.
+        out.truncate(before);
+        false
+    }
+
     // Keep each value next to its own citation. A fragmented header at
     // the beginning of a page must not reveal text from the previous page.
     fn write_reference(&self, out: &mut String, cells: &[Span<'_>]) {
@@ -290,6 +311,7 @@ fn add_vertical_merges(
             table.labels.push(Label {
                 role: "merge",
                 range,
+                spans_columns: false,
                 text: text.clone(),
             });
         }
@@ -368,18 +390,21 @@ impl Table {
                 if role == "unit" && header_cells.contains(&anchor) {
                     continue;
                 }
-                let range = table
+                let merged = table
                     .merged_headers
                     .iter()
                     .find(|m| m.anchor.range.start() == anchor)
-                    .and_then(|m| match selection.range {
-                        Some(r) => r.intersection(m.range.range),
-                        None => Some(m.range.range),
+                    .map(|m| m.range.range);
+                let range = merged
+                    .and_then(|full| match selection.range {
+                        Some(r) => r.intersection(full),
+                        None => Some(full),
                     })
                     .unwrap_or_else(|| CellRange::single(anchor));
                 labels.push(Label {
                     role,
                     range,
+                    spans_columns: merged.is_some_and(|r| r.start().column() != r.end().column()),
                     text: item.text,
                 });
             }
@@ -423,6 +448,26 @@ impl Table {
             repeats,
             conflicting_units: table.conflicting_units && visible_units > 1,
         })
+    }
+
+    // On a continuation the covered column may have no stored cell at all.
+    // Its header was therefore skipped by the ordinary column filter. Use
+    // only one visible heading, never a parent spanning multiple columns
+    // (even when the selection clipped it down to a single column).
+    fn merge_header(&self, anchor: CellAddress) -> Option<&Label> {
+        if !self.repeats.is_empty() {
+            return None;
+        }
+        let mut candidates = self.labels.iter().filter(|l| {
+            l.role == "header"
+                && l.range.start().column() <= anchor.column()
+                && anchor.column() <= l.range.end().column()
+        });
+        let header = candidates.next()?;
+        (!header.spans_columns
+            && header.range.end().row() < anchor.row()
+            && candidates.next().is_none())
+        .then_some(header)
     }
 
     fn write_labels(
@@ -503,23 +548,32 @@ impl Table {
                 }
                 started = true;
             }
-            if previous != label.role {
-                write!(out, " {}", label.role).unwrap();
-                previous = label.role;
-            }
-            if label.role == "merge" {
-                write!(out, " anchor {start}").unwrap();
+            if label.role == "merge"
+                && !local
+                && !columns.contains(&start.column())
+                && let Some(header) = self.merge_header(start)
+                && label.write_merge_pair(out, header, limit)
+            {
+                previous = "";
             } else {
-                write!(out, " {}", label.range).unwrap();
-            }
-            if !local {
-                write!(out, "={:?}", label.text).unwrap();
-            }
-            if label.role == "merge" {
-                write!(out, " through row {}", label.range.end().row()).unwrap();
-            }
-            if let Some(unit) = title_unit {
-                write!(out, " [title unit {start}={unit:?}]").unwrap();
+                if previous != label.role {
+                    write!(out, " {}", label.role).unwrap();
+                    previous = label.role;
+                }
+                if label.role == "merge" {
+                    write!(out, " anchor {start}").unwrap();
+                } else {
+                    write!(out, " {}", label.range).unwrap();
+                }
+                if !local {
+                    write!(out, "={:?}", label.text).unwrap();
+                }
+                if label.role == "merge" {
+                    write!(out, " through row {}", label.range.end().row()).unwrap();
+                }
+                if let Some(unit) = title_unit {
+                    write!(out, " [title unit {start}={unit:?}]").unwrap();
+                }
             }
             if out.len() > limit {
                 out.truncate(before);
@@ -594,4 +648,31 @@ pub(super) fn annotation(
     write_fragment(&mut out, fragment);
     write!(out, "\t{text:?}").unwrap();
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merge_pair_respects_exact_byte_limit_and_rolls_back_both_lines() {
+        let header = Label {
+            role: "header",
+            range: "B5:B6".parse().unwrap(),
+            spans_columns: false,
+            text: "구분".into(),
+        };
+        let group = Label {
+            role: "merge",
+            range: "B14:B26".parse().unwrap(),
+            spans_columns: false,
+            text: "First\nSecond".into(),
+        };
+        let mut out = String::from("prefix");
+        let expected = "prefix\n[header?] \"구분\" (source cell B5)\n[merged label] \"First\\nSecond\" (source cell B14) through row 26";
+        assert!(!group.write_merge_pair(&mut out, &header, expected.len() - 1));
+        assert_eq!(out, "prefix");
+        assert!(group.write_merge_pair(&mut out, &header, expected.len()));
+        assert_eq!(out, expected);
+    }
 }

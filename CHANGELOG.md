@@ -9,6 +9,8 @@
 - Keep wide rows, vertical merges and formula results legible in chunk context.
   Cite a vertical merge's original label beside adjacent rows, including
   when the label came from an earlier chunk.
+  Keep the column heading and group separately cited on continuations
+  where the covered column has no stored cells.
   Cite sparse column headings and values on separate lines. Keep merged
   labels and title units with their sources.
   Restart existing contextual pages after upgrading. Plain chunk cursors are unchanged.
