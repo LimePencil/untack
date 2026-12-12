@@ -453,7 +453,7 @@ impl<'a> CursorBinding<'a> {
         }
         digest.update(serde_json::to_vec(&selection)?);
         if options.with_context {
-            digest.update(b"\0with_context_v2\0");
+            digest.update(b"\0with_context_v3\0");
         }
         if options.include_pictures {
             digest.update(b"\0include_pictures_v1\0");

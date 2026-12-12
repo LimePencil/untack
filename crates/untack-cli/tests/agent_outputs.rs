@@ -577,6 +577,15 @@ fn chunk_context_preserves_original_records_and_keeps_table_evidence_local() {
     };
     let rich = generate(&[]);
     success(&rich, 0);
+    // Captured from the preceding context format for the same input and options.
+    let previous = concat!(
+        "c1.52fcaa12a33e861d811249d1ff1c5dc9107de447b905103cda5363cf9ee014dd.",
+        "1fdd3cdaa9a9858791ec152fc71b6f89166647172389ebbf6e832790e8f366e6.0000000000000001"
+    );
+    failure(
+        &generate(&["--page-size", "1", "--continuation", previous]),
+        "changed_request",
+    );
     let mut records = chunk_records(&rich);
     let contexts: Vec<_> = records
         .iter_mut()
@@ -625,10 +634,10 @@ fn chunk_context_distinguishes_hidden_gaps_caches_errors_and_fragments() {
         .collect::<Vec<_>>()
         .join("\n");
     assert!(!contexts.contains("Unit Price") && !contexts.contains("hidden source"));
-    assert!(contexts.contains("A4:C4") && contexts.contains("E4:F4\t[cache]9\ttrue"));
+    assert!(contexts.contains("A4:C4") && contexts.contains("E4:F4\t[formula cache]9\ttrue"));
     assert!(
-        contexts.contains("[cache][error]\"#DIV/0!\"")
-            && contexts.contains("[cache][empty saved result]")
+        contexts.contains("[formula cache][error]\"#DIV/0!\"")
+            && contexts.contains("[formula cache][empty saved result]")
     );
     assert!(contexts.contains("comment B4") && contexts.contains("First line\\n둘째 줄"));
     let tiny = run(

@@ -3,11 +3,16 @@ use super::{
     AnnotationSelection, CellRange, ExtractionStatus, Fragment, Sheet, SheetSource,
     SheetVisibility, Span, Workbook,
 };
-use crate::tables::{TableCandidate, TableOptions, suggest_tables};
-use std::{collections::BTreeSet, fmt::Write};
+use crate::model::CellValue;
+use crate::tables::{TableCandidate, TableOptions, suggest_chunk_tables};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write,
+};
 
 pub(super) struct SheetContext {
     tables: Option<Vec<Table>>,
+    limited: bool,
 }
 
 struct Table {
@@ -15,6 +20,7 @@ struct Table {
     labels: Vec<Label>,
     conflicting_units: bool,
     ambiguous_columns: bool,
+    header_rows: BTreeSet<u32>,
     repeats: Vec<(CellRange, CellRange)>,
 }
 
@@ -29,6 +35,7 @@ impl SheetContext {
         workbook: &Workbook,
         sheet: &Sheet,
         selection: &AnnotationSelection<'_>,
+        stored: &super::OrderedCells<'_>,
     ) -> Self {
         let options = TableOptions {
             sheet_id: Some(sheet.id.clone()),
@@ -36,20 +43,30 @@ impl SheetContext {
         };
         // Discovery has independent scan and payload limits. Even if it cannot
         // finish, the original records and their coordinates are still useful.
-        let tables = suggest_tables(workbook, &options).ok().map(|response| {
-            let panels: Vec<_> = response.candidates.iter().map(|t| t.source.range).collect();
-            response
-                .candidates
-                .into_iter()
-                .filter_map(|candidate| Table::selected(candidate, selection, &panels))
-                .collect()
-        });
-        Self { tables }
+        let limited = sheet.cells.len() > options.max_scanned_cells;
+        let tables = suggest_chunk_tables(workbook, &options, stored)
+            .ok()
+            .map(|response| {
+                let panels: Vec<_> = response.candidates.iter().map(|t| t.source.range).collect();
+                let mut tables: Vec<_> = response
+                    .candidates
+                    .into_iter()
+                    .filter_map(|candidate| Table::selected(candidate, selection, &panels))
+                    .collect();
+                if !limited {
+                    add_vertical_merges(sheet, selection, &mut tables, &options);
+                }
+                tables
+            });
+        Self { tables, limited }
     }
 
     pub(super) fn render(&self, source: SheetSource<'_>, cells: &[Span<'_>], text: &str) -> String {
         let mut out = heading(source);
         if let Some(tables) = &self.tables {
+            if self.limited {
+                out.push_str(" [table hints limited to A1:DX128]");
+            }
             // Bound repeated hints independently of source values. Never
             // truncate an individual label or a cell to fit this allowance.
             let present: BTreeSet<_> = cells
@@ -74,7 +91,11 @@ impl SheetContext {
             // enough to identify the right value by counting tabs.
             let needs_addresses = || {
                 self.tables.iter().flatten().any(|table| {
-                    table.ambiguous_columns && run.iter().any(|c| table.bounds.contains(c.address))
+                    (table.ambiguous_columns
+                        && run.iter().any(|c| table.bounds.contains(c.address)))
+                        || (run.len() >= 5
+                            && table.bounds.contains(run[0].address)
+                            && table.header_rows.contains(&run[0].address.row()))
                 })
             };
             if run.len() > 1 && (Span::needs_addresses(run, text) || needs_addresses()) {
@@ -95,6 +116,77 @@ impl SheetContext {
             }
         }
         out
+    }
+}
+
+// Keep a vertical category with later rows of its table. Only cite observed
+// geometry, never fill covered cells or infer a label from the previous row.
+fn add_vertical_merges(
+    sheet: &Sheet,
+    selection: &AnnotationSelection<'_>,
+    tables: &mut [Table],
+    options: &TableOptions,
+) {
+    if tables.is_empty() {
+        return;
+    }
+    let ranges: BTreeMap<_, _> = sheet
+        .merges
+        .iter()
+        .filter_map(|merge| {
+            let start = merge.anchor;
+            let end = merge.range.end();
+            if start.column() != end.column() || start.row() >= end.row() {
+                return None;
+            }
+            let hidden = selection.cell(start)?;
+            if hidden.row || hidden.column {
+                return None;
+            }
+            let range = match selection.range {
+                Some(r) => r.intersection(merge.range)?,
+                None => merge.range,
+            };
+            (!range.is_single()).then_some((start, range))
+        })
+        .collect();
+    if ranges.is_empty() {
+        return;
+    }
+    let mut remaining = options.max_output_bytes;
+    let labeled: BTreeSet<_> = tables
+        .iter()
+        .flat_map(|t| t.labels.iter().map(|l| l.range.start()))
+        .collect();
+    for cell in &sheet.cells {
+        let Some(&range) = ranges.get(&cell.address) else {
+            continue;
+        };
+        let Some(CellValue::String(text)) = &cell.stored.value else {
+            continue;
+        };
+        if cell.formula.is_some()
+            || text.len() > options.max_label_bytes
+            || text.trim().is_empty()
+            || labeled.contains(&cell.address)
+        {
+            continue;
+        }
+        if let Some(table) = tables
+            .iter_mut()
+            .find(|t| t.bounds.contains(range.start()) && t.bounds.contains(range.end()))
+        {
+            // Bound the additional owned strings independently of discovery.
+            let Some(left) = remaining.checked_sub(text.len()) else {
+                break;
+            };
+            remaining = left;
+            table.labels.push(Label {
+                role: "merge",
+                range,
+                text: text.clone(),
+            });
+        }
     }
 }
 
@@ -186,6 +278,11 @@ impl Table {
         Some(Self {
             bounds,
             ambiguous_columns,
+            header_rows: labels
+                .iter()
+                .filter(|l| l.role == "header")
+                .map(|l| l.range.start().row())
+                .collect(),
             labels,
             repeats,
             conflicting_units: table.conflicting_units && visible_units > 1,
@@ -200,11 +297,13 @@ impl Table {
         limit: usize,
     ) -> bool {
         let mut columns = BTreeSet::new();
+        let mut rows = BTreeSet::new();
         for cell in cells
             .iter()
             .filter(|cell| self.bounds.contains(cell.address))
         {
             columns.insert(cell.address.column());
+            rows.insert(cell.address.row());
         }
         if columns.is_empty() {
             return true;
@@ -223,6 +322,14 @@ impl Table {
         let mut previous = "";
         for label in &self.labels {
             let start = label.range.start();
+            if label.role == "merge"
+                && rows
+                    .range(start.row()..=label.range.end().row())
+                    .next()
+                    .is_none()
+            {
+                continue;
+            }
             if label.role == "header"
                 && columns
                     .range(start.column()..=label.range.end().column())

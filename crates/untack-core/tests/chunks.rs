@@ -399,8 +399,8 @@ fn saved_formula_states_and_formatted_dates_remain_distinct() {
     let context = contextual_records(&workbook, 512);
     let text = context[0]["context_text"].as_str().unwrap();
     assert!(
-        text.contains("[cache][missing saved result]")
-            && text.contains("[cache][empty saved result]")
+        text.contains("[formula cache][missing saved result]")
+            && text.contains("[formula cache][empty saved result]")
     );
     assert!(text.contains("[date/time]2024-01-01") && text.contains("[percent fraction]0.14"));
 }
@@ -932,6 +932,167 @@ fn contextual_records(book: &Workbook, chunk_bytes: u64) -> Vec<Value> {
     )
     .unwrap();
     records(&bytes)
+}
+
+#[test]
+fn wide_numeric_rows_headers_and_sparse_ratings_keep_their_coordinates() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Stats", 1, "part");
+    for (column, value) in ('B'..='I').zip(["Year", "A", "B", "C", "D", "E", "F", "G"]) {
+        sheet.cells.push(string(&format!("{column}1"), value));
+    }
+    sheet.cells.push(string("B2", "Year one"));
+    for (column, value) in ('C'..='I').zip(1..=7) {
+        sheet.cells.push(number(
+            &format!("{column}2"),
+            value as f64,
+            &value.to_string(),
+        ));
+    }
+    sheet
+        .cells
+        .extend([string("B3", "Score"), string("C3", "★"), string("E3", "☆")]);
+    book.sheets.push(sheet);
+    let docs = contextual_records(&book, 512);
+    let text = docs[0]["context_text"].as_str().unwrap();
+    assert!(text.contains("B1=Year\tC1=A"), "{text}");
+    assert!(text.contains("G2=5\tH2=6\tI2=7"), "{text}");
+    assert!(
+        text.contains("C3=\"★\"\nE3\t\"☆\"") && !text.contains("D3="),
+        "{text}"
+    );
+    assert!(
+        docs[0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Year one\t1\t2\t3\t4\t5\t6\t7")
+    );
+}
+
+#[test]
+fn vertical_merge_cites_its_anchor_only_on_relevant_rows_and_inside_selection() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Categories", 1, "part");
+    sheet.merges.push(MergedRange::new(range("B2:B3")));
+    sheet.cells = vec![
+        string("A1", "ID"),
+        string("B1", "Type"),
+        string("C1", "Count"),
+        number("A2", 1., "1"),
+        string("B2", "GroupAlpha"),
+        number("C2", 7., "7"),
+        number("A3", 2., "2"),
+        number("C3", 8888., "8888"),
+        number("A4", 3., "3"),
+        string("B4", "Other"),
+        number("C4", 9999., "9999"),
+    ];
+    book.sheets.push(sheet);
+    let docs = contextual_records(&book, 10);
+    let ctx = |value: &str| {
+        docs.iter()
+            .find(|r| r["text"].as_str().unwrap().contains(value))
+            .unwrap()["context_text"]
+            .as_str()
+            .unwrap()
+    };
+    let row = ctx("8888");
+    assert!(
+        row.contains("merge B2:B3=\"GroupAlpha\"")
+            && !row.contains("\nB3=")
+            && !row.contains("\tB3="),
+        "{row}"
+    );
+    assert!(!ctx("9999").contains("GroupAlpha"));
+    let selected = jsonl_with_options(
+        &book,
+        ChunkSelection {
+            sheet_id: Some("sheet"),
+            range: Some(range("A3:C4")),
+            include_hidden: false,
+            chunk_bytes: 10,
+        },
+        &Limits::default(),
+        ChunkOptions {
+            with_context: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(
+        !std::str::from_utf8(&selected)
+            .unwrap()
+            .contains("GroupAlpha")
+    );
+    book.sheets[0].rows.push(RowMetadata {
+        row: 2,
+        hidden: true,
+        ..Default::default()
+    });
+    assert!(!format!("{:?}", contextual_records(&book, 10)).contains("GroupAlpha"));
+}
+
+#[test]
+fn oversized_sheet_limits_hints_without_dropping_later_values() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Stats", 1, "part");
+    sheet.cells = vec![
+        string("A1", "Year"),
+        string("B1", "Price change"),
+        number("A2", 2015., "2015"),
+        number("B2", 0.007, "0.007"),
+        number("B130", 9999., "9999"),
+    ];
+    // Formatting-only records count against whole-sheet discovery.
+    sheet.cells.extend(
+        (131..100_132).map(|row| Cell::new(addr(&format!("A{row}")), StoredCell::default())),
+    );
+    book.sheets.push(sheet);
+    assert!(untack_core::tables::suggest_tables(&book, &Default::default()).is_err());
+    let docs = contextual_records(&book, 12);
+    let find = |s: &str| {
+        docs.iter()
+            .find(|r| r["text"].as_str().unwrap().contains(s))
+            .unwrap()["context_text"]
+            .as_str()
+            .unwrap()
+    };
+    assert!(find("0.007").contains("B1=\"Price change\""));
+    assert!(find("9999").contains("[table hints limited to A1:DX128]"));
+    assert!(!find("9999").contains("Price change"));
+}
+
+#[test]
+fn neighbouring_values_do_not_bridge_a_break_in_the_local_table() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Panels", 1, "part");
+    sheet.cells = vec![
+        string("A1", "Key"),
+        string("B1", "Value"),
+        string("D1", "Country"),
+        string("E1", "Population"),
+        number("A2", 1., "1"),
+        number("B2", 2., "2"),
+        string("D2", "US"),
+        number("E2", 3., "3"),
+        number("A3", 4., "4"),
+        number("B3", 5., "5"),
+        number("A4", 6., "6"),
+        number("B4", 7., "7"),
+        string("D4", "Sport"),
+        string("E4", "Medals"),
+        number("A5", 8., "8"),
+        number("B5", 9., "9"),
+        string("D5", "Ski"),
+        number("E5", 1234., "1234"),
+    ];
+    book.sheets.push(sheet);
+    let docs = contextual_records(&book, 12);
+    let last = docs.last().unwrap()["context_text"].as_str().unwrap();
+    assert!(
+        last.contains("E4=\"Medals\"") && !last.contains("Population"),
+        "{last}"
+    );
 }
 
 #[test]

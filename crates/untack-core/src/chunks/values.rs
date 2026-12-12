@@ -80,12 +80,33 @@ impl Span<'_> {
     /// In positional checklists and runs of quantities, a one-column
     /// shift can silently select the wrong option or period.
     pub(super) fn needs_addresses(run: &[Self], text: &str) -> bool {
+        // A long series of numbers has few landmarks for counting columns.
+        if run.len() >= 8
+            && run.windows(6).any(|series| {
+                series
+                    .iter()
+                    .all(|c| matches!(c.value_kind, ValueKind::Number) && c.saved_number.is_none())
+            })
+        {
+            return true;
+        }
         let mut quantities = 0;
         for value in run.iter().filter_map(|cell| cell.literal(text)) {
             let v = value.trim();
             if matches!(
                 v,
-                "○" | "●" | "◎" | "◯" | "☐" | "☑" | "☒" | "✓" | "✔" | "√" | "×"
+                "○" | "●"
+                    | "◎"
+                    | "◯"
+                    | "☐"
+                    | "☑"
+                    | "☒"
+                    | "✓"
+                    | "✔"
+                    | "√"
+                    | "×"
+                    | "★"
+                    | "☆"
             ) {
                 return true;
             }
@@ -109,7 +130,7 @@ impl Span<'_> {
             out.push_str("[repeated]");
         }
         if self.formula_cache.is_some() {
-            out.push_str("[cache]");
+            out.push_str("[formula cache]");
         }
         super::context::write_fragment(out, &self.fragment);
         match self.value_kind {

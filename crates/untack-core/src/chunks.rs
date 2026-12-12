@@ -390,7 +390,7 @@ fn write_sheet<'w>(
     let source = SheetSource::new(workbook, sheet, options.with_context);
     let context = options
         .with_context
-        .then(|| context::SheetContext::new(workbook, sheet, &selection));
+        .then(|| context::SheetContext::new(workbook, sheet, &selection, stored));
     output.check_time()?;
     let mut chunk = SheetChunks {
         context,
