@@ -80,6 +80,14 @@ impl Span<'_> {
         self.fragment.is_some()
     }
 
+    pub(super) fn can_link_merge(&self, text: &str) -> bool {
+        !self.row_hidden
+            && !self.column_hidden
+            && !self.context
+            && (self.is_literal_number()
+                || self.literal(text).is_some_and(|s| !s.trim().is_empty()))
+    }
+
     pub(super) fn is_literal_number(&self) -> bool {
         matches!(self.value_kind, ValueKind::Number)
             && self.formula_cache.is_none()

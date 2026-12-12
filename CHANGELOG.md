@@ -7,6 +7,8 @@
   and simple saved SUM ranges in chunk context. Flag unknown cache freshness
   and sums that include a subtotal together with its inputs.
 - Keep wide rows, vertical merges and formula results legible in chunk context.
+  Cite a vertical merge's original label beside adjacent rows, including
+  when the label came from an earlier chunk.
   Cite sparse column headings and values on separate lines. Keep merged
   labels and title units with their sources.
   Restart existing contextual pages after upgrading. Plain chunk cursors are unchanged.
