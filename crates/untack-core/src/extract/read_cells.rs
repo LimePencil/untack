@@ -1,4 +1,4 @@
-use super::{Budget, StyledBlankRetention, extract_path_with_budget};
+use super::{Budget, DelimitedFormat, StyledBlankRetention, extract_path_with_format};
 use crate::{
     address::{AddressError, CellRange},
     limits::Limits,
@@ -71,6 +71,18 @@ pub fn extract_range_read_path(
     cells_only: bool,
     limits: &Limits,
 ) -> Result<RangeReadSnapshot, PackageError> {
+    extract_range_read_path_with_format(path, range, cells_only, limits, None)
+}
+
+/// Validate a fixed range read for an explicit text format or auto-detect a workbook with `None`.
+/// As with [`extract_range_read_path`], validation covers the entire input.
+pub fn extract_range_read_path_with_format(
+    path: impl AsRef<Path>,
+    range: &str,
+    cells_only: bool,
+    limits: &Limits,
+    format: Option<DelimitedFormat>,
+) -> Result<RangeReadSnapshot, PackageError> {
     let started = Instant::now();
     limits.validate()?;
     let mut budget = Budget::new(limits, started);
@@ -85,8 +97,11 @@ pub fn extract_range_read_path(
                 repeated_rows: BTreeMap::new(),
             }
         };
+    } else if format.is_some() {
+        // The file must validate before the range error, but no cells can be returned.
+        budget.styled_blanks = StyledBlankRetention::Inventory(BTreeMap::new());
     }
-    let workbook = extract_path_with_budget(path.as_ref(), &mut budget)?;
+    let workbook = extract_path_with_format(path.as_ref(), &mut budget, format)?;
     let (omitted, repeated_rows) = match budget.styled_blanks {
         StyledBlankRetention::RangeWithCounts {
             omitted,

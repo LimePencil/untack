@@ -10,9 +10,9 @@ use untack_core::{
     chunks::{self, ChunkError, ChunkPageError, ChunkPageRequest, ChunkSelection},
     export::{self, MarkdownRecoveryError},
     extract::{
-        ExtractOptions, SheetInventory, extract_canonical_with_output_limit,
-        extract_compact_canonical_path, extract_path_with_options, extract_range_read_path,
-        extract_sheet_inventory_path,
+        ExtractOptions, SheetInventory, extract_canonical_with_output_limit, extract_chunk_source,
+        extract_compact_canonical_path, extract_delimited_path, extract_path_with_options,
+        extract_range_read_path_with_format, extract_sheet_inventory_path_with_format,
     },
     limits::Limits,
     model::{ExtractionStatus, Workbook},
@@ -44,21 +44,22 @@ fn extract_output_error(mut error: (String, String), charts: bool) -> (String, S
 }
 
 pub(crate) fn run(cli: Cli) -> Result<CommandOutput, (String, String)> {
-    let cli = match cli.command {
-        Command::Session(args) => {
-            return session::run(args, cli.password_file.as_deref()).map(CommandOutput::Written);
-        }
-        command => Cli {
-            command,
-            password_file: cli.password_file,
-        },
-    };
+    // Global flags can appear on opposite sides of the subcommand.
+    if cli.input_format.is_some() && cli.password_file.is_some() {
+        return Err((
+            "invalid_arguments".into(),
+            "--input-format cannot be combined with --password-file".into(),
+        ));
+    }
+    if let Command::Session(args) = cli.command {
+        return session::run(args, cli.password_file.as_deref(), cli.input_format)
+            .map(CommandOutput::Written);
+    }
     run_workbook(cli)
 }
 
 fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
     let cli = Cli {
-        password_file: cli.password_file,
         command: match cli.command {
             Command::View {
                 file,
@@ -89,6 +90,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             },
             command => command,
         },
+        ..cli
     };
     let (file, limits_path, max_output) = match &cli.command {
         Command::Inspect { file, output, .. }
@@ -157,6 +159,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
     // their own dispatch and drop their workbooks normally.
     if let Command::Extract { charts, .. } = &cli.command
         && password.is_none()
+        && cli.input_format.is_none()
     {
         let extract = if max_output > canonical::MAX_BUFFERED_JSON_BYTES as u64 {
             extract_compact_canonical_path
@@ -209,7 +212,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             SheetInventory::from(&*workbook)
         } else {
             let snapshot = ManuallyDrop::new(
-                extract_sheet_inventory_path(file, &limits)
+                extract_sheet_inventory_path_with_format(file, &limits, cli.input_format)
                     .map_err(|error| ("extraction_failed".into(), error.to_string()))?,
             );
             snapshot.summary()
@@ -242,8 +245,14 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
         } = cli.command
     {
         let snapshot = ManuallyDrop::new(
-            extract_range_read_path(file, &range, cells_only, &limits)
-                .map_err(|error| ("extraction_failed".into(), error.to_string()))?,
+            extract_range_read_path_with_format(
+                file,
+                &range,
+                cells_only,
+                &limits,
+                cli.input_format,
+            )
+            .map_err(|error| ("extraction_failed".into(), error.to_string()))?,
         );
         let selector = sheet.selector().expect("read requires a sheet selector");
         return query_output(
@@ -269,7 +278,13 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
         }),
         _ => None,
     };
-    let workbook = if let Some(password) = &password {
+    let workbook = if let Some(format) = cli.input_format {
+        evidence_workbook = ManuallyDrop::new(
+            extract_delimited_path(file, &limits, format)
+                .map_err(|error| ("extraction_failed".into(), error.to_string()))?,
+        );
+        &evidence_workbook
+    } else if let Some(password) = &password {
         let result = if let Some(options) = export_options {
             untack_core::password::extract_saved_values_path_with_options(
                 file, password, &limits, options,
@@ -288,9 +303,13 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
         );
         content_workbook.workbook()
     } else {
-        evidence_workbook = ManuallyDrop::new(
+        let result = if let Command::Chunks { with_context, .. } = &cli.command {
+            extract_chunk_source(file, &limits, *with_context)
+        } else {
             extract_path_with_options(file, &limits, options)
-                .map_err(|error| ("extraction_failed".into(), error.to_string()))?,
+        };
+        evidence_workbook = ManuallyDrop::new(
+            result.map_err(|error| ("extraction_failed".into(), error.to_string()))?,
         );
         &evidence_workbook
     };

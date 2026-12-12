@@ -1,0 +1,7 @@
+claim_id,출장지,amount_krw,purpose,reference
+00047,"서울, 한국",15800,"Rail ticket
+to conference",KTX-193
+00051,부산,27500,Harbor inspection,PIER-14
+00068,제주,36000,"Tour of ""Orchid"" lab",LAB-08
+00075,대구,49000,Medical supplies,MED-29
+00084,광주,12000,Lighting repair,=1+7

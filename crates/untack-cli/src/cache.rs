@@ -7,7 +7,11 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
     time::Instant,
 };
-use untack_core::{extract::ExtractOptions, limits::Limits, model::Workbook};
+use untack_core::{
+    extract::{DelimitedFormat, ExtractOptions},
+    limits::Limits,
+    model::Workbook,
+};
 
 const MAGIC: &[u8; 8] = b"HCACHE01";
 const HEADER: u64 = 80;
@@ -55,6 +59,7 @@ impl Cache {
         source: &Path,
         limits: &Limits,
         options: ExtractOptions,
+        input_format: Option<DelimitedFormat>,
         max_bytes: u64,
     ) -> io::Result<Self> {
         let started = Instant::now();
@@ -107,6 +112,9 @@ impl Cache {
         )?);
         key.update(source_digest);
         key.update(serde_json::to_vec(&(source_size, &source_name, limits))?);
+        if let Some(format) = input_format {
+            key.update(serde_json::to_vec(&format)?);
+        }
         if options.include_charts {
             key.update(b"\0include_charts");
         }

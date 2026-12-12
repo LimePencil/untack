@@ -7,6 +7,7 @@ Generate JSON Lines passages with source addresses and verify a retrieved value 
 - `stream` emits one cited passage per JSON line and can save the stream to a file.
 - `recover` uses a passage's source to read an exact cell.
 - `resume` reassembles the same records from pages.
+- `context` adds readable labels without moving citations, including in CSV and TSV files.
 
 ## How to get to it (user POV)
 
@@ -46,6 +47,17 @@ drive chunks-last 0 chunks "$book" --page-size 1 --continuation "$token"
 
 - The stream starts with `Rate adjustment` and `#NAME?`. Check the receipt's byte count against the saved index. The read cites `Summary!B2`, returns the same saved error, and repeats the workbook hash in the passage.
 - The first page has complete extraction, `response_status: "truncated"`, and a continuation. The last page has `response_status: "complete"` and a null continuation. Concatenate both `records` arrays and compare the result with the parsed stream in order.
+
+## Check delimited passages
+
+```bash
+drive chunks-csv 0 chunks fixtures/retrieval/expenses.csv --input-format csv --with-context --chunk-bytes 128
+drive chunks-tsv 0 chunks fixtures/retrieval/inventory.tsv --input-format tsv --with-context --chunk-bytes 128
+drive chunks-tsv-window 0 chunks fixtures/retrieval/inventory.tsv --input-format tsv --with-context --sheet-id tsv:1 --range A2:E2
+```
+
+- In `csv:1`, verify that `A2` cites `00047` and `D2` includes the line break inside the quoted field. Later passages can include `first row` in `context_text`.
+- In `tsv:1`, the tab in `E2` is part of the value. The range beginning at row 2 must omit first-row hints.
 
 ## Gotchas
 

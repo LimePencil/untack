@@ -28,7 +28,27 @@ The model describes evidence the extractor can establish. It does not recalculat
 | Cell | Address, stored type attribute and raw scalar, typed projection when supported, original formula and saved cache, style reference/number-format interpretation, supported comment text |
 | Derived | Generated display/date/formula interpretations and later table suggestions, each with its method, version when known, supporting source ranges, and explicit assumptions |
 
-`format` is content-based identification, rather than an assertion about a filename extension. Its current variants are `ooxml_spreadsheet`, `xml_spreadsheet2003`, `han_cell2010_binary`, `biff8_spreadsheet`, `biff_spreadsheet`, `ole_compound`, `zip_without_workbook`, and `unknown`. `biff_spreadsheet` covers supported older BIFF generations; `xml_spreadsheet2003` identifies Excel 2002/2003 XML Spreadsheet content. These are model identification variants, not promises that every input classified under one can be extracted. `biff8_spreadsheet` identifies a BIFF8 Workbook stream without claiming that every such workbook was produced by Nexcel or HanCell; observed extension markers belong in `format_version` and coverage. `format_version` stays null unless identified from evidence. Producer application/version metadata is separate; it must not be used to infer a HanCell release year.
+`format` identifies the reader's interpretation of the input. Workbook
+detection uses the contents, independent of the filename. Its variants are
+`ooxml_spreadsheet`, `xml_spreadsheet2003`, `han_cell2010_binary`,
+`biff8_spreadsheet`, `biff_spreadsheet`, `ole_compound`,
+`zip_without_workbook` and `unknown`. Identification alone does not guarantee
+successful extraction. `biff_spreadsheet` covers supported older BIFF
+generations. `xml_spreadsheet2003` identifies Excel 2002/2003 XML Spreadsheet.
+A BIFF8 Workbook stream can come from many applications. Use
+`format_version` and coverage for verified extension markers.
+`format_version` stays null unless identified from evidence. Producer
+metadata cannot establish a HanCell release year.
+
+Explicit [delimited input](CLI.md#csv-and-tsv) adds `csv` and `tsv`.
+Rust consumers with exhaustive `DetectedFormat` matches must handle both
+variants. Each has one visible sheet with zero-based order 0. The stable
+triples of ID, name and logical part are `csv:1`, `CSV`, `data.csv` and
+`tsv:1`, `TSV`, `data.tsv`. The source hash covers the original file.
+Logical record and field numbers give the one-based row and column. The
+stored scalar is the decoded string after unquoting. Empty fields retain
+an empty string. Absent fields have no cell. Continuations bind the chosen
+dialect because identical bytes can produce different sheets.
 
 For OOXML worksheets, `rows_hidden_by_default: true` records
 `sheetFormatPr/@zeroHeight` on the canonical sheet and in its inspect/read
@@ -60,7 +80,7 @@ for every supported format and retains `schema_version: "2.0.0"`.
 
 `extract` serializes the canonical workbook. `find` and `read` return query envelopes with the workbook hash, visibility policy, completion status, and recovery controls. Each match, context cell, and requested stored cell has a source citation. Cell data keeps the original formula text, reconstructed expression, and saved cache value in separate fields.
 
-`chunks` emits independently usable JSON Lines records. Index the decoded `text` field and retain the rest of the record with it. For cell passages, each entry in `cells` identifies a source address and a half-open UTF-8 byte range into that text. For a formula explanation, recover that address with `read --cells-only` and verify the workbook hash. See the [CLI guide](CLI.md#build-a-retrieval-index).
+`chunks` emits independently usable JSON Lines records. Index the decoded `text` field or the optional `context_text` and retain the complete record. The contextual projection is for search and may repeat tentative labels. For cell passages, each entry in `cells` identifies a source address and a half-open UTF-8 byte range into `text`, even with context enabled. For a formula explanation, recover that address with `read --cells-only` and verify the workbook hash. See the [CLI guide](CLI.md#build-a-retrieval-index).
 
 ## Migration from schema 1
 
@@ -705,7 +725,7 @@ Legacy readers retain their existing behavior. Canonical APIs, serialized
 fields and cursor bindings are unchanged.
 
 
-Table method `sparse_header_panels_v3` retains the v2 fields and adds conservative vertical label/value panels and merged-header text tables. Header roles and candidate boundaries remain derived suggestions. The JSON-lines session transport reuses ordinary query/sheet schemas against one immutable original-file hash; it does not introduce a new canonical model or cache format.
+Table method `sparse_header_panels_v4` retains the v3 fields. Vertical labels cite the adjacent supporting value in the same row. A second consecutive record in an aligned data column breaks a tentative alternating panel. Header roles and candidate boundaries remain derived suggestions. The JSON-lines session transport reuses ordinary query/sheet schemas against one immutable original-file hash; it does not introduce a new canonical model or cache format.
 
 ## Pivot-cache field text
 

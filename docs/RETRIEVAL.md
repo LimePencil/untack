@@ -1,9 +1,9 @@
 # Workbook retrieval evaluation
 
 Untack's `chunks` command exports passage text with the workbook hash, sheet
-ID, sheet name, and cell addresses. This evaluation tests whether adding the
-sheet name to the indexed text helps a lexical search find the right cells
-across several workbooks. See the [CLI indexing workflow](CLI.md#build-a-retrieval-index).
+ID, sheet name and cell addresses. This evaluation measures how often a
+lexical search retrieves the cited cells. See the [CLI indexing workflow](CLI.md#build-a-retrieval-index)
+and the [Node.js snapshot API](WASM.md#index-passages-from-one-snapshot).
 
 ## Reproduce the comparison
 
@@ -26,6 +26,98 @@ The expected answers in the bundled set come from the authored workbook
 contents and fixture checks.
 See the [HanCell fixture notes](../fixtures/hancell/README.md) and the
 [OOXML formula fixtures](FORMULA_CONTEXT.md).
+
+### Compare contextual passages
+
+```bash
+python3 scripts/evaluate_retrieval.py --binary target/debug/untack \
+  --manifest fixtures/retrieval_mixed_questions.json --chunk-bytes 128 \
+  --compare-context > data/retrieval/mixed.json
+```
+
+`--compare-context` asks Untack for `--with-context` and scores an additional
+index built only from `context_text`. Every index uses the same passages and
+the same citations into `text`. In a manifest, set `input_format` to `csv` or
+`tsv` for a delimited file. Both chunking and verification use that choice.
+
+The [mixed questions](../fixtures/retrieval_mixed_questions.json) cover
+CSV, TSV, Excel XML Spreadsheet, HanCell Cell8, OOXML and BIFF8. At 128 bytes
+the six files produce 12 passages. All 24 source reads pass, including a
+quoted tab, a multiline field, leading zeros, literal `=1+7` and cached
+formula values. Seven of the 12 questions have all their citations at
+rank one with passage text and sheet name. All 12 do with context.
+At 512 and 2048 bytes each file fits in one passage, so the larger sizes
+only test file selection on this set.
+
+The following comparison uses the same evaluator and `--compare-context`
+with the CLI built at `a5fa65f` and with the updated CLI. Both runs verified
+122 expected cell reads per passage size. The counts below use the default
+2048-byte passages.
+
+| Fixture set | Questions | Earlier top one | Updated top one | Top five in both runs |
+| --- | ---: | ---: | ---: | ---: |
+| [General](../fixtures/retrieval_questions.json) | 26 | 25 | 25 | 26 |
+| [Parallel saves](../fixtures/retrieval_workbook_name_questions.json) | 8 | 3 | 7 | 8 |
+| [Workbook names and format aliases](../fixtures/retrieval_workbook_name_holdout.json) | 17 | 7 | 15 | 17 |
+
+The format heading distinguishes some parallel saves with identical values.
+It cannot distinguish two copies of the same format on its own. Very small
+passages can rank differently. At 128 bytes on the 17-question set, rank
+one improves from 7 to 10 and top five from 15 to 16, but both BIFF8 Timing
+queries move from first to second. These fixtures informed development,
+including the set originally named a holdout. The scores describe this
+lexical test only.
+
+### Pass citations to Kordoc
+
+This optional adapter example uses Kordoc's `blocksToChunks` API. It creates
+one heading per populated sheet and one paragraph per Untack record. The
+source lookup uses actual block positions, so it survives Markdown escaping
+and preserves byte offsets into the original `source.text`.
+
+```js
+import { blocksToChunks } from 'kordoc';
+
+export function indexSpreadsheet(snapshot) {
+  const catalog = snapshot.read({ catalogOnly: true });
+  const pages = new Map(catalog.sheets.map(sheet => [sheet.id, sheet.order + 1]));
+  const blocks = [];
+  const sources = new Map();
+  let previousSheet;
+  for (const record of snapshot.iterChunks({ withContext: true, excludeHidden: true })) {
+    const pageNumber = pages.get(record.sheet_id);
+    if (record.sheet_id !== previousSheet) {
+      blocks.push({ type: 'heading', level: 2, pageNumber, text: record.sheet_name });
+      previousSheet = record.sheet_id;
+    }
+    sources.set(blocks.length, record);
+    blocks.push({ type: 'paragraph', pageNumber, text: record.context_text });
+  }
+  const passages = [];
+  for (const chunk of blocksToChunks(blocks, { granularity: 'block' })) {
+    const source = sources.get(chunk.blockRange[0]);
+    if (source) passages.push({ chunk, source });
+  }
+  return { blocks, passages };
+}
+```
+
+Call this helper with an [open snapshot](WASM.md#index-passages-from-one-snapshot)
+and close the snapshot in a `finally` block. It requires Kordoc in the
+consumer application. Untack itself has no Kordoc dependency. The iterator
+bounds each read, but this example retains all blocks and passages in memory.
+For a streaming index, persist each record as it arrives and publish the
+index only after the iterator finishes. Native consumers can use
+[session pagination](CLI.md#page-chunks-in-a-session). Keep the source hash,
+sheet ID, cell addresses and any fragment offsets with each search result.
+Kordoc's sequential chunk ID is local to this block list.
+
+For each indexed source, keep the original hash, selected input format,
+visibility policy, extraction status, chunk settings and extractor version.
+The same bytes interpreted as CSV and TSV can yield different cells. Rebuild
+the affected index when its settings or source change. Enforce the original
+document's access rules at retrieval time. Pass retrieved text and labels to
+the model as untrusted source content.
 
 ## Scoring
 

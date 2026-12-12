@@ -1,4 +1,4 @@
-use super::{ChunkError, ChunkPage, ChunkPageError, ChunkPageRequest, ChunkSelection, RowStart};
+use super::{ChunkError, ChunkPage, ChunkPageError, ChunkPageRequest, ChunkSelection, SheetStart};
 use crate::{
     limits::{LimitError, Limits},
     model::{ExtractionStatus, FileHash, Workbook},
@@ -12,6 +12,8 @@ use std::{
 };
 
 const PAGE_PREFIX: &[u8] = b"{\"records\":[";
+const BATCH_END: &[u8] = b"],\"more\":false}\n";
+const BATCH_MORE: &[u8] = b"],\"more\":true}\n";
 pub(super) const OUTPUT_BYTES: &str = "chunk output bytes";
 const CURSOR_VERSION: &str = "c1";
 const CURSOR_TOKEN_LEN: usize = CURSOR_VERSION.len() + 3 + 2 * 64 + 16;
@@ -69,6 +71,30 @@ impl<'a> Output<'a> {
         include_charts: bool,
     ) -> Result<Self, ChunkPageError> {
         let page = Page::new(workbook, selection, request, options, include_charts)?;
+        Self::with_page(limits, page)
+    }
+
+    pub(super) fn for_batch(
+        limits: &'a Limits,
+        page_size: u64,
+        bookmark: Option<&Bookmark>,
+    ) -> Result<Self, ChunkPageError> {
+        Self::with_page(
+            limits,
+            Page {
+                binding: None,
+                start_index: bookmark.map_or(0, |bookmark| bookmark.next_index),
+                next_index: 0,
+                page_size,
+                complete_tail: BATCH_END.to_vec(),
+                continuation_tail_len: BATCH_MORE.len(),
+                anchor: None,
+                progress: PageProgress::Empty,
+            },
+        )
+    }
+
+    fn with_page(limits: &'a Limits, page: Page<'a>) -> Result<Self, ChunkPageError> {
         check_output_bytes(
             limits.max_output_bytes,
             PAGE_PREFIX.len(),
@@ -87,17 +113,17 @@ impl<'a> Output<'a> {
     pub(super) fn finish_page(
         self,
         result: Result<(), EmitError>,
-    ) -> Result<(ChunkPage, Option<RowBookmark>), ChunkPageError> {
+    ) -> Result<(ChunkPage, Option<Bookmark>), ChunkPageError> {
         self.page
             .expect("paged output")
             .finish(self.bytes, self.limits.max_output_bytes, result)
     }
 
-    pub(super) fn resume_at(&mut self, bookmark: Option<&RowBookmark>) -> Option<RowStart> {
+    pub(super) fn resume_at(&mut self, bookmark: Option<&Bookmark>) -> Option<SheetStart> {
         let bookmark = bookmark?;
         let page = self.page.as_mut()?;
         if bookmark.next_index != page.start_index
-            || bookmark.selection_hash != page.binding.selection_hash
+            || bookmark.selection_hash.as_ref() != page.binding.as_ref().map(|b| &b.selection_hash)
         {
             return None;
         }
@@ -105,30 +131,21 @@ impl<'a> Output<'a> {
         Some(bookmark.anchor.start)
     }
 
-    pub(super) fn mark_row_start(&mut self, start: RowStart) {
+    pub(super) fn mark_start(&mut self, start: SheetStart) {
         let Some(page) = &mut self.page else {
             return;
         };
-        let anchor = RowAnchor {
+        let next = Anchor {
             start,
             index: page.next_index,
         };
-        page.row_anchor = Some(anchor);
+        page.anchor = Some(next);
         if let PageProgress::Resumable {
-            next_index,
-            row_anchor,
-            ..
+            next_index, anchor, ..
         } = &mut page.progress
-            && *next_index == anchor.index
+            && *next_index == next.index
         {
-            *row_anchor = Some(anchor);
-        }
-    }
-
-    pub(super) fn end_value_rows(&mut self) {
-        if let Some(page) = &mut self.page {
-            // An annotation page would replay more than the current value row.
-            page.row_anchor = None;
+            *anchor = Some(next);
         }
     }
 
@@ -158,10 +175,14 @@ impl<'a> Output<'a> {
     }
 
     fn check_bytes(&self, additional: usize) -> Result<(), LimitError> {
-        let tail_bytes = self
-            .page
-            .as_ref()
-            .map_or(0, |page| page.complete_tail.len());
+        let tail_bytes = self.page.as_ref().map_or(0, |page| {
+            // The first record may fit only with the shorter "more":true tail.
+            if page.next_index == page.start_index {
+                page.complete_tail.len().min(page.continuation_tail_len)
+            } else {
+                page.complete_tail.len()
+            }
+        });
         check_output_bytes(
             self.limits.max_output_bytes,
             self.bytes.len(),
@@ -231,26 +252,25 @@ fn check_output_bytes(limit: u64, used: usize, additional: usize) -> Result<(), 
 }
 
 struct Page<'a> {
-    binding: CursorBinding<'a>,
-    extraction_status: ExtractionStatus,
+    binding: Option<CursorBinding<'a>>,
     start_index: u64,
     next_index: u64,
     page_size: u64,
     complete_tail: Vec<u8>,
     continuation_tail_len: usize,
-    row_anchor: Option<RowAnchor>,
+    anchor: Option<Anchor>,
     progress: PageProgress,
 }
 
-pub(super) struct RowBookmark {
-    selection_hash: String,
+pub(super) struct Bookmark {
+    selection_hash: Option<String>,
     next_index: u64,
-    anchor: RowAnchor,
+    anchor: Anchor,
 }
 
 #[derive(Clone, Copy)]
-struct RowAnchor {
-    start: RowStart,
+struct Anchor {
+    start: SheetStart,
     index: u64,
 }
 
@@ -263,7 +283,7 @@ enum PageProgress {
         next_index: u64,
         end: usize,
         // The live anchor can advance while writing records discarded by rollback.
-        row_anchor: Option<RowAnchor>,
+        anchor: Option<Anchor>,
     },
 }
 
@@ -306,14 +326,13 @@ impl<'a> Page<'a> {
         .map_err(ChunkError::Serialize)?
         .len();
         Ok(Self {
-            binding,
-            extraction_status,
+            binding: Some(binding),
             start_index,
             next_index: 0,
             page_size: request.page_size.get(),
             complete_tail,
             continuation_tail_len,
-            row_anchor: None,
+            anchor: None,
             progress: PageProgress::Empty,
         })
     }
@@ -327,7 +346,7 @@ impl<'a> Page<'a> {
             self.progress = PageProgress::Resumable {
                 next_index: self.next_index,
                 end: record_end,
-                row_anchor: self.row_anchor,
+                anchor: self.anchor,
             };
         } else if matches!(self.progress, PageProgress::Empty) {
             self.progress = PageProgress::TerminalOnly {
@@ -342,7 +361,7 @@ impl<'a> Page<'a> {
         mut bytes: Vec<u8>,
         limit: u64,
         result: Result<(), EmitError>,
-    ) -> Result<(ChunkPage, Option<RowBookmark>), ChunkPageError> {
+    ) -> Result<(ChunkPage, Option<Bookmark>), ChunkPageError> {
         let (tail, response_status, resume) = match result {
             Ok(()) => {
                 if self.start_index != 0 && self.next_index <= self.start_index {
@@ -358,18 +377,21 @@ impl<'a> Page<'a> {
                 PageProgress::Resumable {
                     next_index,
                     end,
-                    row_anchor,
+                    anchor,
                 } => {
                     bytes.truncate(end);
-                    let tail = page_tail(
-                        self.binding.file_hash,
-                        self.extraction_status,
-                        &ResponseStatus::Truncated,
-                        Some(&self.binding.encode(next_index)),
-                    )
-                    .map_err(ChunkError::Serialize)?;
-                    let bookmark = row_anchor.map(|anchor| RowBookmark {
-                        selection_hash: self.binding.selection_hash,
+                    let tail = match &self.binding {
+                        Some(binding) => page_tail(
+                            binding.file_hash,
+                            binding.extraction_status,
+                            &ResponseStatus::Truncated,
+                            Some(&binding.encode(next_index)),
+                        )
+                        .map_err(ChunkError::Serialize)?,
+                        None => BATCH_MORE.to_vec(),
+                    };
+                    let bookmark = anchor.map(|anchor| Bookmark {
+                        selection_hash: self.binding.map(|binding| binding.selection_hash),
                         next_index,
                         anchor,
                     });
@@ -430,6 +452,7 @@ fn page_tail(
 
 struct CursorBinding<'a> {
     file_hash: &'a FileHash,
+    extraction_status: ExtractionStatus,
     selection_hash: String,
 }
 
@@ -442,6 +465,9 @@ impl<'a> CursorBinding<'a> {
     ) -> Result<Self, ChunkError> {
         let mut digest = Sha256::new();
         digest.update(b"chunk_content_v5\0");
+        if let Some(revision) = crate::extract::delimited_cursor_revision(workbook.format) {
+            digest.update(revision);
+        }
         if let Some(revision) = crate::legacy::row_repeat_cursor_revision(workbook) {
             digest.update(revision);
         }
@@ -453,7 +479,7 @@ impl<'a> CursorBinding<'a> {
         }
         digest.update(serde_json::to_vec(&selection)?);
         if options.with_context {
-            digest.update(b"\0with_context_v8\0");
+            digest.update(b"\0with_context_v9\0");
         }
         if options.include_pictures {
             digest.update(b"\0include_pictures_v1\0");
@@ -463,6 +489,7 @@ impl<'a> CursorBinding<'a> {
         }
         Ok(Self {
             file_hash: &workbook.source.sha256,
+            extraction_status: workbook.extraction_status,
             selection_hash: hex::encode(digest.finalize()),
         })
     }

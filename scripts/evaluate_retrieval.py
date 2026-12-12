@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare lexical retrieval over Untack chunks with sheet and workbook context."""
+"""Compare lexical retrieval over cited Untack passages and optional context."""
 
 import argparse
 from collections import Counter
@@ -28,6 +28,7 @@ class Passage:
     sheet_name: str
     text: str
     cells: frozenset[str]
+    context_text: str = ""
 
 
 def terms(text):
@@ -125,7 +126,7 @@ def run_untack(binary, *args, allowed=(0, 2)):
     return result.stdout.decode("utf-8"), result.returncode
 
 
-def parse_passage(record, file_hash, status):
+def parse_passage(record, file_hash, status, *, compare_context=False):
     if (type(record["schema_version"]) is not int or record["schema_version"] != 1
             or record["file_hash"] != file_hash or record["extraction_status"] != status):
         raise ValueError("chunk schema, workbook hash, or extraction status mismatch")
@@ -151,11 +152,26 @@ def parse_passage(record, file_hash, status):
                     or not 0 <= first < last <= total or last - first != end - start):
                 raise ValueError(f"invalid fragment offsets for {address}")
         cells.add(address)
-    return Passage(file_hash, sheet_id, sheet_name, text, frozenset(cells))
+    context = record.get("context_text") if compare_context else ""
+    if compare_context and (not isinstance(context, str) or not context.strip()):
+        raise ValueError("expected a nonempty context_text for each passage")
+    return Passage(file_hash, sheet_id, sheet_name, text, frozenset(cells), context)
 
 
-def read_passages(binary, path, file_hash, chunk_bytes=None):
-    options = () if chunk_bytes is None else ("--chunk-bytes", chunk_bytes)
+def input_options(workbook):
+    if "input_format" not in workbook:
+        return ()
+    if workbook["input_format"] not in ("csv", "tsv"):
+        raise ValueError("input_format must be csv or tsv when specified")
+    return ("--input-format", workbook["input_format"])
+
+
+def read_passages(binary, path, file_hash, chunk_bytes=None, *, input_args=(), compare_context=False):
+    options = list(input_args)
+    if chunk_bytes is not None:
+        options.extend(("--chunk-bytes", chunk_bytes))
+    if compare_context:
+        options.append("--with-context")
     stdout, exit_code = run_untack(binary, "chunks", path, *options)
     passages = []
     lines = stdout.split("\n")
@@ -163,7 +179,8 @@ def read_passages(binary, path, file_hash, chunk_bytes=None):
         lines.pop()
     for line_number, line in enumerate(lines, 1):
         try:
-            passages.append(parse_passage(json.loads(line), file_hash, STATUSES[exit_code]))
+            passages.append(parse_passage(json.loads(line), file_hash, STATUSES[exit_code],
+                                          compare_context=compare_context))
         except (KeyError, TypeError, ValueError) as error:
             raise ValueError(f"{path}, chunk line {line_number}: {error}") from error
     if exit_code == 2 and not passages:
@@ -171,10 +188,10 @@ def read_passages(binary, path, file_hash, chunk_bytes=None):
     return passages, exit_code == 2
 
 
-def verify_cell(binary, path, file_hash, question, address, expected):
+def verify_cell(binary, path, file_hash, question, address, expected, *, input_args=()):
     sheet_id = question["sheet_id"]
     stdout, exit_code = run_untack(
-        binary, "read", path, "--sheet-id", sheet_id, "--range", address, "--cells-only",
+        binary, "read", path, *input_args, "--sheet-id", sheet_id, "--range", address, "--cells-only",
         "--expected-file-hash", file_hash, "--text-limit", "65536",
     )
     read = json.loads(stdout)
@@ -254,7 +271,7 @@ def summarize(results, variants):
 
 def evaluate(
     binary, manifest_path, *, include_workbook_names=False, chunk_bytes=None,
-    compare_separate_fields=False,
+    compare_separate_fields=False, compare_context=False,
 ):
     if chunk_bytes is not None and (type(chunk_bytes) is not int or chunk_bytes < 4):
         raise ValueError("--chunk-bytes must be an integer of at least 4")
@@ -279,7 +296,8 @@ def evaluate(
         file_hash = digest(path)
         if pin["sha256"] != file_hash:
             raise ValueError(f"{book} ({pin['path']}): expected workbook hash {pin['sha256']}, got {file_hash}")
-        records, partial = read_passages(binary, path, file_hash, chunk_bytes)
+        records, partial = read_passages(binary, path, file_hash, chunk_bytes,
+                                         input_args=input_options(pin), compare_context=compare_context)
         passages_by_workbook.append((path.stem, records))
         workbooks[book] = {
             "path": pin["path"],
@@ -287,6 +305,8 @@ def evaluate(
             "passages": len(records),
             "partial": partial,
         }
+        if "input_format" in pin:
+            workbooks[book]["input_format"] = pin["input_format"]
 
     passages = [passage for _, records in passages_by_workbook for passage in records]
     indexes = {
@@ -310,6 +330,8 @@ def evaluate(
             "algorithm": "BM25F",
             "weights": {"text": 1, "sheet_name": 1, "workbook_stem": 1},
         }
+    if compare_context:
+        indexes["context_text"] = BM25(passage.context_text for passage in passages)
     results = []
     by_language = {}
     question_ids = set()
@@ -331,7 +353,8 @@ def evaluate(
             if not ADDRESS.fullmatch(address):
                 raise ValueError(f"{question_id}: invalid cell address {address}")
             try:
-                partial = verify_cell(binary, ROOT / workbook["path"], file_hash, question, address, expected)
+                partial = verify_cell(binary, ROOT / workbook["path"], file_hash, question, address,
+                                      expected, input_args=input_options(workbook))
             except (KeyError, TypeError, ValueError) as error:
                 raise ValueError(f"{question_id}, {question['sheet_id']} {address}: {error}") from error
             workbook["partial"] |= partial
@@ -371,11 +394,14 @@ def main():
                         help="compare a third index that also includes workbook filename stems")
     parser.add_argument("--compare-separate-fields", action="store_true",
                         help="compare concatenated filename context with separate-field BM25F")
+    parser.add_argument("--compare-context", action="store_true",
+                        help="also index context_text from --with-context and score the same cited cells")
     parser.add_argument("--chunk-bytes", type=int, help="maximum UTF-8 passage bytes (minimum 4)")
     args = parser.parse_args()
     try:
         result = evaluate(args.binary, args.manifest, include_workbook_names=args.include_workbook_names,
-                          chunk_bytes=args.chunk_bytes, compare_separate_fields=args.compare_separate_fields)
+                          chunk_bytes=args.chunk_bytes, compare_separate_fields=args.compare_separate_fields,
+                          compare_context=args.compare_context)
     except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Retrieval evaluation failed: {error}\n")
     print(json.dumps(result, ensure_ascii=True, indent=2))

@@ -2,6 +2,9 @@
 
 use crate::{
     address::{CellAddress, CellRange, MAX_COLUMNS, MAX_ROWS},
+    chunks::{
+        self, ChunkError, ChunkOptions, ChunkPage, ChunkPageError, ChunkSelection, SnapshotStream,
+    },
     export::{saved_cell_text, saved_scalar},
     limits::{LimitError, Limits},
     model::{
@@ -15,11 +18,47 @@ use serde::{
     Serialize, Serializer,
     ser::{SerializeStruct, SerializeTuple},
 };
-use std::{num::NonZeroU32, ops::RangeInclusive, time::Instant};
+use std::{
+    num::{NonZeroU32, NonZeroU64},
+    ops::RangeInclusive,
+    time::Instant,
+};
 
 /// A saved-content snapshot that can be read repeatedly without reopening the source.
 pub struct Spreadsheet {
     workbook: Workbook,
+    stream: Option<Box<SnapshotStream>>,
+}
+
+/// A passage selection on an open snapshot. A range requires a zero-based sheet index.
+#[derive(Clone, Copy, Debug)]
+pub struct ChunkRequest {
+    pub sheet_index: Option<usize>,
+    pub range: Option<CellRange>,
+    pub include_hidden: bool,
+    pub chunk_bytes: u64,
+    pub options: ChunkOptions,
+}
+
+impl ChunkRequest {
+    pub(crate) fn selection(self, workbook: &Workbook) -> Result<ChunkSelection<'_>, ChunkError> {
+        let sheet_id = self
+            .sheet_index
+            .map(|index| {
+                workbook
+                    .sheets
+                    .get(index)
+                    .map(|sheet| sheet.id.as_str())
+                    .ok_or_else(|| ChunkError::UnknownSheet(format!("index {index}")))
+            })
+            .transpose()?;
+        Ok(ChunkSelection {
+            sheet_id,
+            range: self.range,
+            include_hidden: self.include_hidden,
+            chunk_bytes: self.chunk_bytes,
+        })
+    }
 }
 
 /// Options for opening a compact spreadsheet snapshot.
@@ -51,6 +90,18 @@ pub enum ProjectionMode {
     All,
     Metadata,
     Cells,
+    /// Workbook identity and sheet slots, names, visibility and bounds only.
+    Catalog,
+}
+
+impl ProjectionMode {
+    fn includes_metadata(self) -> bool {
+        matches!(self, Self::All | Self::Metadata)
+    }
+
+    fn includes_cells(self) -> bool {
+        matches!(self, Self::All | Self::Cells)
+    }
 }
 
 /// A zero-based workbook sheet index and optional one-based inclusive row bounds.
@@ -110,6 +161,22 @@ pub fn extract_bytes_with_options(
     let content = crate::content::extract_saved_values_bytes_with_options(bytes, limits, options)?;
     Ok(Spreadsheet {
         workbook: content.workbook,
+        stream: None,
+    })
+}
+
+/// Open a UTF-8 CSV or TSV snapshot. Sheet 0 is the only sheet in the catalog.
+pub fn extract_delimited_bytes_with_options(
+    bytes: Vec<u8>,
+    limits: &Limits,
+    format: crate::extract::DelimitedFormat,
+    options: OpenOptions,
+) -> Result<Spreadsheet, PackageError> {
+    let workbook =
+        crate::extract::extract_delimited_bytes_with_options(bytes, limits, format, options)?;
+    Ok(Spreadsheet {
+        workbook,
+        stream: None,
     })
 }
 
@@ -121,6 +188,59 @@ impl Spreadsheet {
 
     pub fn extraction_status(&self) -> ExtractionStatus {
         self.workbook.extraction_status
+    }
+
+    /// Serialize cited passages from the saved content retained by this snapshot.
+    /// The output limit counts the entire JSON Lines stream, including newlines.
+    /// An error yields no records.
+    pub fn chunks_jsonl(
+        &self,
+        request: ChunkRequest,
+        limits: &Limits,
+    ) -> Result<Vec<u8>, ChunkError> {
+        chunks::jsonl_with_options(
+            &self.workbook,
+            request.selection(&self.workbook)?,
+            limits,
+            request.options,
+        )
+    }
+
+    /// Replace any current stream and read its first JSON page (`records`, `more`).
+    /// Both the record and byte limits apply per page, including its final newline.
+    pub fn start_chunk_pages(
+        &mut self,
+        request: ChunkRequest,
+        page_size: NonZeroU64,
+        limits: &Limits,
+    ) -> Result<ChunkPage, ChunkPageError> {
+        self.cancel_chunk_pages();
+        let stream = SnapshotStream::new(request, page_size, limits)?;
+        self.read_chunk_page(Box::new(stream))
+    }
+
+    /// Return the next page or `None` after completion, cancellation or an error.
+    pub fn next_chunk_page(&mut self) -> Result<Option<ChunkPage>, ChunkPageError> {
+        self.stream
+            .take()
+            .map(|stream| self.read_chunk_page(stream))
+            .transpose()
+    }
+
+    fn read_chunk_page(
+        &mut self,
+        mut stream: Box<SnapshotStream>,
+    ) -> Result<ChunkPage, ChunkPageError> {
+        let page = stream.next(&self.workbook)?;
+        if stream.has_more() {
+            self.stream = Some(stream);
+        }
+        Ok(page)
+    }
+
+    /// Release the current passage position and any derived labels and indexes.
+    pub fn cancel_chunk_pages(&mut self) {
+        self.stream = None;
     }
 
     /// Serialize the requested projection within the encoded byte budget.
@@ -226,7 +346,7 @@ struct WorkbookView<'a> {
 impl Serialize for WorkbookView<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let workbook = self.workbook;
-        let metadata = self.mode != ProjectionMode::Cells;
+        let metadata = self.mode.includes_metadata();
         let core_properties = workbook.core_properties.as_ref().filter(|_| metadata);
         let mut output = serializer
             .serialize_struct("Spreadsheet", 10 + usize::from(core_properties.is_some()))?;
@@ -297,7 +417,7 @@ impl Serialize for SheetView<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let sheet = self.sheet;
         let scope = self.scope;
-        let metadata = scope.mode != ProjectionMode::Cells;
+        let metadata = scope.mode.includes_metadata();
         let in_rows = |address: CellAddress| (scope.start..=scope.end).contains(&address.row());
         let intersects =
             |range: CellRange| range.start().row() <= scope.end && range.end().row() >= scope.start;
@@ -322,7 +442,7 @@ impl Serialize for SheetView<'_> {
         output.serialize_field(
             "cells",
             &Items(
-                when(scope.mode != ProjectionMode::Metadata, cells)
+                when(scope.mode.includes_cells(), cells)
                     .iter()
                     .filter(|cell| {
                         scope

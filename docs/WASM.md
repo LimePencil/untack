@@ -72,6 +72,15 @@ including after an output limit error. Call `close()` to release the snapshot.
 Both forms accept the same chart and output limits as
 `loadUntackWorkbook()`.
 
+Pass `inputFormat: 'csv'` or `inputFormat: 'tsv'` to the compact reader
+or `open()` for delimited UTF-8 bytes. This selects a single sheet at index
+0 with ID `csv:1` or `tsv:1`. Every field is a literal string, including
+leading zeros, empty fields and text starting with `=`. Quoted fields can
+contain doubled quotes, delimiters and line breaks. The SHA-256 includes
+the original line endings and any leading UTF-8 BOM. Save `inputFormat`
+alongside it when reopening the same bytes. Omit the option for automatic
+workbook detection.
+
 Pass `expectedFileHash` to the direct reader or `open()` to verify that the
 input matches a previous projection's `file_hash`. The SHA-256 hash must
 contain exactly 64 hexadecimal digits. Uppercase and lowercase letters are
@@ -139,9 +148,13 @@ zero-based `sheetIndex`. To select part of that sheet, pass `startRow` or
 `endRow` as inclusive, one-based bounds. The projection keeps original
 coordinates and returns anchored metadata whose range intersects the selected
 rows. Unanchored metadata and workbook diagnostics appear in each read.
-Use `metadataOnly: true` to omit cells. Use `cellsOnly: true` to leave
-metadata arrays empty while retaining workbook and sheet identifiers and
-bounds.
+Use `catalogOnly: true` for the workbook identity, extraction status and
+sheet slots with their names, visibility and bounds. This leaves cells and
+metadata arrays empty, including large comments and drawing text. It works
+on an already open snapshot without changing the retained sheets.
+Use `metadataOnly: true` to include metadata but omit cells, or
+`cellsOnly: true` to include cells but omit metadata. Select at most one
+of these three options. The default includes both cells and metadata.
 
 For a cells-only read with a `sheetIndex`, pass `startColumn` or `endColumn`
 to select inclusive, one-based column bounds from 1 through 16,384. An omitted
@@ -162,6 +175,105 @@ Preview 1 instance of `untack_markdown.wasm` and returns its exports.
 Requests with `expectedFileHash` require the `read_spreadsheet_file_hash`
 export. The wrapper reports `unsupported` for a pinned request on an older
 reactor.
+
+## Index passages from one snapshot
+
+Use `snapshot.iterChunks()` to index saved values, comments and drawing text
+one record at a time. It reads bounded pages from the open snapshot. This
+example maps the original sheet order to a one-based page number and keeps
+the complete record alongside the text for retrieval.
+
+```js
+import { readFile } from 'node:fs/promises';
+import { loadUntackSpreadsheet } from './untack.mjs';
+
+const reader = await loadUntackSpreadsheet();
+const bytes = await readFile(new URL('./settlement.cell', import.meta.url));
+const snapshot = reader.open(bytes);
+try {
+  const catalog = snapshot.read({ catalogOnly: true });
+  for (const sheet of catalog.sheets) {
+    const records = snapshot.iterChunks({
+      sheetIndex: sheet.order,
+      excludeHidden: true,
+      withContext: true,
+      chunkBytes: 2048,
+      pageSize: 100,
+    });
+    for (const record of records) {
+      const passage = {
+        page: sheet.order + 1,
+        breadcrumb: [record.sheet_name],
+        text: record.context_text,
+        source: record,
+      };
+      console.log(JSON.stringify(passage));
+    }
+  }
+} finally {
+  snapshot.close();
+}
+```
+
+For a future Kordoc adapter, assign `blockRange` only after matching the
+passage to actual document blocks. Keep the sheet ID and original A1
+addresses even when a rendered table has dropped empty leading rows.
+Check a cited cell with `snapshot.read({ sheetIndex, startRow, endRow,
+startColumn, endColumn, cellsOnly: true })` before closing the snapshot.
+If you reopen it, pass the record's `file_hash` as `expectedFileHash`.
+
+For smaller selections, `snapshot.chunks(options)` returns the same records
+in an array. An empty selection yields no records and the array form returns
+`[]`. Both methods use the following options.
+
+- Omit `sheetIndex` to select all retained sheets. Row and column bounds
+  require a sheet index and are one-based and inclusive. Use a whole sheet
+  for a complete index. Splitting it into row windows can omit unanchored
+  annotations, repeat those crossing a boundary and change record grouping.
+- Hidden content is included by default. Set `excludeHidden: true` for a
+  visible-only index. `includePictures: true` adds picture names and
+  alternative text. `withContext: true` adds tentative labels, format and
+  coordinates to `context_text`. Both options default to false.
+- `chunkBytes` limits the UTF-8 bytes in each decoded `text` field. It
+  defaults to 2048 and accepts integers from 4 through 4294967295.
+  `cells[].text_bytes` indexes that field in bytes, even when you embed
+  `context_text`. A split value has a `fragment` range. Retain the source
+  part and any anchor for annotations.
+- `maxOutputBytes` defaults to 8 MiB and accepts up to 64 MiB. For
+  `chunks()` it counts the entire UTF-8 JSON Lines response including
+  newlines. For `iterChunks()` it counts each encoded page including the
+  JSON envelope and trailing newline. Decoded JavaScript objects can use
+  more memory.
+- Check `extraction_status` and the snapshot's diagnostics. The compact
+  reader skips some formula reconstruction. The full workbook reader can
+  report additional warnings even for identical saved values. Use it
+  when the formula expression or its interpretation matters.
+
+### Iterate large selections
+
+`iterChunks()` returns a synchronous iterator. Its `pageSize` option limits
+each internal page to 1–1,000 records and defaults to 100. The byte limit
+can end a page earlier. Changing page size preserves record boundaries,
+text and citations. The first `next()` captures the options and starts
+reading. No continuation token is needed.
+
+Each snapshot supports one active iterator. Starting another replaces it,
+and advancing the old iterator throws even if it has buffered records.
+You can still call `read()` and `chunks()` between records. Breaking out
+of a `for...of` loop releases the stream. When consuming manually, call
+`return()` if stopping early. Closing the snapshot stops any active stream.
+
+If a single record and its envelope exceed the budget, the iterator throws
+`output_limit`. Earlier pages may already have been consumed. For an atomic
+index update, stage records until iteration finishes. The array form always
+returns the full selection or throws. Both leave the snapshot open after a
+limit error so you can retry with a larger budget or smaller `chunkBytes`.
+
+The host wrapper requires `open_delimited_spreadsheet` for delimited input,
+`read_spreadsheet_chunks` for arrays, and `start_spreadsheet_chunks`,
+`next_spreadsheet_chunks` and `cancel_spreadsheet_chunks` for iteration.
+Missing exports on older reactors cause `unsupported` only when the feature
+is used. Iteration checks the exports on the first `next()`.
 
 ## Export Markdown
 

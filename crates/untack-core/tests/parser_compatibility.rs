@@ -14,7 +14,7 @@ use untack_core::{
     export::markdown,
     extract::{
         ExtractOptions, SheetInventory, extract_bytes, extract_canonical_path,
-        extract_canonical_with_output_limit, extract_cells_read_path,
+        extract_canonical_with_output_limit, extract_cells_read_path, extract_chunk_source,
         extract_compact_canonical_path, extract_path_with_options, extract_range_read_path,
         extract_sheet_inventory_path,
     },
@@ -204,6 +204,10 @@ fn canonical_output_restores_blank_runs_at_the_exact_byte_limit() {
         assert_eq!(workbook.sheets[1].cells[0].comments[0].text, "Saved");
         assert_eq!(workbook.sheets[0].cells.len(), 12);
         assert_eq!(workbook.sheets[2].cells.len(), 64);
+        let source = extract_chunk_source(path, &limits, false).unwrap();
+        let chunks =
+            |book| untack_core::chunks::jsonl(book, None, None, true, 64, &limits).unwrap();
+        assert_eq!(chunks(&source), chunks(&workbook));
         let canonical = untack_core::query::bounded_json(&workbook, 1_000_000).unwrap();
         let mut snapshot = extract_canonical_path(path, &limits, options).unwrap();
         assert_eq!(snapshot.status(), workbook.extraction_status);
@@ -304,6 +308,128 @@ fn inventory_styles(parts: &mut BTreeMap<String, String>) {
             <cellXfs><xf/><xf numFmtId="0" xfId="0" applyNumberFormat="1"/><xf xfId="999"/></cellXfs></styleSheet>"#
         ),
     );
+}
+
+#[test]
+fn chunks_omit_custom_format_blanks_but_charge_every_format_copy() {
+    let mut parts = parts(
+        r#"<sheetData><row r="1"><c r="A1" s="3"/><c r="B1"><v>7</v></c>
+        <c r="C1" s="3"/><c r="D1" s="3"/><c r="E1" s="3"/><c r="F1" s="3"/></row>
+        <row r="2"><c r="A2" s="3"><f>B1+2</f><v>9</v></c></row></sheetData>"#,
+    );
+    inventory_styles(&mut parts);
+    append(
+        &mut parts,
+        "xl/styles.xml",
+        "</cellXfs>",
+        r#"<xf numFmtId="164"/>"#,
+    );
+    append(
+        &mut parts,
+        "xl/styles.xml",
+        "</styleSheet>",
+        r#"<numFmts><numFmt numFmtId="164" formatCode="0.00원"/></numFmts>"#,
+    );
+    let bytes = bytes(parts);
+    with_workbook_file(&bytes, |path| {
+        let mut limits = Limits::default();
+        let full = extract_bytes(bytes.clone(), &limits).unwrap();
+        let plain = extract_chunk_source(path, &limits, false).unwrap();
+        let sheet = &plain.sheets[0];
+        assert_eq!(sheet.observed_bounds, full.sheets[0].observed_bounds);
+        assert_eq!(sheet.cells.len(), 2);
+        assert_eq!(sheet.cells[0], full.sheets[0].cells[1]);
+        assert_eq!(sheet.cells[1], full.sheets[0].cells[6]);
+        let passages =
+            |book| untack_core::chunks::jsonl(book, None, None, true, 2048, &limits).unwrap();
+        assert_eq!(passages(&plain), passages(&full));
+        let context = extract_chunk_source(path, &limits, true).unwrap();
+        assert_eq!(context.sheets[0].cells, full.sheets[0].cells);
+
+        let (mut rejected, mut accepted) = (0, 4096);
+        while accepted - rejected > 1 {
+            let candidate = (rejected + accepted) / 2;
+            limits.max_decoded_text_bytes = candidate;
+            if extract_bytes(bytes.clone(), &limits).is_ok() {
+                accepted = candidate;
+            } else {
+                rejected = candidate;
+            }
+        }
+        limits.max_decoded_text_bytes = accepted;
+        extract_chunk_source(path, &limits, false).unwrap();
+        limits.max_decoded_text_bytes = rejected;
+        assert_eq!(
+            extract_chunk_source(path, &limits, false)
+                .unwrap_err()
+                .to_string(),
+            extract_bytes(bytes.clone(), &limits)
+                .unwrap_err()
+                .to_string(),
+        );
+    });
+}
+
+#[test]
+fn contextual_chunks_keep_the_table_scan_limit_and_values_after_styled_blanks() {
+    use untack_core::chunks::{ChunkOptions, ChunkSelection, jsonl_with_options};
+    let limit = untack_core::tables::TableOptions::default().max_scanned_cells;
+    let mut rows = String::from("<sheetData>");
+    for index in 0..limit {
+        let row = (index / 100 + 1) as u32;
+        let column = (index % 100 + 1) as u32;
+        if column == 1 {
+            write!(rows, r#"<row r="{row}">"#).unwrap();
+        }
+        let address = CellAddress::new(row, column).unwrap();
+        if index == 0 {
+            rows.push_str(r#"<c r="A1"><v>73</v></c>"#);
+        } else {
+            write!(rows, r#"<c r="{address}" s="1"/>"#).unwrap();
+        }
+        if column == 100 || index + 1 == limit {
+            rows.push_str("</row>");
+        }
+    }
+    for extra in [false, true] {
+        if extra {
+            rows.push_str(r#"<row r="2001"><c r="A2001" s="1"/></row>
+                <row r="2002"><c r="A2002" s="1"/><c r="B2002" s="1"/><c r="C2002"><v>91</v></c></row>"#);
+        }
+        let mut styled = parts(&format!("{rows}</sheetData>"));
+        inventory_styles(&mut styled);
+        with_workbook_file(&bytes(styled), |path| {
+            let limits = Limits::default();
+            let book = extract_chunk_source(path, &limits, true).unwrap();
+            let output = jsonl_with_options(
+                &book,
+                ChunkSelection {
+                    sheet_id: None,
+                    range: None,
+                    include_hidden: true,
+                    chunk_bytes: 2048,
+                },
+                &limits,
+                ChunkOptions {
+                    with_context: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            let record: serde_json::Value = serde_json::from_slice(&output).unwrap();
+            assert_eq!(record["text"], if extra { "73\n91" } else { "73" });
+            assert_eq!(
+                record["context_text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("[table hints limited to A1:DX128]"),
+                extra
+            );
+            if extra {
+                assert_eq!(record["cells"][1]["address"], "C2002");
+            }
+        });
+    }
 }
 
 #[test]
@@ -1064,6 +1190,10 @@ fn trailing_styled_blanks_keep_high_column_duplicates_and_limit_order() {
                 .err()
                 .unwrap();
             assert_eq!(canonical.to_string(), expected);
+            for context in [false, true] {
+                let chunks = extract_chunk_source(path, &limits, context).unwrap_err();
+                assert_eq!(chunks.to_string(), expected);
+            }
             for cells_only in [true, false] {
                 let range = extract_range_read_path(path, "A3", cells_only, &limits)
                     .err()

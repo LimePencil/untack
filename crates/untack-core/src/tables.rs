@@ -14,8 +14,8 @@ mod html;
 mod inference;
 
 pub use html::{read_table_html, read_table_html_with_formula_view};
-pub(crate) use inference::suggest_chunk_tables;
 pub use inference::suggest_tables;
+pub(crate) use inference::{HeaderLayout, suggest_chunk_tables};
 
 pub(crate) const MAX_HTML_COLUMN_SPAN: u32 = 1000;
 pub(crate) const MAX_HTML_ROW_SPAN: u32 = 65_534;

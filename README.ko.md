@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-Untack은 네이티브 Cell8 형식의 한셀 통합 문서와 Excel 통합 문서에서 셀을 조회하는 읽기 전용 CLI이자 Rust 라이브러리입니다.
+Untack은 한셀의 네이티브 Cell8 형식, Excel 통합 문서, CSV와 TSV 파일에서 셀을 조회하는 읽기 전용 CLI이자 Rust 라이브러리입니다.
 
 https://github.com/user-attachments/assets/fb42f772-878a-4208-a2d1-6cf4b943515f
 
@@ -49,7 +49,9 @@ Linux x86-64용 `x86_64-unknown-linux-gnu` 빌드는 Ubuntu 22.04에서 검증�
 
 OOXML 예제 통합 문서 `settlement.cell`에서 검색용 레코드를 추출하려면 Linux나 macOS에서 `./untack chunks settlement.cell --output settlement.jsonl`을 실행하세요. PowerShell에서는 `.\untack.exe`를 사용하세요. Untack은 `settlement.jsonl`에 레코드를 JSON Lines 형식으로 저장하고, 저장 결과를 담은 JSON을 표준 출력으로 내보냅니다. 인덱스에서 찾은 레코드의 시트 ID와 셀 범위를 `read --cells-only`에 넘기면 원본 셀을 확인할 수 있습니다.
 
-표의 일부만 전달할 때는 `chunks --with-context`를 사용하세요. 각 레코드의 `context_text`에는 시트 이름과 셀 주소, 문서에서 찾은 제목·열 이름·단위 후보가 들어갑니다. 모델에는 이 필드를 전달하고, 검증용으로 원문 `text`와 셀 위치를 보관하세요. [문맥 표시와 한계](docs/CLI.md#document-context)도 확인하세요.
+표의 일부만 전달할 때는 `chunks --with-context`를 사용하세요. 각 레코드의 `context_text`에는 파일 형식과 시트 이름, 셀 주소, 문서에서 찾은 제목·열 이름·단위 후보가 들어갑니다. 검색에는 이 필드를 쓰고 검증을 위해 원본 레코드를 보관하세요. [문맥 표시와 한계](docs/CLI.md#document-context)와 [검색 평가](docs/RETRIEVAL.md)도 확인하세요.
+
+UTF-8 텍스트 파일은 [CSV 또는 TSV 형식](docs/CLI.md#csv-and-tsv)을 직접 지정하세요. 예를 들어 `./untack chunks expenses.csv --input-format csv --with-context`는 앞자리의 0을 보존하고 수식도 문자열로 읽습니다. Node.js에서는 파일을 한 번 열어 [검색용 텍스트를 추출하고 원본 셀을 검증](docs/WASM.md#index-passages-from-one-snapshot)할 수 있습니다.
 
 ## 문서
 

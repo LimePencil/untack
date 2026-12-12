@@ -47,6 +47,33 @@ async function cli(args) {
   };
 }
 
+function checkChunkIteration(snapshot, records, projection) {
+  const buffered = snapshot.iterChunks();
+  assert.deepEqual(buffered.next().value, records[0]);
+  const interrupted = snapshot.iterChunks({ pageSize: 1 });
+  assert.deepEqual(interrupted.next().value, records[0]);
+  assert.throws(() => buffered.next(), /replaced/);
+
+  const options = { pageSize: 0 };
+  const current = snapshot.iterChunks(options);
+  options.pageSize = 1;
+  assert.deepEqual(current.next().value, records[0]);
+  interrupted.return();
+  options.sheetIndex = 0;
+  assert.deepEqual(snapshot.read(), projection);
+  assert.deepEqual(snapshot.chunks(), records);
+  assert.deepEqual([...current], records.slice(1));
+
+  const finalPageBytes = Buffer.byteLength(JSON.stringify({ records: records.slice(1), more: false }) + '\n');
+  const limited = snapshot.iterChunks({ maxOutputBytes: finalPageBytes - 1 });
+  assert.deepEqual(limited.next().value, records[0]);
+  assert.throws(() => limited.next(), { code: 'output_limit' });
+  assert.deepEqual([...snapshot.iterChunks({ maxOutputBytes: finalPageBytes })], records);
+  for (const pageSize of [0, 1.5, 1001, '1']) {
+    assert.throws(() => snapshot.iterChunks({ pageSize }).next(), RangeError);
+  }
+}
+
 try {
   const release = await cli(['--version']);
   assert.equal(release.status, 0);
@@ -141,6 +168,37 @@ try {
       assert.deepEqual(sheet.charts, result.sheets[index].charts ?? []);
       assert.deepEqual(sheet.drawing_text, result.sheets[index].drawing_text ?? []);
     }
+
+    const stream = await cli([
+      'chunks', `/output/${name}`, '--with-context', '--include-pictures', '--chunk-bytes', '96',
+    ]);
+    assert.ok([0, 2].includes(stream.status), stream.stderr);
+    const expectedChunks = stream.stdout.trimEnd().split('\n').map(line => JSON.parse(line));
+    const options = { withContext: true, includePictures: true, chunkBytes: 96 };
+    const snapshot = extractSpreadsheet.open(bytes, { expectedFileHash: projected.file_hash });
+    try {
+      const maxOutputBytes = Buffer.byteLength(stream.stdout);
+      assert.throws(() => snapshot.chunks({ ...options, maxOutputBytes: maxOutputBytes - 1 }), {
+        code: 'output_limit',
+      });
+      const chunks = snapshot.chunks({ ...options, maxOutputBytes });
+      assert.deepEqual(chunks, expectedChunks);
+      assert.deepEqual([...snapshot.iterChunks({ ...options, pageSize: 1 })], expectedChunks);
+      assert.ok(chunks.every(record => record.file_hash === projected.file_hash));
+      if (format === 'han_cell2010_binary') {
+        assert.ok(chunks.some(r => r.kind === 'drawing' && r.text === '한글 🚀' && r.anchor === 'D3:E5'));
+        assert.ok(chunks.some(r => r.kind === 'picture' && r.image_id === 'image1'));
+        const visible = snapshot.chunks({ excludeHidden: true });
+        assert.ok(visible.some(r => r.text === '한글 🚀'));
+        assert.ok(visible.every(r => !r.hidden && r.kind !== 'picture'));
+        const area = { sheetIndex: 0, startRow: 5, endRow: 5, startColumn: 5, endColumn: 5 };
+        const anchored = snapshot.chunks(area);
+        assert.deepEqual(anchored.map(r => r.text), ['Review note', '한글 🚀']);
+        assert.deepEqual([...snapshot.iterChunks({ ...area, pageSize: 1 })], anchored);
+      }
+    } finally {
+      snapshot.close();
+    }
   }
 
   const projection = extractSpreadsheet(settlementBytes);
@@ -149,6 +207,37 @@ try {
   assert.equal(projection.sheet_count, 2);
   assert.equal(projection.sheets[0].cells[0][2], 'Rate adjustment');
   assert.equal(projection.sheets[1].visibility, 'hidden');
+  for (const [inputFormat, delimiter] of [['csv', ','], ['tsv', '\t']]) {
+    const data = Buffer.from(`\uFEFFID${delimiter}도시${delimiter}메모\r\n001${delimiter}"서울\n부산"${delimiter}=2+3\r\n`);
+    const hash = createHash('sha256').update(data).digest('hex');
+    assert.throws(() => extractSpreadsheet(data), { code: 'unsupported' });
+    assert.throws(() => extractSpreadsheet.open(data, { inputFormat, expectedFileHash: settlementHash }),
+      { code: 'changed_input' });
+    const options = { inputFormat, expectedFileHash: hash };
+    const view = extractSpreadsheet(data, options);
+    assert.equal(view.format, inputFormat);
+    assert.equal(view.sheets[0].id, `${inputFormat}:1`);
+    assert.deepEqual(view.sheets[0].cells.slice(3), [[2, 1, '001'], [2, 2, '서울\n부산'], [2, 3, '=2+3']]);
+    assert.deepEqual(extractSpreadsheet(data, { ...options, sheetIndices: [] }).sheets[0].cells, []);
+    const snapshot = extractSpreadsheet.open(data, { ...options, sheetIndices: [0] });
+    try {
+      const [record] = snapshot.chunks({ sheetIndex: 0, startRow: 2, withContext: true });
+      assert.equal(record.file_hash, hash);
+      assert.equal(record.sheet_id, view.sheets[0].id);
+      assert.equal(record.text, '001\t서울\n부산\t=2+3');
+      assert.doesNotMatch(record.context_text, /first row|메모/);
+      const passages = snapshot.chunks({ withContext: true, chunkBytes: 24 });
+      assert.deepEqual([...snapshot.iterChunks({ withContext: true, chunkBytes: 24, pageSize: 1 })], passages);
+      assert.match(passages.at(-1).context_text, /first row A1="ID" B1="도시" C1="메모"/);
+      assert.deepEqual(record.cells.map(cell => cell.address), ['A2', 'B2', 'C2']);
+      assert.deepEqual(snapshot.read(), view);
+    } finally {
+      snapshot.close();
+    }
+  }
+  assert.throws(() => extractSpreadsheet(settlementBytes, { inputFormat: 'xls' }), RangeError);
+  assert.throws(() => extractSpreadsheet(Buffer.from('"unclosed'), { inputFormat: 'csv' }),
+    { code: 'invalid_workbook' });
   assert.deepEqual(
     projection.sheets[1].cells.find(([row, column]) => row === 3 && column === 2),
     [3, 2, '12', { kind: 'number' }],
@@ -208,6 +297,8 @@ try {
     assert.equal(inventory.file_hash, settlementHash);
     assert.equal(inventory.sheet_count, 2);
     assert.deepEqual(catalog.read({ sheetIndex: 1, cellsOnly: true }).sheets[0].cells, []);
+    assert.deepEqual(catalog.chunks(), []);
+    assert.deepEqual([...catalog.iterChunks()], []);
   } finally {
     catalog.close();
   }
@@ -241,6 +332,10 @@ try {
     assert.notEqual(pointer, 0);
     new DataView(wasm.memory.buffer).setUint32(pointer, 1, true);
   }
+  stageWorkbook(Buffer.from('ID,도시\n001,서울'));
+  assert.equal(wasm.open_delimited_spreadsheet(123, 0), 7);
+  assert.equal(wasm.read_spreadsheet_file_hash(), 1);
+  assert.equal(wasm.open_delimited_spreadsheet(44, 0), 1);
   stageWorkbook(cell8);
   assert.equal(wasm.export_markdown(), 2);
   assert.equal(decodeOutput(), partial.markdown);
@@ -301,24 +396,99 @@ try {
   assert.equal(decodeOutput(), settlementHash);
   assert.equal(wasm.read_spreadsheet(-1, 0, 0, 0, 8 * 1024 * 1024), 0);
   assert.deepEqual(JSON.parse(decodeOutput()), projection);
+  function readRawChunks({
+    startRow = 0, endRow = 0, withContext = 0, chunkBytes = 2048, maxOutputBytes = 8192,
+  } = {}) {
+    return wasm.read_spreadsheet_chunks(
+      0, startRow, endRow, 0, 0, 0, 0, withContext, chunkBytes, maxOutputBytes,
+    );
+  }
+  assert.equal(readRawChunks({ startRow: 2, endRow: 1 }), 7);
+  assert.equal(readRawChunks({ withContext: 2 }), 7);
+  assert.equal(readRawChunks({ chunkBytes: 3 }), 7);
+  assert.equal(readRawChunks({ maxOutputBytes: 0 }), 7);
+  const startPage = size => wasm.start_spreadsheet_chunks(-1, 0, 0, 0, 0, 0, 0, 0, 2048, 8192, size);
+  assert.equal(startPage(0), 7);
+  assert.equal(startPage(1001), 7);
+  assert.equal(readRawChunks(), 0);
+  const firstRecord = JSON.parse(decodeOutput());
+  assert.equal(startPage(1), 0);
+  assert.equal(decodeOutput(), JSON.stringify({ records: [firstRecord], more: true }) + '\n');
+  wasm.cancel_spreadsheet_chunks();
+  assert.equal(wasm.output_len(), 0);
+  assert.notEqual(wasm.next_spreadsheet_chunks(), 0);
   wasm.close_spreadsheet();
   assert.equal(wasm.read_spreadsheet_file_hash(), 1);
+  assert.equal(readRawChunks(), 1);
+
+  const stagedCsv = Buffer.from('sku,stock\n00042,17');
+  for (const inspectPrevious of [
+    () => assert.equal(wasm.read_spreadsheet_file_hash(), 0),
+    () => assert.equal(wasm.read_spreadsheet(0, 0, 0, 0, 8192), 0),
+    () => assert.equal(readRawChunks(), 0),
+    () => assert.equal(startPage(1), 0),
+    () => wasm.close_spreadsheet(),
+  ]) {
+    stageWorkbook();
+    assert.equal(wasm.open_spreadsheet(0), 0);
+    stageWorkbook(stagedCsv);
+    assert.notEqual(wasm.alloc_spreadsheet_sheets(0), 0);
+    inspectPrevious();
+    assert.equal(wasm.open_delimited_spreadsheet(44, 0), 0);
+    assert.notEqual(wasm.next_spreadsheet_chunks(), 0);
+    assert.equal(readRawChunks(), 0);
+    assert.equal(wasm.output_len(), 0);
+    wasm.close_spreadsheet();
+  }
+  stageWorkbook(stagedCsv);
+  assert.equal(wasm.alloc_spreadsheet_sheets(257), 0);
+  assert.equal(wasm.open_delimited_spreadsheet(44, 0), 7);
 
   const cell8Hash = createHash('sha256').update(cell8).digest('hex');
   stageWorkbook(cell8);
   assert.equal(wasm.open_spreadsheet(0), 2);
   assert.equal(wasm.read_spreadsheet_file_hash(), 2);
   assert.equal(decodeOutput(), cell8Hash);
+  assert.equal(readRawChunks(), 2);
+  assert.match(decodeOutput(), /한글 🚀/);
   assert.deepEqual(extractSpreadsheet(cell8, { expectedFileHash: cell8Hash }), extractSpreadsheet(cell8));
   wasm.close_spreadsheet();
 
   const { createUntackSpreadsheet } = await import(pathToFileURL(join(folder, 'spreadsheet.mjs')));
+  const observed = createExports();
+  const restart = createUntackSpreadsheet(() => observed).open(settlementBytes);
+  for (const record of restart.iterChunks({ pageSize: 1 })) {
+    assert.deepEqual(record, firstRecord);
+    break;
+  }
+  assert.notEqual(observed.next_spreadsheet_chunks(), 0);
+  assert.deepEqual([...restart.iterChunks({ pageSize: 1 })], restart.chunks());
+  restart.close();
+
+  for (const missing of ['start_spreadsheet_chunks', 'next_spreadsheet_chunks', 'cancel_spreadsheet_chunks']) {
+    const exports = { ...createExports() };
+    delete exports[missing];
+    const older = createUntackSpreadsheet(() => exports).open(settlementBytes);
+    const iterator = older.iterChunks();
+    assert.throws(() => iterator.next(), { code: 'unsupported' });
+    assert.equal(older.chunks().length, 2);
+    older.close();
+  }
   const legacyHost = createUntackSpreadsheet(() => {
     const exports = { ...createExports() };
+    delete exports.open_delimited_spreadsheet;
     delete exports.read_spreadsheet_file_hash;
+    delete exports.read_spreadsheet_chunks;
     return exports;
   });
   assert.deepEqual(legacyHost(settlementBytes), projection);
+  assert.throws(() => legacyHost.open(Buffer.from('a,b'), { inputFormat: 'csv' }), {
+    code: 'unsupported',
+  });
+  const legacySnapshot = legacyHost.open(settlementBytes);
+  assert.throws(() => legacySnapshot.chunks(), { code: 'unsupported' });
+  assert.deepEqual(legacySnapshot.read(), projection);
+  legacySnapshot.close();
   assert.throws(() => legacyHost(settlementBytes, { expectedFileHash: settlementHash }), {
     code: 'unsupported',
   });
@@ -341,9 +511,50 @@ try {
     { code: 'resource_limit' },
   );
   const snapshot = extractSpreadsheet.open(settlementBytes);
+  const pending = snapshot.iterChunks();
   try {
+    const records = snapshot.chunks();
+    assert.deepEqual(records.map(r => r.sheet_id), ['sheet:1', 'sheet:2']);
+    checkChunkIteration(snapshot, records, projection);
+    assert.ok(records.every(r => r.context_text === undefined));
+    assert.deepEqual(snapshot.chunks({ excludeHidden: true }), [records[0]]);
+    assert.deepEqual(snapshot.chunks({ sheetIndex: 1, excludeHidden: true }), []);
+    assert.deepEqual([...snapshot.iterChunks({ excludeHidden: true, pageSize: 1000 })], [records[0]]);
+    const selected = snapshot.chunks({
+      sheetIndex: 1, startRow: 3, endRow: 3, startColumn: 2, endColumn: 3, withContext: true,
+    });
+    assert.equal(selected.length, 1);
+    assert.equal(selected[0].text, '12\t16');
+    assert.equal(selected[0].file_hash, settlementHash);
+    assert.equal(selected[0].sheet_visibility, 'hidden');
+    assert.match(selected[0].context_text, /B3:C3/);
+    assert.deepEqual(selected[0].cells.map(c => [c.address, c.text_bytes]), [
+      ['B3', [0, 2]], ['C3', [3, 5]],
+    ]);
+    assert.equal(selected[0].cells[0].formula_cache.freshness, 'unknown');
+    assert.throws(() => snapshot.chunks({ sheetIndex: 2 }), { code: 'invalid_selection' });
+    assert.throws(() => snapshot.chunks({ maxOutputBytes: 1 }), { code: 'output_limit' });
+    for (const options of [
+      { chunkBytes: 3 }, { chunkBytes: 2 ** 32 }, { maxOutputBytes: 0 }, { startRow: 1 },
+      { endColumn: 1 }, { sheetIndex: 0, startColumn: 2, endColumn: 1 },
+    ]) {
+      assert.throws(() => snapshot.chunks(options), RangeError);
+      assert.throws(() => snapshot.iterChunks(options).next(), RangeError);
+    }
+    for (const option of ['excludeHidden', 'includePictures', 'withContext']) {
+      assert.throws(() => snapshot.chunks({ [option]: 1 }), TypeError);
+      assert.throws(() => snapshot.iterChunks({ [option]: 1 }).next(), TypeError);
+    }
     assert.throws(() => snapshot.read({ maxOutputBytes: 64 }), { code: 'output_limit' });
     const inventory = snapshot.read({ metadataOnly: true });
+    const slots = snapshot.read({ catalogOnly: true });
+    assert.equal(slots.file_hash, settlementHash);
+    const identities = book => book.sheets.map(({ id, name, order, visibility }) => [id, name, order, visibility]);
+    assert.deepEqual(identities(slots), identities(inventory));
+    assert.ok(slots.sheets.every(sheet => !sheet.cells.length && !sheet.drawing_text.length));
+    assert.throws(() => snapshot.read({ catalogOnly: 'yes' }), TypeError);
+    assert.throws(() => snapshot.read({ catalogOnly: true, metadataOnly: true }), RangeError);
+    assert.throws(() => snapshot.read({ catalogOnly: true, cellsOnly: true }), RangeError);
     assert.equal(inventory.file_hash, settlementHash);
     assert.equal(inventory.sheet_count, 2);
     assert.ok(inventory.sheets.every(sheet => sheet.cells.length === 0));
@@ -366,6 +577,7 @@ try {
     assert.deepEqual(extractSpreadsheet(settlementBytes, { ...rowOptions, startColumn: 3 }), right);
     for (const [options, expected] of [
       [{ metadataOnly: true }, inventory],
+      [{ catalogOnly: true }, slots],
       [{ ...rowOptions, startColumn: 3 }, right],
     ]) {
       const exactLimit = Buffer.byteLength(JSON.stringify(expected) + '\n');
@@ -382,10 +594,14 @@ try {
       code: 'output_limit',
     });
     assert.deepEqual(snapshot.read(), projection);
+    assert.deepEqual(pending.next().value, records[0]);
   } finally {
     snapshot.close();
   }
+  assert.throws(() => pending.next(), /closed/);
+  assert.throws(() => snapshot.iterChunks().next(), /closed/);
   assert.throws(() => snapshot.read(), /closed/);
+  assert.throws(() => snapshot.chunks(), /closed/);
 
   assert.throws(() => extractWorkbook('settlement.cell'), TypeError);
   assert.throws(() => extractWorkbook(settlementBytes, { charts: 'yes' }), TypeError);

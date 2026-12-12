@@ -31,7 +31,7 @@ def main():
     if platform.system() != "Linux":
         parser.error("Linux is required for GNU time peak-RSS units")
     if not TIME_BINARY.is_file():
-        parser.error("GNU time is required at /usr/bin/time")
+        parser.error("GNU time is required at /usr/bin/time or on PATH")
     if args.repetitions < 1:
         parser.error("repetitions must be positive")
 

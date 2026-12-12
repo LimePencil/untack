@@ -1,7 +1,7 @@
-use super::{EmitError, Fragment, Output, SheetSource, fragment_end};
+use super::{EmitError, Fragment, Output, SheetSection, SheetSource, SheetStart, fragment_end};
 use crate::{
     address::CellRange,
-    annotations::{self, AnnotationSelection, Hidden},
+    annotations::{self, Annotation, AnnotationSelection, Hidden},
     model::{Cell, Sheet},
 };
 use serde::Serialize;
@@ -18,7 +18,7 @@ struct Picture<'a> {
     hidden: Option<bool>,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum PictureTextField {
     Name,
@@ -40,121 +40,167 @@ struct AnnotationRecord<'a, T> {
     context_text: Option<String>,
 }
 
-pub(super) fn write<'a>(
-    source: SheetSource<'a>,
-    sheet: &'a Sheet,
-    cells: impl Iterator<Item = &'a Cell>,
-    selection: &AnnotationSelection<'_>,
-    chunk_bytes: usize,
-    output: &mut Output<'_>,
-) -> Result<(), EmitError> {
-    annotations::visit(
-        sheet,
-        cells,
-        selection,
-        output,
-        |output| Ok(output.check_time()?),
-        |output, text, annotation, hidden| {
-            use annotations::Annotation;
-            let (kind, invisible) = match &annotation {
-                Annotation::Comment { .. } => ("comment", false),
-                Annotation::ThreadedComment { .. } => ("threaded_comment", false),
-                Annotation::Drawing { hidden, .. } => ("drawing", *hidden == Some(true)),
-            };
-            write_text(
-                output,
-                source,
-                chunk_bytes,
-                text,
-                &annotation,
-                hidden,
-                (kind, annotation.range(), invisible),
-            )
-        },
-    )
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Field {
+    Annotation(annotations::Position),
+    Picture(usize, PictureTextField),
 }
 
-pub(super) fn write_pictures(
-    source: SheetSource<'_>,
-    sheet: &Sheet,
-    selection: &AnnotationSelection<'_>,
-    chunk_bytes: usize,
-    output: &mut Output<'_>,
-) -> Result<(), EmitError> {
-    for image in &sheet.images {
-        output.check_time()?;
-        if !selection.include_hidden && image.hidden == Some(true) {
-            continue;
-        }
-        let Some(hidden) = selection.anchor(image.anchor) else {
-            continue;
+#[derive(Clone, Copy)]
+pub(super) struct Start {
+    field: Field,
+    byte: usize,
+}
+
+pub(super) struct Writer<'a, 'o, 'l> {
+    pub(super) source: SheetSource<'a>,
+    pub(super) start: SheetStart,
+    pub(super) chunk_bytes: usize,
+    pub(super) output: &'o mut Output<'l>,
+}
+
+impl<'a> Writer<'a, '_, '_> {
+    pub(super) fn write(
+        mut self,
+        sheet: &'a Sheet,
+        cells: impl Iterator<Item = &'a Cell>,
+        selection: &AnnotationSelection<'_>,
+        include_pictures: bool,
+    ) -> Result<(), EmitError> {
+        let position = match self.start.section {
+            SheetSection::Annotations(start) => start.field,
+            _ => Field::Annotation(annotations::Position::FIRST),
         };
-        let name = image.name.as_deref();
-        let description = image
-            .description
-            .as_deref()
-            .filter(|text| Some(*text) != name);
-        for (text_field, text) in [
-            (PictureTextField::Name, name),
-            (PictureTextField::Description, description),
-        ] {
-            if let Some(text) = text {
-                write_text(
-                    output,
-                    source,
-                    chunk_bytes,
-                    text,
-                    &Picture {
-                        source_part: &image.drawing_part,
-                        anchor: image.anchor,
-                        image_id: &image.id,
-                        text_field,
-                        hidden: image.hidden,
-                    },
-                    hidden,
-                    ("picture", image.anchor, image.hidden == Some(true)),
+        let (first_image, first_field) = match position {
+            Field::Picture(image, field) => (image, field),
+            Field::Annotation(position) => {
+                annotations::visit(
+                    sheet,
+                    cells,
+                    selection,
+                    position,
+                    &mut self,
+                    |writer| Ok(writer.output.check_time()?),
+                    Self::write_annotation,
                 )?;
+                (0, PictureTextField::Name)
+            }
+        };
+        if include_pictures {
+            self.write_pictures(sheet, selection, first_image, first_field)?;
+        }
+        Ok(())
+    }
+
+    fn write_annotation(
+        &mut self,
+        text: &str,
+        annotation: Annotation<'_>,
+        hidden: Hidden,
+        position: annotations::Position,
+    ) -> Result<(), EmitError> {
+        let (kind, invisible) = match &annotation {
+            Annotation::Comment { .. } => ("comment", false),
+            Annotation::ThreadedComment { .. } => ("threaded_comment", false),
+            Annotation::Drawing { hidden, .. } => ("drawing", *hidden == Some(true)),
+        };
+        self.write_text(
+            Field::Annotation(position),
+            text,
+            &annotation,
+            hidden,
+            (kind, annotation.range(), invisible),
+        )
+    }
+
+    fn write_pictures(
+        &mut self,
+        sheet: &Sheet,
+        selection: &AnnotationSelection<'_>,
+        first_image: usize,
+        first_field: PictureTextField,
+    ) -> Result<(), EmitError> {
+        for (index, image) in sheet.images.iter().enumerate().skip(first_image) {
+            self.output.check_time()?;
+            if !selection.include_hidden && image.hidden == Some(true) {
+                continue;
+            }
+            let Some(hidden) = selection.anchor(image.anchor) else {
+                continue;
+            };
+            let description_only =
+                index == first_image && first_field == PictureTextField::Description;
+            for text_field in [PictureTextField::Name, PictureTextField::Description] {
+                let text = match text_field {
+                    PictureTextField::Name if description_only => continue,
+                    PictureTextField::Name => image.name.as_deref(),
+                    PictureTextField::Description => image
+                        .description
+                        .as_deref()
+                        .filter(|text| description_only || Some(*text) != image.name.as_deref()),
+                };
+                if let Some(text) = text {
+                    self.write_text(
+                        Field::Picture(index, text_field),
+                        text,
+                        &Picture {
+                            source_part: &image.drawing_part,
+                            anchor: image.anchor,
+                            image_id: &image.id,
+                            text_field,
+                            hidden: image.hidden,
+                        },
+                        hidden,
+                        ("picture", image.anchor, image.hidden == Some(true)),
+                    )?;
+                }
             }
         }
+        Ok(())
     }
-    Ok(())
-}
 
-fn write_text(
-    output: &mut Output<'_>,
-    source: SheetSource<'_>,
-    chunk_bytes: usize,
-    text: &str,
-    annotation: &impl Serialize,
-    hidden: Hidden,
-    (kind, anchor, invisible): (&str, Option<CellRange>, bool),
-) -> Result<(), EmitError> {
-    if text.trim().is_empty() {
-        return Ok(());
+    fn write_text(
+        &mut self,
+        field: Field,
+        text: &str,
+        annotation: &impl Serialize,
+        hidden: Hidden,
+        (kind, anchor, invisible): (&str, Option<CellRange>, bool),
+    ) -> Result<(), EmitError> {
+        let mut start = match self.start.section {
+            SheetSection::Annotations(position) if position.field == field => position.byte,
+            _ => 0,
+        };
+        if start == 0 && text.trim().is_empty() {
+            return Ok(());
+        }
+        while start < text.len() {
+            self.output.mark_start(SheetStart {
+                sheet_index: self.start.sheet_index,
+                section: SheetSection::Annotations(Start { field, byte: start }),
+            });
+            let end = fragment_end(text, start, self.chunk_bytes);
+            let fragment = Fragment::new(start..end, text.len());
+            let context_text = (self.source.with_context && !self.output.skipping()).then(|| {
+                super::context::annotation(
+                    self.source,
+                    kind,
+                    anchor,
+                    invisible || hidden.row || hidden.column,
+                    &text[start..end],
+                    &fragment,
+                )
+            });
+            self.output.line(&AnnotationRecord {
+                source: self.source,
+                annotation,
+                hidden,
+                text: &text[start..end],
+                fragment,
+                context_text,
+            })?;
+            start = end;
+        }
+        Ok(())
     }
-    let mut start = 0;
-    while start < text.len() {
-        let end = fragment_end(text, start, chunk_bytes);
-        let fragment = Fragment::new(start..end, text.len());
-        let context_text = (source.with_context && !output.skipping()).then(|| {
-            super::context::annotation(
-                source,
-                kind,
-                anchor,
-                invisible || hidden.row || hidden.column,
-                &text[start..end],
-                &fragment,
-            )
-        });
-        output.line(&AnnotationRecord {
-            source,
-            annotation,
-            hidden,
-            text: &text[start..end],
-            fragment,
-            context_text,
-        })?;
-        start = end;
-    }
-    Ok(())
 }

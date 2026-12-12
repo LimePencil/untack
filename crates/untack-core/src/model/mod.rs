@@ -113,6 +113,8 @@ pub type SourceReference = SourceRef;
 pub enum DetectedFormat {
     OoxmlSpreadsheet,
     XmlSpreadsheet2003,
+    Csv,
+    Tsv,
     HanCell2010Binary,
     Biff8Spreadsheet,
     BiffSpreadsheet,

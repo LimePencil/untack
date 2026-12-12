@@ -2,6 +2,7 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::{num::NonZeroU64, path::PathBuf};
 use untack_core::{
     address::CellRange,
+    extract::DelimitedFormat,
     model::FileHash,
     query::{FormulaCacheState, QueryOptions, SheetSelector},
     tables::FormulaView,
@@ -20,6 +21,9 @@ pub(crate) struct Cli {
     /// Read a workbook decryption password from a UTF-8 file (one trailing newline is removed).
     #[arg(long, global = true)]
     pub(crate) password_file: Option<PathBuf>,
+    /// Read UTF-8 CSV or TSV as literal strings. Omit for automatic workbook detection.
+    #[arg(long, global = true, value_name = "csv|tsv")]
+    pub(crate) input_format: Option<DelimitedFormat>,
     #[command(subcommand)]
     pub(crate) command: Command,
 }
@@ -29,8 +33,9 @@ pub(crate) struct Cli {
 pub(crate) enum Command {
     /// Emit cited passages for a search index.
     ///
-    /// Embed each record's text and keep its citation metadata. Verify a retrieved
-    /// cell with read --sheet-id ID --range A1 --cells-only.
+    /// Index context_text with --with-context, or text by default. Keep the full
+    /// record for citations. Verify a retrieved cell with read --sheet-id ID
+    /// --range A1 --cells-only --expected-file-hash HASH.
     Chunks {
         file: PathBuf,
         #[command(flatten)]
@@ -44,7 +49,7 @@ pub(crate) enum Command {
         /// Include saved picture names and alternative text.
         #[arg(long)]
         include_pictures: bool,
-        /// Add context_text with sheet, cell addresses and tentative table labels.
+        /// Add context_text with sheet, format, addresses and tentative labels.
         #[arg(long)]
         with_context: bool,
         /// Maximum UTF-8 bytes in each record's text field (minimum 4).

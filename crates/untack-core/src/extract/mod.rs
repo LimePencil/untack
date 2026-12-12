@@ -19,6 +19,7 @@ mod drawing_text;
 mod canonical_runs;
 mod cell_metadata;
 mod core_properties;
+mod delimited;
 mod extended_metadata;
 mod extensions;
 mod inventory;
@@ -38,11 +39,15 @@ pub use canonical_runs::{
     CanonicalOutput, CanonicalSnapshot, extract_canonical_path,
     extract_canonical_with_output_limit, extract_compact_canonical_path,
 };
+pub use delimited::{DelimitedFormat, extract_delimited_bytes, extract_delimited_path};
+pub(crate) use delimited::{delimited_cursor_revision, extract_delimited_bytes_with_options};
 pub use read_cells::{
     CellsReadSnapshot, RangeReadSnapshot, extract_cells_read_path, extract_range_read_path,
+    extract_range_read_path_with_format,
 };
 pub use sheet_inventory::{
     SheetInventory, SheetInventorySnapshot, SheetSummary, extract_sheet_inventory_path,
+    extract_sheet_inventory_path_with_format,
 };
 pub(crate) use styles::{BaseNumberFormat, base_number_format};
 
@@ -65,6 +70,9 @@ enum StyledBlankRetention {
         repeated_rows: BTreeMap<usize, Vec<u64>>,
     },
     Canonical(BTreeMap<u32, DeferredCells>),
+    Chunks {
+        retain_for_hints: usize,
+    },
 }
 
 /// Counts retained text, including repeated references to one shared string.
@@ -847,17 +855,50 @@ pub fn extract_path_with_options(
     extract_path_with_budget(path.as_ref(), &mut budget)
 }
 
+/// CLI-only passage source. Eligible styled blanks have no saved value.
+/// Retain enough to preserve table inference and its scanned-cell limit.
+#[doc(hidden)]
+pub fn extract_chunk_source(
+    path: &Path,
+    limits: &Limits,
+    with_context: bool,
+) -> Result<Workbook, PackageError> {
+    let started = Instant::now();
+    limits.validate()?;
+    let mut budget = Budget::new(limits, started);
+    let retain_for_hints = if with_context {
+        crate::tables::TableOptions::default().max_scanned_cells + 1
+    } else {
+        0
+    };
+    budget.styled_blanks = StyledBlankRetention::Chunks { retain_for_hints };
+    extract_path_with_budget(path, &mut budget)
+}
+
 fn extract_path_with_budget(
     path: &Path,
     budget: &mut Budget<'_>,
 ) -> Result<Workbook, PackageError> {
+    extract_path_with_format(path, budget, None)
+}
+
+fn extract_path_with_format(
+    path: &Path,
+    budget: &mut Budget<'_>,
+    format: Option<DelimitedFormat>,
+) -> Result<Workbook, PackageError> {
     let bytes = read_input_bytes(path, budget.limits.max_input_bytes)
         .map_err(|error| global_time_error(error, budget))?;
-    budget.check_time()?;
     let file_name = path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned());
-    extract_input(bytes, file_name, budget)
+    match format {
+        Some(format) => delimited::extract(&bytes, file_name, format, budget),
+        None => {
+            budget.check_time()?;
+            extract_input(bytes, file_name, budget)
+        }
+    }
 }
 
 /// Byte-based counterpart for callers that already own the original package.

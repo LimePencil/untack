@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+          xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+  <Worksheet ss:Name="Adjustments">
+    <Table>
+      <Row>
+        <Cell><Data ss:Type="String">Department</Data></Cell>
+        <Cell><Data ss:Type="String">Credit</Data></Cell>
+        <Cell><Data ss:Type="String">Debit</Data></Cell>
+        <Cell><Data ss:Type="String">Balance</Data></Cell>
+      </Row>
+      <Row>
+        <Cell><Data ss:Type="String">Research</Data></Cell>
+        <Cell><Data ss:Type="Number">280</Data></Cell>
+        <Cell><Data ss:Type="Number">35</Data></Cell>
+        <Cell ss:Formula="=RC[-2]-RC[-1]"><Data ss:Type="Number">245</Data></Cell>
+      </Row>
+      <Row>
+        <Cell><Data ss:Type="String">공장</Data></Cell>
+        <Cell><Data ss:Type="Number">610</Data></Cell>
+        <Cell><Data ss:Type="Number">217</Data></Cell>
+        <Cell ss:Formula="=RC[-2]-RC[-1]"><Data ss:Type="Number">393</Data></Cell>
+      </Row>
+    </Table>
+  </Worksheet>
+</Workbook>

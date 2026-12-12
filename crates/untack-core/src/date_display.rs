@@ -1,5 +1,5 @@
 //! Bounded presentation only; never changes stored spreadsheet evidence.
-use crate::model::{CellStyle, DateSystem, NumberFormatOrigin, Workbook};
+use crate::model::{CellStyle, DateSystem, DetectedFormat, NumberFormatOrigin, Workbook};
 
 pub(crate) const EXCEL_1900_SERIAL_60: &str = "[Excel 1900 serial 60: fictitious leap day]";
 
@@ -27,6 +27,17 @@ pub(crate) fn cell_date_or_time(
 ) -> Option<String> {
     let format = display_format(style, workbook)?;
     normalized_clean_value(value, format, workbook.date_system)
+}
+
+pub(crate) fn number_format_applied(style: &CellStyle, workbook: &Workbook) -> bool {
+    display_format(style, workbook).is_some_and(|format| {
+        // OOXML defines these two percent formats even when only an ID
+        // was recorded. Older BIFF format numbers may be workbook-specific.
+        let standard_percent = workbook.format == DetectedFormat::OoxmlSpreadsheet
+            && matches!(format.id, Some(9 | 10))
+            && format.code.is_none();
+        format.applied && (format.origin != NumberFormatOrigin::Unresolved || standard_percent)
+    })
 }
 
 fn display_format<'a>(style: &'a CellStyle, workbook: &Workbook) -> Option<DisplayFormat<'a>> {

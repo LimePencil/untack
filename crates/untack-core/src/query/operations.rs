@@ -1005,9 +1005,10 @@ fn find_selected<'a>(
                     range: mode.range,
                     include_hidden: request.options.include_hidden,
                 },
+                annotations::Position::FIRST,
                 &mut page,
                 Page::check_time,
-                |page, text, annotation, _| {
+                |page, text, annotation, _, _| {
                     if !matcher.matches_literal(text) {
                         return Ok(());
                     }

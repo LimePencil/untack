@@ -23,11 +23,15 @@ import tempfile
 import time
 from zipfile import ZipFile
 
+if __package__:
+    from .benchmark_process import TIME_BINARY
+else:
+    from benchmark_process import TIME_BINARY
+
 
 ROOT = Path(__file__).resolve().parents[1]
 MB = 1_000_000
 READERS = ("baseline", "candidate")
-TIME_BINARY = Path("/usr/bin/time")
 
 
 def sha256(path):
@@ -192,7 +196,7 @@ def main():
     if platform.system() not in ("Linux", "Windows"):
         parser.error("child memory measurement requires Linux or Windows")
     if os.name != "nt" and not TIME_BINARY.is_file():
-        parser.error("GNU time is required at /usr/bin/time")
+        parser.error("GNU time is required at /usr/bin/time or on PATH")
     if args.repetitions < 3 or args.warmups < 0 or args.timeout <= 0:
         parser.error("at least three repetitions, nonnegative warm-ups, and a positive timeout are required")
     corpus_manifest = args.corpus / "manifest.jsonl"

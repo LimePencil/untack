@@ -565,6 +565,35 @@ fn chunk_records(output: &Output) -> Vec<Value> {
 }
 
 #[test]
+fn context_distinguishes_parallel_saves_by_content_even_with_the_same_suffix() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/hancell");
+    let mut first = None;
+    for (file, format) in [
+        ("csv-import-biff8.xls", "BIFF8 (Excel 97-2003)"),
+        ("csv-import-native.cell", "HanCell Cell8"),
+        ("csv-import-ooxml.cell", "Office Open XML (OOXML)"),
+    ] {
+        let book = folder.join(file);
+        let output = run_path("chunks", &book, &["--with-context"]);
+        success(&output, 2);
+        let mut records = chunk_records(&output);
+        assert_eq!(records.len(), 1);
+        let context = records[0]
+            .as_object_mut()
+            .unwrap()
+            .remove("context_text")
+            .unwrap();
+        let heading = context.as_str().unwrap().lines().next().unwrap();
+        assert!(heading.contains(format), "{heading}");
+        assert!(!heading.contains(file));
+        assert_eq!(records, chunk_records(&run_path("chunks", &book, &[])));
+        let text = &records[0]["text"];
+        assert_eq!(first.get_or_insert_with(|| text.clone()), text);
+        assert_eq!(records[0]["file_hash"], sha256(&fs::read(book).unwrap()));
+    }
+}
+
+#[test]
 fn chunk_context_preserves_original_records_and_keeps_table_evidence_local() {
     let args = ["--exclude-hidden", "--chunk-bytes", "72"];
     let plain = run("chunks", "agent-tables", &args);
@@ -672,4 +701,158 @@ fn chunk_context_distinguishes_hidden_gaps_caches_errors_and_fragments() {
         pics.iter()
             .all(|r| r["context_text"].as_str().unwrap().contains("\npicture"))
     );
+}
+
+#[test]
+fn explicit_delimited_chunks_recover_literal_cells_by_sheet_id_and_original_hash() {
+    let dir = TestDirectory::new("untack-delimited");
+    let path = dir.path.join("book.xlsx");
+    let bytes = "\u{feff}Code,City\r\n001,\"서울, 한국\"\r\n".as_bytes();
+    fs::write(&path, bytes).unwrap();
+    failure(&run_path("chunks", &path, &[]), "extraction_failed");
+    let csv = |command: &str, args: &[&str]| {
+        run_path(
+            command,
+            &path,
+            &[&["--input-format", "csv"][..], args].concat(),
+        )
+    };
+    let json = |command, args: &[&str]| -> Value {
+        let output = csv(command, args);
+        success(&output, 0);
+        serde_json::from_slice(&output.stdout).unwrap()
+    };
+    let hash = sha256(bytes);
+    let inventory = json("sheets", &[]);
+    assert_eq!(inventory["file_hash"], hash);
+    assert_eq!(inventory["sheets"][0]["stored_cell_count"], 4);
+    let chunk = json("chunks", &["--with-context", "--exclude-hidden"]);
+    assert_eq!(chunk["sheet_id"], "csv:1");
+    assert_eq!(chunk["file_hash"], hash);
+    assert!(
+        chunk["context_text"]
+            .as_str()
+            .unwrap()
+            .contains("서울, 한국")
+    );
+    let source = &chunk["cells"][3];
+    assert_eq!(source["address"], "B2");
+    let range = &source["text_bytes"];
+    let text = chunk["text"].as_str().unwrap();
+    let start = range[0].as_u64().unwrap() as usize;
+    let end = range[1].as_u64().unwrap() as usize;
+    assert_eq!(&text[start..end], "서울, 한국");
+    let args = [
+        "--sheet-id",
+        "csv:1",
+        "--range",
+        "B2",
+        "--cells-only",
+        "--expected-file-hash",
+        &hash,
+    ];
+    let read = json("read", &args);
+    assert_eq!(read["items"][0]["source"]["file_hash"], hash);
+    assert_eq!(read["items"][0]["source"]["range"], "B2");
+    assert_eq!(
+        read["items"][0]["data"]["stored"]["value"]["value"],
+        "서울, 한국"
+    );
+    let model = json("extract", &[]);
+    assert_eq!(model["format"], "csv");
+    assert_eq!(model["source"]["file_name"], "book.xlsx");
+    let export = csv("export", &[]);
+    success(&export, 0);
+    assert!(String::from_utf8(export.stdout).unwrap().contains("001"));
+    failure(&csv("chunks", &["--max-output-bytes", "8"]), "output_limit");
+    failure(
+        &csv("chunks", &["--password-file", "missing"]),
+        "invalid_arguments",
+    );
+    let split_flags = Command::new(env!("CARGO_BIN_EXE_untack"))
+        .args(["--password-file", "missing", "session"])
+        .arg(&path)
+        .args(["--input-format", "csv"])
+        .output()
+        .unwrap();
+    failure(&split_flags, "invalid_arguments");
+    fs::write(&path, b"x,y\n").unwrap();
+    failure(&csv("read", &args), "changed_input");
+}
+
+#[test]
+fn changing_the_delimiter_on_identical_bytes_invalidates_query_and_chunk_pages() {
+    let dir = TestDirectory::new("untack-delimiter");
+    let path = dir.path.join("both.txt");
+    fs::write(&path, "one,row\t1\ntwo,row\t2\n").unwrap();
+    for (command, flags) in [
+        ("chunks", ["--chunk-bytes", "4"].as_slice()),
+        ("find", &["--query", "row", "--context", "0"]),
+    ] {
+        let args = [flags, &["--page-size", "1", "--input-format"]].concat();
+        let first = run_path(command, &path, &[args.as_slice(), &["csv"]].concat());
+        success(&first, 2);
+        let page: Value = serde_json::from_slice(&first.stdout).unwrap();
+        let token = page["continuation"].as_str().unwrap();
+        let next = |format| {
+            run_path(
+                command,
+                &path,
+                &[args.as_slice(), &[format, "--continuation", token]].concat(),
+            )
+        };
+        success(&next("csv"), if command == "chunks" { 2 } else { 0 });
+        failure(&next("tsv"), "changed_request");
+    }
+    failure(
+        &run_path(
+            "read",
+            &path,
+            &[
+                "--input-format",
+                "tsv",
+                "--sheet-id",
+                "csv:1",
+                "--range",
+                "A1",
+            ],
+        ),
+        "unknown_sheet",
+    );
+}
+
+#[test]
+fn delimited_inventory_and_range_reads_validate_fields_outside_the_selection() {
+    let dir = TestDirectory::new("untack-delimited-limits");
+    let path = dir.path.join("input.csv");
+    let limits = dir.path.join("limits.json");
+    let valid = "x\n,\"escaped \"\"quotes\"\"\"";
+    for (input, config) in [
+        ("x\n,\"unfinished", "{}"),
+        ("x\n,\0", "{}"),
+        (valid, r#"{"max_cells":2}"#),
+        (valid, r#"{"max_string_bytes":10}"#),
+        (valid, r#"{"max_decoded_text_bytes":42}"#),
+        (valid, r#"{"max_processing_millis":0}"#),
+    ] {
+        fs::write(&path, input).unwrap();
+        fs::write(&limits, config).unwrap();
+        let flags = [
+            "--input-format",
+            "csv",
+            "--limits",
+            limits.to_str().unwrap(),
+        ];
+        let expected = failure(&run_path("extract", &path, &flags), "extraction_failed");
+        for (command, extra) in [
+            ("sheets", &[][..]),
+            ("read", &["--sheet", "CSV", "--range", "A1"]),
+            ("read", &["--sheet", "CSV", "--range", "invalid"]),
+            ("read", &["--sheet", "CSV", "--range", "A1", "--cells-only"]),
+        ] {
+            let args = [&flags[..], extra].concat();
+            let output = run_path(command, &path, &args);
+            assert_eq!(failure(&output, "extraction_failed"), expected);
+        }
+    }
 }

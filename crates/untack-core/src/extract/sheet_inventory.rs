@@ -1,4 +1,4 @@
-use super::{Budget, StyledBlankRetention, extract_path_with_budget};
+use super::{Budget, DelimitedFormat, StyledBlankRetention, extract_path_with_format};
 use crate::{
     address::CellRange,
     limits::Limits,
@@ -36,12 +36,21 @@ pub fn extract_sheet_inventory_path(
     path: impl AsRef<Path>,
     limits: &Limits,
 ) -> Result<SheetInventorySnapshot, PackageError> {
+    extract_sheet_inventory_path_with_format(path, limits, None)
+}
+
+/// Read an exact inventory for an explicit text format or auto-detect a workbook with `None`.
+pub fn extract_sheet_inventory_path_with_format(
+    path: impl AsRef<Path>,
+    limits: &Limits,
+    format: Option<DelimitedFormat>,
+) -> Result<SheetInventorySnapshot, PackageError> {
     let started = Instant::now();
     limits.validate()?;
     let mut budget = Budget::new(limits, started);
     budget.styled_blanks = StyledBlankRetention::Inventory(BTreeMap::new());
     budget.merge_counts = Some(BTreeMap::new());
-    let workbook = extract_path_with_budget(path.as_ref(), &mut budget)?;
+    let workbook = extract_path_with_format(path.as_ref(), &mut budget, format)?;
     let StyledBlankRetention::Inventory(omitted_counts) = budget.styled_blanks else {
         unreachable!("sheet inventory retention was configured")
     };

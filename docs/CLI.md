@@ -39,7 +39,7 @@ Extraction status and response status are independent. `complete_for_supported_s
 
 ## Command and flag reference
 
-Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-level `--help` and `--version` are also available. All commands accept the global `--password-file PATH` option. Numeric defaults below are decimal; supplied values must also satisfy configured resource ceilings.
+Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-level `--help` and `--version` are also available. All commands accept either `--password-file PATH` or [`--input-format csv|tsv`](#csv-and-tsv). Numeric defaults below are decimal and supplied values must satisfy configured resource ceilings.
 
 | Command | Flags (defaults where applicable) |
 | --- | --- |
@@ -78,6 +78,37 @@ Use `export` to read a sheet as a document. To cite a value found in its
 Markdown, find the row and read the original cells. Use `extract` when you
 need the full workbook model for an audit.
 
+## CSV and TSV
+
+Choose the delimiter explicitly for UTF-8 text. Omitting `--input-format`
+keeps automatic workbook detection, even for a path ending in `.csv`.
+
+```bash
+untack chunks fixtures/retrieval/expenses.csv --input-format csv --with-context --chunk-bytes 128
+untack read fixtures/retrieval/expenses.csv --input-format csv --sheet-id csv:1 --range A2:E2 --cells-only
+untack chunks fixtures/retrieval/inventory.tsv --input-format tsv --with-context
+```
+
+CSV uses commas and sheet `CSV` with ID `csv:1`. TSV uses tabs and sheet
+`TSV` with ID `tsv:1`. The first logical record occupies row 1. Quoted
+fields can span lines, contain delimiters and encode a literal double quote
+as `""`. LF, CRLF and CR end records outside quotes. An initial UTF-8 BOM
+is skipped during decoding. Invalid UTF-8, NUL bytes and malformed quoting
+fail the entire read.
+
+Every field is a string. Untack preserves whitespace, leading zeros and
+formula-like text. An empty field is an empty string. A short row has no
+cells for absent trailing fields. A blank record contains one empty field,
+and an empty file has no cells. Normal grid, input, part, cell and retained
+text limits apply. For `sheets` and one-shot `read --range`, Untack validates
+and counts all fields while allocating cells only for the requested range.
+These inputs cannot use `--password-file`.
+
+Use the same format for every command on that source. For a session, pass
+the option at startup. Session caches and continuations distinguish the
+two delimiters. The SHA-256 covers the original bytes, including any BOM
+and line endings. Save the format with the hash and sheet ID for later reads.
+
 ## Build a retrieval index
 
 ```bash
@@ -85,8 +116,9 @@ untack chunks fixtures/synthetic/settlement.cell --output index.jsonl
 untack chunks fixtures/synthetic/settlement.cell --sheet Summary --range A2:B2
 ```
 
-Store one record per passage in your index. Embed its `text` field and keep
-the other fields as metadata. The workbook hash identifies the original bytes.
+Store one record per passage in your index. Index `context_text` when using
+`--with-context` and `text` otherwise. Keep the full record for citations.
+The workbook hash identifies the original bytes.
 After retrieval, pass the sheet ID and cell addresses to `read --sheet-id ID --cells-only`.
 Pass the workbook hash with `--expected-file-hash` to check that the read uses
 the same input. A passage groups nearby content for search. Its
@@ -132,6 +164,10 @@ the original JSON for verification. The default output, record boundaries,
 `"with_context":true`. The Rust API accepts `ChunkOptions` through
 `chunks::jsonl_with_options` and `ChunkPager::page_with_options`.
 
+- The heading identifies the sheet and file format. It never includes the
+  input path. A CSV or TSV passage can repeat short first-row text for the
+  columns it cites when row 1 is in scope. `first row` describes the source
+  position. Check whether that record contains headings or data.
 - Each contiguous row run normally starts with its A1 address or range.
   A gap starts a new run. Multi-cell runs use `address=value` pairs for
   checkmarks, star ratings, three or more quantity-like strings, repeated
@@ -143,6 +179,10 @@ the original JSON for verification. The default output, record boundaries,
   missing or empty result marker. Untack does not recalculate the formula.
   In a two-number run with one literal and one cached result, the two
   addresses and `[literal number]` distinguish the sources.
+- `[percent fraction]` identifies a saved fraction with an unambiguous
+  percentage format. OOXML IDs 9 and 10 identify built-in percentages
+  even without an explicit format code. Unresolved style inheritance
+  suppresses display hints.
 - `[display] D2=27%` describes a saved fraction such as `0.270000`.
   Simple formats from `0%` through nine decimal places use decimal rounding
   with ties away from zero. A zero display from a nonzero value is marked,
@@ -194,11 +234,13 @@ the original JSON for verification. The default output, record boundaries,
   the title. It does not rescale any values or assign a unit to every row.
   A local label may appear by address alone. A matching repeated header in the same panel
   can supply the label locally. A unit in a column name stays with that column.
+  On vertical forms, `row` identifies the label beside the value. In
+  alternating label and data rows, the column headers follow their own panel.
   Hints respect the selected range, omit hidden labels and skip labels from other detected panels. With conflicting units,
   verify their scope in the original workbook before doing arithmetic.
 - Inference can miss tables. `[table hints unavailable]` signals that discovery
-  could not finish. Above 100,000 stored cells, chunk hints use only the first
-  128 rows and columns and carry `[table hints limited to A1:DX128]`.
+  could not finish. Above 100,000 stored cells, workbook table hints use
+  only the first 128 rows and columns and carry `[table hints limited to A1:DX128]`.
   This bound applies to label discovery. Selected cell values beyond that area
   still appear. The extra label allowance is the byte length of `text`
   clamped to 1024–4096. `[more labels omitted]` marks a limit reached between
@@ -949,9 +991,9 @@ Otherwise, send the string with the next `chunks` request. Keep the same workboo
 bytes, `sheet_id`, `range`, `include_hidden`, `include_pictures`, `with_context`, and `chunk_bytes`. You can change
 `page_size` or `max_output_bytes` between requests. The response envelope and
 continuations work the same way as in [one-shot pages](#resume-an-index-in-bounded-pages).
-A session can reuse the preceding page's row start, including when that page
-ended within a split row. An earlier cursor or a different selection can
-replay records from the beginning.
+A session reuses the current sheet's table hints for the same range and
+visibility selection. It can resume within a split value, annotation or
+picture field. Earlier cursors can replay records from the beginning.
 
 ### Optional disk cache
 

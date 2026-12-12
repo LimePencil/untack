@@ -103,6 +103,7 @@ def main():
         target = args.output / (fixture + ".html")
         receipt, _, code = run(args.binary, "read-table", path, *flags,
                               "--format", "html", "--formula-view", "saved-values",
+                              "--max-output-bytes", str(256 * 1024),
                               "--output", str(target.resolve()))
         assert receipt["saved"] is True and receipt["bytes"] == target.stat().st_size
         assert code == 2 and receipt["exit_status_reason"] == "partial_workbook_extraction"

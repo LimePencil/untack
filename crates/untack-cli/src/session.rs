@@ -16,7 +16,10 @@ use std::{
 use untack_core::{
     address::CellRange,
     chunks::{ChunkOptions, ChunkPageRequest, ChunkPager, ChunkSelection},
-    extract::{ExtractOptions, SheetInventory, extract_path_with_options},
+    extract::{
+        DelimitedFormat, ExtractOptions, SheetInventory, extract_delimited_path,
+        extract_path_with_options,
+    },
     limits::Limits,
     model::{ExtractionStatus, FileHash, Workbook},
     query::{
@@ -470,7 +473,11 @@ fn response(
         .map_err(|e| (e.code, e.message))
 }
 
-pub fn run(args: SessionArgs, password_path: Option<&Path>) -> Result<u8, Error> {
+pub fn run(
+    args: SessionArgs,
+    password_path: Option<&Path>,
+    input_format: Option<DelimitedFormat>,
+) -> Result<u8, Error> {
     let SessionArgs {
         file,
         charts,
@@ -499,7 +506,16 @@ pub fn run(args: SessionArgs, password_path: Option<&Path>) -> Result<u8, Error>
     let cache = if password_path.is_none() {
         cache_dir
             .as_deref()
-            .map(|directory| Cache::prepare(directory, &file, &limits, options, max_cache_bytes))
+            .map(|directory| {
+                Cache::prepare(
+                    directory,
+                    &file,
+                    &limits,
+                    options,
+                    input_format,
+                    max_cache_bytes,
+                )
+            })
             .transpose()
             .map_err(|error| ("cache_io".into(), error.to_string()))?
     } else {
@@ -513,7 +529,11 @@ pub fn run(args: SessionArgs, password_path: Option<&Path>) -> Result<u8, Error>
             untack_core::password::extract_path_with_options(&file, &password, &limits, options)
         } else {
             let remaining = cache.as_ref().map(|cache| cache.remaining_limits(&limits));
-            extract_path_with_options(&file, remaining.as_ref().unwrap_or(&limits), options)
+            let limits = remaining.as_ref().unwrap_or(&limits);
+            match input_format {
+                Some(format) => extract_delimited_path(&file, limits, format),
+                None => extract_path_with_options(&file, limits, options),
+            }
         }
         .map_err(|e| ("extraction_failed".into(), e.to_string()))?;
         if let Some(cache) = &cache {

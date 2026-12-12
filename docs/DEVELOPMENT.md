@@ -10,7 +10,7 @@ python3 scripts/check_project.py
 ```
 
 The native benchmark tests use Python's `resource` module and GNU time at
-`/usr/bin/time`. Run the full public checks on Linux or WSL with GNU time installed.
+`/usr/bin/time` or on `PATH`. Run the full public checks on Linux or WSL with GNU time installed.
 
 `cargo` must be on PATH or installed at `~/.cargo/bin/cargo`. On Linux or WSL,
 if your setup requires a linker override, set it to the absolute path of your

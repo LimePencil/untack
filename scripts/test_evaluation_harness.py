@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Focused regression for preserving plans after assignment, before a transcript exists."""
+"""Regression tests for evaluation plans and recorded commands."""
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -8,6 +9,27 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class CommandTranscriptTests(unittest.TestCase):
+    def test_long_continuation_is_forwarded_and_only_the_workbook_is_hashed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            book = output / "data.csv"
+            book.write_bytes(b"city,amount\nSeoul,20\n")
+            token = "a1" * 180
+            result = subprocess.run([
+                sys.executable, str(ROOT / "scripts/eval_command.py"),
+                "--artifact-root", str(output), "--run-id", "page-2", "--",
+                sys.executable, "-c", "import sys\nprint(sys.argv[-1])",
+                "sheets", str(book), "--continuation", token,
+            ], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, token + "\n")
+            record = json.loads((output / "runs/page-2/commands.jsonl").read_bytes())
+            self.assertEqual(record["argv"][-1], token)
+            self.assertEqual(len(record["inputs"]), 1)
+            self.assertEqual(record["inputs"][0]["sha256"], hashlib.sha256(book.read_bytes()).hexdigest())
 
 
 class FrozenRunPlanTests(unittest.TestCase):

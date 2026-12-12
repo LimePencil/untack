@@ -3,10 +3,11 @@
 mod annotations;
 mod context;
 mod output;
+mod stream;
 mod values;
 
 use crate::{
-    address::{CellAddress, CellRange, MAX_ROWS},
+    address::{CellAddress, CellRange},
     annotations::{AnnotationSelection, Hidden},
     extract::ExtractOptions,
     limits::{LimitError, Limits},
@@ -16,7 +17,8 @@ use crate::{
 use serde::Serialize;
 use std::{num::NonZeroU64, ops::Range};
 
-use output::{EmitError, Output, RowBookmark};
+use output::{Bookmark, EmitError, Output};
+pub(crate) use stream::SnapshotStream;
 use values::{SavedValue, Span};
 
 /// Enough space for any single Unicode scalar in the decoded `text` field.
@@ -97,11 +99,57 @@ pub struct ChunkPage {
     pub response_status: ResponseStatus,
 }
 
-/// Page an immutable workbook, reusing sheet indexes and a verified row start.
+struct ChunkCache<'a, 'w> {
+    sheets: SheetAccess<'a, 'w>,
+    context: &'a mut Option<CachedContext>,
+}
+
+enum SheetAccess<'a, 'w> {
+    Once,
+    Pager(&'a mut SheetQueryCache<'w>),
+    Snapshot(&'a mut Option<(usize, VisibilityIndex)>),
+}
+
+struct CachedContext {
+    sheet_address: usize,
+    range: Option<CellRange>,
+    include_hidden: bool,
+    hints: context::SheetContext,
+}
+
+impl CachedContext {
+    fn for_sheet<'a>(
+        slot: &'a mut Option<Self>,
+        workbook: &Workbook,
+        sheet: &Sheet,
+        selection: &AnnotationSelection<'_>,
+        stored: &OrderedCells<'_>,
+    ) -> &'a context::SheetContext {
+        let identity = std::ptr::from_ref(sheet).addr();
+        if let Some(previous) = slot
+            && (previous.sheet_address != identity
+                || previous.range != selection.range
+                || previous.include_hidden != selection.include_hidden)
+        {
+            *slot = None;
+        }
+        &slot
+            .get_or_insert_with(|| Self {
+                sheet_address: identity,
+                range: selection.range,
+                include_hidden: selection.include_hidden,
+                hints: context::SheetContext::new(workbook, sheet, selection, stored),
+            })
+            .hints
+    }
+}
+
+/// Page an immutable workbook, reusing sheet indexes, table hints and a verified position.
 pub struct ChunkPager<'w> {
     workbook: &'w Workbook,
-    cache: Option<SheetQueryCache<'w>>,
-    bookmark: Option<RowBookmark>,
+    sheets: Option<SheetQueryCache<'w>>,
+    context: Option<CachedContext>,
+    bookmark: Option<Bookmark>,
     include_charts: bool,
 }
 
@@ -115,7 +163,8 @@ impl<'w> ChunkPager<'w> {
     pub fn new_with_options(workbook: &'w Workbook, options: ExtractOptions) -> Self {
         Self {
             workbook,
-            cache: Some(SheetQueryCache::default()),
+            sheets: Some(SheetQueryCache::default()),
+            context: None,
             bookmark: None,
             include_charts: options.include_charts,
         }
@@ -124,13 +173,14 @@ impl<'w> ChunkPager<'w> {
     fn uncached(workbook: &'w Workbook) -> Self {
         Self {
             workbook,
-            cache: None,
+            sheets: None,
+            context: None,
             bookmark: None,
             include_charts: false,
         }
     }
 
-    /// Return the same page as [`page_json`] and retain a row start for its continuation.
+    /// Return the same page as [`page_json`] and retain a position for its continuation.
     pub fn page(
         &mut self,
         selection: ChunkSelection<'_>,
@@ -140,7 +190,7 @@ impl<'w> ChunkPager<'w> {
         self.page_with_options(selection, request, limits, ChunkOptions::default())
     }
 
-    /// Return the same page as [`page_json_with_pictures`] and remember row boundaries.
+    /// Return the same page as [`page_json_with_pictures`] and remember record boundaries.
     pub fn page_with_pictures(
         &mut self,
         selection: ChunkSelection<'_>,
@@ -188,7 +238,13 @@ impl<'w> ChunkPager<'w> {
             resume,
             &mut output,
             options,
-            self.cache.as_mut(),
+            &mut ChunkCache {
+                sheets: self
+                    .sheets
+                    .as_mut()
+                    .map_or(SheetAccess::Once, SheetAccess::Pager),
+                context: &mut self.context,
+            },
         );
         let (page, bookmark) = output.finish_page(result)?;
         self.bookmark = bookmark;
@@ -197,9 +253,23 @@ impl<'w> ChunkPager<'w> {
 }
 
 #[derive(Clone, Copy)]
-struct RowStart {
+struct SheetStart {
     sheet_index: usize,
+    section: SheetSection,
+}
+
+#[derive(Clone, Copy)]
+enum SheetSection {
+    Values(Option<ValueStart>),
+    Annotations(annotations::Start),
+}
+
+#[derive(Clone, Copy)]
+struct ValueStart {
+    index: usize,
     row: u32,
+    label_index: Option<usize>,
+    byte: usize,
 }
 
 /// Index stored cells in row and column order, then comments and drawing paragraphs on each sheet.
@@ -267,8 +337,18 @@ pub fn jsonl_with_options(
 ) -> Result<Vec<u8>, ChunkError> {
     validate_selection(workbook, selection)?;
     let mut output = Output::new(limits);
-    emit(workbook, selection, None, &mut output, options, None)
-        .map_err(EmitError::into_chunk_error)?;
+    emit(
+        workbook,
+        selection,
+        None,
+        &mut output,
+        options,
+        &mut ChunkCache {
+            sheets: SheetAccess::Once,
+            context: &mut None,
+        },
+    )
+    .map_err(EmitError::into_chunk_error)?;
     Ok(output.into_bytes())
 }
 
@@ -318,10 +398,10 @@ fn validate_selection(
 fn emit<'w>(
     workbook: &'w Workbook,
     selection: ChunkSelection<'_>,
-    resume: Option<RowStart>,
+    resume: Option<SheetStart>,
     output: &mut Output<'_>,
     options: ChunkOptions,
-    mut cache: Option<&mut SheetQueryCache<'w>>,
+    cache: &mut ChunkCache<'_, 'w>,
 ) -> Result<(), EmitError> {
     for (sheet_index, sheet) in ordered_sheets(workbook)
         .into_iter()
@@ -331,34 +411,26 @@ fn emit<'w>(
         .skip(resume.map_or(0, |start| start.sheet_index))
     {
         output.check_time()?;
-        let resume_row = resume
+        let start = resume
             .filter(|start| start.sheet_index == sheet_index)
-            .map(|start| start.row);
-        write_sheet(
-            workbook,
-            sheet,
-            selection,
-            sheet_index,
-            resume_row,
-            output,
-            options,
-            cache.as_deref_mut(),
-        )?;
+            .unwrap_or(SheetStart {
+                sheet_index,
+                section: SheetSection::Values(None),
+            });
+        write_sheet(workbook, sheet, selection, start, output, options, cache)?;
     }
     output.check_time()?;
     Ok(())
 }
 
-#[allow(clippy::too_many_arguments)]
 fn write_sheet<'w>(
     workbook: &'w Workbook,
     sheet: &'w Sheet,
     selection: ChunkSelection<'_>,
-    sheet_index: usize,
-    resume_row: Option<u32>,
+    start: SheetStart,
     output: &mut Output<'_>,
     options: ChunkOptions,
-    cache: Option<&mut SheetQueryCache<'w>>,
+    cache: &mut ChunkCache<'_, 'w>,
 ) -> Result<(), EmitError> {
     let ChunkSelection {
         range,
@@ -369,12 +441,26 @@ fn write_sheet<'w>(
     let chunk_bytes = usize::try_from(chunk_bytes).unwrap_or(usize::MAX);
     let uncached_cells;
     let uncached_visibility;
-    let (stored, visibility) = match cache {
-        Some(cache) => cache.ordered_with_visibility(sheet, || output.check_time())?,
-        None => {
+    let (stored, visibility) = match &mut cache.sheets {
+        SheetAccess::Pager(cache) => {
+            cache.ordered_with_visibility(sheet, || output.check_time())?
+        }
+        SheetAccess::Once => {
             uncached_visibility = VisibilityIndex::from_sheet(sheet, || output.check_time())?;
             uncached_cells = OrderedCells::new(&sheet.cells);
             (&uncached_cells, &uncached_visibility)
+        }
+        SheetAccess::Snapshot(slot) => {
+            let visibility = match slot {
+                Some((index, visibility)) if *index == start.sheet_index => &*visibility,
+                other => {
+                    let visibility = VisibilityIndex::from_sheet(sheet, || output.check_time())?;
+                    &other.insert((start.sheet_index, visibility)).1
+                }
+            };
+            // Compact snapshots guarantee row order for binary-search range reads.
+            uncached_cells = OrderedCells::Stored(&sheet.cells);
+            (&uncached_cells, visibility)
         }
     };
     let selection = AnnotationSelection {
@@ -383,57 +469,75 @@ fn write_sheet<'w>(
         include_hidden,
     };
     let annotation_rows = range.map(|bounds| bounds.start().row()..=bounds.end().row());
-    let value_rows = match resume_row {
-        Some(first) => Some(first..=range.map_or(MAX_ROWS, |bounds| bounds.end().row())),
-        None => annotation_rows.clone(),
-    };
     let source = SheetSource::new(workbook, sheet, options.with_context);
-    let context = options
-        .with_context
-        .then(|| context::SheetContext::new(workbook, sheet, &selection, stored));
-    output.check_time()?;
-    let mut chunk = SheetChunks {
-        context,
-        source,
-        sheet_index,
-        chunk_bytes,
-        text: String::new(),
-        cells: Vec::new(),
-        text_len: 0,
-        last_address: None,
-        output,
-    };
-    let mut row = Vec::new();
-    let mut row_number = None;
-    for cell in stored.iter(value_rows) {
-        chunk.output.check_time()?;
-        let Some(hidden) = selection.cell(cell.address) else {
-            continue;
+    if let SheetSection::Values(resume) = start.section {
+        let context = options
+            .with_context
+            .then(|| CachedContext::for_sheet(cache.context, workbook, sheet, &selection, stored));
+        output.check_time()?;
+        let mut chunk = SheetChunks {
+            context,
+            source,
+            sheet_index: start.sheet_index,
+            chunk_bytes,
+            text: String::new(),
+            cells: Vec::new(),
+            text_len: 0,
+            last_address: None,
+            output,
         };
-        if row_number != Some(cell.address.row()) {
-            chunk.write_row(&row)?;
-            row.clear();
-            row_number = Some(cell.address.row());
+        let cells = || stored.iter(annotation_rows.clone());
+        let resumed_label = resume
+            .and_then(|position| position.label_index)
+            .and_then(|index| {
+                let cell = cells().nth(index)?;
+                SavedValue::new(index, cell, selection.cell(cell.address)?, workbook)
+            });
+        let mut row = Vec::new();
+        let mut row_number = None;
+        for (index, cell) in cells()
+            .enumerate()
+            .skip(resume.map_or(0, |position| position.index))
+        {
+            chunk.output.check_time()?;
+            let Some(hidden) = selection.cell(cell.address) else {
+                continue;
+            };
+            if let Some(position) = resume.filter(|position| position.row == cell.address.row()) {
+                if let Some(value) = SavedValue::new(index, cell, hidden, workbook) {
+                    let byte = if index == position.index {
+                        position.byte
+                    } else {
+                        0
+                    };
+                    chunk.write_value(&value, resumed_label.as_ref(), byte)?;
+                }
+                continue;
+            }
+            if row_number != Some(cell.address.row()) {
+                chunk.write_row(&row)?;
+                row.clear();
+                row_number = Some(cell.address.row());
+            }
+            if let Some(value) = SavedValue::new(index, cell, hidden, workbook) {
+                row.push(value);
+            }
         }
-        if let Some(value) = SavedValue::new(cell, hidden, workbook) {
-            row.push(value);
-        }
+        chunk.write_row(&row)?;
+        chunk.flush()?;
     }
-    chunk.write_row(&row)?;
-    chunk.flush()?;
-    output.end_value_rows();
-    annotations::write(
+    annotations::Writer {
         source,
+        start,
+        chunk_bytes,
+        output,
+    }
+    .write(
         sheet,
         stored.iter(annotation_rows),
         &selection,
-        chunk_bytes,
-        output,
-    )?;
-    if options.include_pictures {
-        annotations::write_pictures(source, sheet, &selection, chunk_bytes, output)?;
-    }
-    Ok(())
+        options.include_pictures,
+    )
 }
 
 #[derive(Serialize)]
@@ -465,6 +569,8 @@ fn is_false(value: &bool) -> bool {
 struct SheetSource<'a> {
     #[serde(skip)]
     with_context: bool,
+    #[serde(skip)]
+    format: crate::model::DetectedFormat,
     schema_version: u32,
     file_hash: &'a FileHash,
     sheet_id: &'a str,
@@ -477,6 +583,7 @@ impl<'a> SheetSource<'a> {
     fn new(workbook: &'a Workbook, sheet: &'a Sheet, with_context: bool) -> Self {
         Self {
             with_context,
+            format: workbook.format,
             schema_version: 1,
             file_hash: &workbook.source.sha256,
             sheet_id: &sheet.id,
@@ -503,7 +610,7 @@ struct SheetChunks<'a, 'o, 'l> {
     chunk_bytes: usize,
     text: String,
     cells: Vec<Span<'a>>,
-    context: Option<context::SheetContext>,
+    context: Option<&'o context::SheetContext>,
     text_len: usize,
     last_address: Option<CellAddress>,
     output: &'o mut Output<'l>,
@@ -521,16 +628,9 @@ impl<'a> SheetChunks<'a, '_, '_> {
         if row_bytes > self.remaining(first.address) {
             self.flush()?;
         }
-        if self.last_address.is_none() {
-            self.output.mark_row_start(RowStart {
-                sheet_index: self.sheet_index,
-                row: first.address.row(),
-            });
-        }
         let label = first.is_label(self.chunk_bytes / 4).then_some(first);
-        for (index, value) in row.iter().enumerate() {
-            let context = if index == 0 { None } else { label };
-            self.write_value(value, context)?;
+        for value in row {
+            self.write_value(value, label, 0)?;
         }
         Ok(())
     }
@@ -539,6 +639,7 @@ impl<'a> SheetChunks<'a, '_, '_> {
         &mut self,
         value: &SavedValue<'a>,
         label: Option<&SavedValue<'a>>,
+        mut start: usize,
     ) -> Result<(), EmitError> {
         let minimum = if value.text.len() <= self.chunk_bytes {
             value.text.len()
@@ -548,12 +649,23 @@ impl<'a> SheetChunks<'a, '_, '_> {
         if minimum > self.remaining(value.address) {
             self.flush()?;
         }
-        let mut start = 0;
         loop {
             self.output.check_time()?;
             let rest = &value.text[start..];
+            if self.last_address.is_none() {
+                self.output.mark_start(SheetStart {
+                    sheet_index: self.sheet_index,
+                    section: SheetSection::Values(Some(ValueStart {
+                        index: value.index,
+                        row: value.address.row(),
+                        label_index: label.map(|value| value.index),
+                        byte: start,
+                    })),
+                });
+            }
             if self.last_address.is_none()
                 && let Some(label) = label
+                && label.index != value.index
             {
                 let available = self.chunk_bytes - label.text.len() - 1;
                 if rest.len() <= available || rest.len() > self.chunk_bytes && available >= 4 {
@@ -619,7 +731,6 @@ impl<'a> SheetChunks<'a, '_, '_> {
             cells: &self.cells,
             context_text: self
                 .context
-                .as_ref()
                 .filter(|_| !self.cells.is_empty())
                 .map(|ctx| ctx.render(self.source, &self.cells, &self.text)),
         })?;

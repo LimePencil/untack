@@ -9,7 +9,7 @@ use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
-const METHOD: &str = "sparse_header_panels_v3";
+const METHOD: &str = "sparse_header_panels_v4";
 const BOUNDARY_UNCERTAINTY: &str = "Empty rows or columns may be spacers within one table. Proposed boundaries are tentative; inspect the original range and surrounding cells.";
 
 struct SheetCells<'a> {
@@ -71,7 +71,22 @@ pub fn suggest_tables(
     workbook: &Workbook,
     options: &TableOptions,
 ) -> Result<TableResponse, TableError> {
-    suggest(workbook, options, None)
+    suggest(workbook, options, None).map(|(response, _)| response)
+}
+
+pub(crate) struct HeaderLayout {
+    pub(crate) paired_column: Option<u32>,
+    primary_row: u32,
+    panel_starts: BTreeMap<u32, u32>,
+}
+
+impl HeaderLayout {
+    pub(crate) fn panel(&self, row: u32) -> u32 {
+        self.panel_starts
+            .range(..=row)
+            .next_back()
+            .map_or(self.primary_row, |(_, &header)| header)
+    }
 }
 
 /// A neighbouring table may occupy a blank separator row. Resolve these
@@ -80,7 +95,7 @@ pub(crate) fn suggest_chunk_tables(
     workbook: &Workbook,
     options: &TableOptions,
     stored: &OrderedCells<'_>,
-) -> Result<TableResponse, TableError> {
+) -> Result<(TableResponse, Vec<HeaderLayout>), TableError> {
     suggest(workbook, options, Some(stored))
 }
 
@@ -88,7 +103,7 @@ fn suggest(
     workbook: &Workbook,
     options: &TableOptions,
     chunk_index: Option<&OrderedCells<'_>>,
-) -> Result<TableResponse, TableError> {
+) -> Result<(TableResponse, Vec<HeaderLayout>), TableError> {
     let sheets: Vec<&Sheet> = match &options.sheet_id {
         Some(id) => vec![
             workbook
@@ -110,6 +125,7 @@ fn suggest(
     });
     check_inference("scanned merges", scanned_merges, options.max_scanned_cells)?;
     let mut candidates = Vec::new();
+    let mut layouts = Vec::new();
     let mut sheet_contexts = Vec::new();
     let mut context_bytes = 0usize;
     let mut label_budget = 0usize;
@@ -164,7 +180,7 @@ fn suggest(
                 if block.len() < 4 {
                     continue;
                 }
-                if let Some(candidate) = infer_block(
+                if let Some((candidate, layout)) = infer_block(
                     workbook,
                     sheet,
                     &sheet_cells,
@@ -179,6 +195,7 @@ fn suggest(
                         options.max_candidates,
                     )?;
                     candidates.push(candidate);
+                    layouts.push(layout);
                 }
             }
         }
@@ -301,7 +318,7 @@ fn suggest(
         bytes.saturating_add(1),
         options.max_output_bytes,
     )?;
-    Ok(response)
+    Ok((response, layouts))
 }
 
 fn inference_json_size(value: &impl Serialize, limit: usize) -> Result<usize, TableError> {
@@ -358,11 +375,18 @@ fn extend_bounds(bounds: &mut Option<CellRange>, range: CellRange) {
     *bounds = Some(bounds.map_or(range, |previous| previous.envelope(range)));
 }
 
+struct Headers<'a> {
+    row: u32,
+    cells: Vec<&'a Cell>,
+    reason: &'static str,
+    paired_column: Option<u32>,
+}
+
 // Extra layouts need structural evidence; arbitrary all-text lists stay unclassified.
 fn structural_headers<'a>(
     sheet: &Sheet,
     rows: &BTreeMap<u32, Vec<&'a Cell>>,
-) -> Option<(u32, Vec<&'a Cell>, &'static str)> {
+) -> Option<Headers<'a>> {
     let (&first, top) = rows.first_key_value()?;
     let is_label = |cell: &&Cell| literal_text(cell).is_some_and(|s| !is_context_marker(s));
     // A horizontal merged header, with at least two aligned text record rows,
@@ -390,11 +414,12 @@ fn structural_headers<'a>(
                 })
             })
         {
-            return Some((
+            return Some(Headers {
                 row,
-                cells.clone(),
-                "A merged header above aligned text records suggests a text-table header; the role remains tentative.",
-            ));
+                cells: cells.clone(),
+                reason: "A merged header above aligned text records suggests a text-table header; the role remains tentative.",
+                paired_column: None,
+            });
         }
     }
     let mut pairs = Vec::new();
@@ -406,18 +431,15 @@ fn structural_headers<'a>(
                 && pair[1].address.column() == pair[0].address.column() + 1
                 && is_data_evidence(pair[1])
         });
-        if let Some(pair) = pair {
-            if column.is_some_and(|c| c != pair[0].address.column())
-                || previous_row.is_some_and(|r| row != r + 1)
-            {
-                return None;
-            }
-            column = Some(pair[0].address.column());
-            previous_row = Some(row);
-            pairs.push(pair[0]);
-        } else {
+        let pair = pair?;
+        if column.is_some_and(|c| c != pair[0].address.column())
+            || previous_row.is_some_and(|r| row != r + 1)
+        {
             return None;
         }
+        column = Some(pair[0].address.column());
+        previous_row = Some(row);
+        pairs.push(pair[0]);
     }
     if pairs.len() < 3 {
         return None;
@@ -440,11 +462,12 @@ fn structural_headers<'a>(
         }
     }
     pairs.sort_by_key(|c| c.address);
-    Some((
-        first,
-        pairs,
-        "Successive literal labels beside aligned stored formulas or typed saved values suggest a vertical form panel. Roles and boundaries remain tentative.",
-    ))
+    Some(Headers {
+        row: first,
+        cells: pairs,
+        reason: "Successive literal labels beside aligned stored formulas or typed saved values suggest a vertical form panel. Roles and boundaries remain tentative.",
+        paired_column: column,
+    })
 }
 
 fn infer_block(
@@ -455,7 +478,7 @@ fn infer_block(
     block: &[&Cell],
     options: &TableOptions,
     label_budget: &mut usize,
-) -> Result<Option<TableCandidate>, TableError> {
+) -> Result<Option<(TableCandidate, HeaderLayout)>, TableError> {
     let range = block
         .iter()
         .map(|cell| CellRange::single(cell.address))
@@ -513,14 +536,20 @@ fn infer_block(
             supported > 0
         }
     });
-    let (header_row, header_cells, header_reason) = if let Some((&row, cells)) = header {
-        (
+    let Headers {
+        row: header_row,
+        cells: header_cells,
+        reason: header_reason,
+        paired_column,
+    } = if let Some((&row, cells)) = header {
+        Headers {
             row,
-            cells.clone(),
-            "Literal labels above stored formulas or typed saved values suggest a tentative header.",
-        )
-    } else if let Some((row, cells, reason)) = structural_headers(sheet, &row_cells) {
-        (row, cells, reason)
+            cells: cells.clone(),
+            reason: "Literal labels above stored formulas or typed saved values suggest a tentative header.",
+            paired_column: None,
+        }
+    } else if let Some(headers) = structural_headers(sheet, &row_cells) {
+        headers
     } else {
         return Ok(None);
     };
@@ -568,13 +597,21 @@ fn infer_block(
             options,
             label_budget,
         )?;
-        if let Some(address) = supporting_data
-            .get(&cell.address.column())
-            .or_else(|| supporting_data.values().next())
-        {
+        let support = if paired_column == Some(cell.address.column()) {
+            row_cells[&cell.address.row()]
+                .iter()
+                .find(|other| other.address.column() == cell.address.column() + 1)
+                .map(|other| other.address)
+        } else {
+            supporting_data
+                .get(&cell.address.column())
+                .or_else(|| supporting_data.values().next())
+                .copied()
+        };
+        if let Some(address) = support {
             header
                 .sources
-                .push(workbook.source_ref(&sheet.id, CellRange::single(*address)));
+                .push(workbook.source_ref(&sheet.id, CellRange::single(address)));
         }
         candidate.headers.push(header);
     }
@@ -600,6 +637,11 @@ fn infer_block(
     }
     let mut panel_header_row = header_row;
     let mut panel_columns = primary_columns.clone();
+    let mut layout = HeaderLayout {
+        paired_column,
+        primary_row: header_row,
+        panel_starts: BTreeMap::new(),
+    };
     for (&row, cells) in &row_cells {
         if row <= header_row {
             continue;
@@ -626,6 +668,7 @@ fn infer_block(
                 candidate.repeated_headers.push(repeated);
             }
             panel_header_row = row;
+            layout.panel_starts.insert(row, header_row);
             panel_columns = primary_columns.clone();
             continue;
         }
@@ -670,7 +713,15 @@ fn infer_block(
             })
             .map(|data| (data.address.column(), *data))
             .collect();
-        let alternating_panel = follows_panel_data && !aligned_next.is_empty();
+        let continues_records = row_cells.get(&(row + 2)).is_some_and(|following| {
+            following.iter().any(|data| {
+                aligned_next.contains_key(&data.address.column())
+                    && is_data_evidence(data)
+                    && has_populated_saved_value(data)
+            })
+        });
+        let alternating_panel =
+            follows_panel_data && !aligned_next.is_empty() && !continues_records;
         if !merged_tier && !alternating_panel {
             continue;
         }
@@ -700,6 +751,7 @@ fn infer_block(
         }
         if alternating_panel {
             panel_header_row = row;
+            layout.panel_starts.insert(row, row);
             panel_columns = label_columns;
         }
     }
@@ -777,7 +829,7 @@ fn infer_block(
         }
     }
     set_candidate_preview(workbook, sheet, candidate_cells, &mut candidate, options)?;
-    Ok(Some(candidate))
+    Ok(Some((candidate, layout)))
 }
 
 fn has_populated_saved_value(cell: &Cell) -> bool {

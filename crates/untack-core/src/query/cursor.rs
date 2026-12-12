@@ -1091,6 +1091,9 @@ pub(super) fn workbook_request_hash<T: Serialize>(
     let filter_metadata =
         operation == "inspect" || operation == "read" && request["cells_only"] != true;
     let mut hash = request_value_hash(operation, request, selector)?;
+    if let Some(revision) = crate::extract::delimited_cursor_revision(workbook.format) {
+        hash = bind_revision(&hash, revision);
+    }
     if matches!(operation, "inspect" | "read") {
         if let Some(revision) = crate::legacy::drawing_cursor_revision(workbook.format) {
             hash = bind_revision(&hash, revision);

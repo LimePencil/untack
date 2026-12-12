@@ -36,7 +36,7 @@ impl Span<'_> {
         let mut hints = Hints::default();
         let mut remaining = text.len().clamp(1024, 4096);
         for cell in cells.iter().filter(|c| c.visible_number()) {
-            if let Some(format) = cell.number_format {
+            if let Some(format) = cell.number_format.filter(|f| f.applied) {
                 let raw = &text[cell.text_bytes[0]..cell.text_bytes[1]];
                 if let Some((group, value)) = hints.format(format, raw)
                     && !append(group, &mut remaining, cell, &value)

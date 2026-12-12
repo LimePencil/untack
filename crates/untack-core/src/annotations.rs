@@ -92,78 +92,134 @@ impl Hidden {
     }
 }
 
+// Cell ordinals refer to the ordered row selection. Addresses alone cannot
+// distinguish multiple stored cells at the same coordinate.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Position {
+    Cell { cell: usize, comment: usize },
+    Unattached(usize),
+    Threaded(usize),
+    Drawing { drawing: usize, paragraph: usize },
+}
+
+impl Position {
+    pub(crate) const FIRST: Self = Self::Cell {
+        cell: 0,
+        comment: 0,
+    };
+}
+
 pub(crate) fn visit<'a, State, Error>(
     sheet: &'a Sheet,
     cells: impl Iterator<Item = &'a Cell>,
     selection: &AnnotationSelection<'_>,
+    mut start: Position,
     state: &mut State,
     check_time: impl Fn(&State) -> Result<(), Error>,
-    mut emit: impl FnMut(&mut State, &'a str, Annotation<'a>, Hidden) -> Result<(), Error>,
+    mut emit: impl FnMut(&mut State, &'a str, Annotation<'a>, Hidden, Position) -> Result<(), Error>,
 ) -> Result<(), Error> {
-    for cell in cells.filter(|cell| !cell.comments.is_empty()) {
-        check_time(state)?;
-        let Some(hidden) = selection.cell(cell.address) else {
-            continue;
-        };
-        for (index, comment) in cell.comments.iter().enumerate() {
+    if let Position::Cell {
+        cell: first,
+        comment,
+    } = start
+    {
+        for (cell_index, cell) in cells
+            .enumerate()
+            .skip(first)
+            .filter(|(_, cell)| !cell.comments.is_empty())
+        {
             check_time(state)?;
-            emit(
-                state,
-                &comment.text,
-                comment_at(cell.address, index, comment),
-                hidden,
-            )?;
+            let Some(hidden) = selection.cell(cell.address) else {
+                continue;
+            };
+            let from = if cell_index == first { comment } else { 0 };
+            for (index, comment) in cell.comments.iter().enumerate().skip(from) {
+                check_time(state)?;
+                emit(
+                    state,
+                    &comment.text,
+                    comment_at(cell.address, index, comment),
+                    hidden,
+                    Position::Cell {
+                        cell: cell_index,
+                        comment: index,
+                    },
+                )?;
+            }
         }
+        start = Position::Unattached(0);
     }
-    for (index, item) in sheet.unattached_comments.iter().enumerate() {
-        check_time(state)?;
-        if let Some(hidden) = selection.cell(item.address) {
-            emit(
-                state,
-                &item.comment.text,
-                comment_at(item.address, index, &item.comment),
-                hidden,
-            )?;
-        }
-    }
-    for (comment_index, comment) in sheet.threaded_comments.iter().enumerate() {
-        check_time(state)?;
-        if let (Some(text), Some(hidden)) = (&comment.text, selection.anchor(comment.range)) {
-            emit(
-                state,
-                text,
-                Annotation::ThreadedComment {
-                    source_part: &comment.source_part,
-                    anchor: comment.range,
-                    comment_index,
-                    comment_id: comment.id.as_deref(),
-                },
-                hidden,
-            )?;
-        }
-    }
-    for (drawing_index, drawing) in sheet.drawing_text.iter().enumerate() {
-        check_time(state)?;
-        if !selection.include_hidden && drawing.hidden == Some(true) {
-            continue;
-        }
-        let Some(hidden) = selection.anchor(drawing.anchor) else {
-            continue;
-        };
-        for (paragraph_index, text) in drawing.paragraphs.iter().enumerate() {
+    if let Position::Unattached(first) = start {
+        for (index, item) in sheet.unattached_comments.iter().enumerate().skip(first) {
             check_time(state)?;
-            emit(
-                state,
-                text,
-                Annotation::Drawing {
-                    source_part: &drawing.source_part,
-                    anchor: drawing.anchor,
-                    drawing_index,
-                    paragraph_index,
-                    hidden: drawing.hidden,
-                },
-                hidden,
-            )?;
+            if let Some(hidden) = selection.cell(item.address) {
+                emit(
+                    state,
+                    &item.comment.text,
+                    comment_at(item.address, index, &item.comment),
+                    hidden,
+                    Position::Unattached(index),
+                )?;
+            }
+        }
+        start = Position::Threaded(0);
+    }
+    if let Position::Threaded(first) = start {
+        for (comment_index, comment) in sheet.threaded_comments.iter().enumerate().skip(first) {
+            check_time(state)?;
+            if let (Some(text), Some(hidden)) = (&comment.text, selection.anchor(comment.range)) {
+                emit(
+                    state,
+                    text,
+                    Annotation::ThreadedComment {
+                        source_part: &comment.source_part,
+                        anchor: comment.range,
+                        comment_index,
+                        comment_id: comment.id.as_deref(),
+                    },
+                    hidden,
+                    Position::Threaded(comment_index),
+                )?;
+            }
+        }
+        start = Position::Drawing {
+            drawing: 0,
+            paragraph: 0,
+        };
+    }
+    if let Position::Drawing {
+        drawing: first,
+        paragraph,
+    } = start
+    {
+        for (drawing_index, drawing) in sheet.drawing_text.iter().enumerate().skip(first) {
+            check_time(state)?;
+            if !selection.include_hidden && drawing.hidden == Some(true) {
+                continue;
+            }
+            let Some(hidden) = selection.anchor(drawing.anchor) else {
+                continue;
+            };
+            let from = if drawing_index == first { paragraph } else { 0 };
+            for (paragraph_index, text) in drawing.paragraphs.iter().enumerate().skip(from) {
+                check_time(state)?;
+                emit(
+                    state,
+                    text,
+                    Annotation::Drawing {
+                        source_part: &drawing.source_part,
+                        anchor: drawing.anchor,
+                        drawing_index,
+                        paragraph_index,
+                        hidden: drawing.hidden,
+                    },
+                    hidden,
+                    Position::Drawing {
+                        drawing: drawing_index,
+                        paragraph: paragraph_index,
+                    },
+                )?;
+            }
         }
     }
     Ok(())

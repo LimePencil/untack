@@ -84,9 +84,8 @@ def main() -> int:
     for argument in command[1:]:
         if argument.startswith("-"):
             continue
-        candidate = Path(argument)
-        if candidate.is_file():
-            name = str(candidate.resolve())
+        if os.path.isfile(argument):
+            name = str(Path(argument).resolve())
             input_paths.setdefault(name, {"assigned_workbook": False})["present_in_argv"] = True
     tool = identity(resolved_executable)
     inputs = [{**identity(Path(path)), **role} for path, role in input_paths.items()]

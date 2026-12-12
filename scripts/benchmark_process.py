@@ -1,12 +1,15 @@
 """Measure a CLI child through a native GNU time launcher."""
 
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import time
 
 
 TIME_BINARY = Path("/usr/bin/time")
+if not TIME_BINARY.is_file():
+    TIME_BINARY = Path(shutil.which("time") or TIME_BINARY)
 
 
 def check_exit(result, operation):

@@ -9,7 +9,7 @@ the project.
 | Document | Use |
 | --- | --- |
 | [CLI](CLI.md) | Commands and flags, passwords, exact budgets, continuation and sessions |
-| [WebAssembly](WASM.md) | Load the Markdown module from Node.js |
+| [WebAssembly](WASM.md) | Load a workbook, index cited passages, read cells or export Markdown in Node.js |
 | [Capabilities](CAPABILITIES.md) | Supported input families, stored features and interpretation limits |
 | [Current status](CURRENT_STATUS.md) | Dated coverage checkpoints and open questions |
 | [Workbook retrieval evaluation](RETRIEVAL.md) | Public questions, passage ranking, and source-cell verification |

@@ -677,6 +677,64 @@ fn session_axis_ranges_exchange_continuations_with_expanded_ranges() {
 }
 
 #[test]
+fn plain_chunks_skip_only_styled_blanks_and_preserve_session_pages() {
+    let directory = TestDirectory::new("untack-styled-chunks");
+    let path = directory.path.join("sparse.xlsx");
+    let mut source = ZipArchive::new(fs::File::open(synthetic("settlement")).unwrap()).unwrap();
+    let mut zip = ZipWriter::new(fs::File::create(&path).unwrap());
+    for index in 0..source.len() {
+        let mut part = source.by_index(index).unwrap();
+        let name = part.name().unwrap();
+        zip.start_file(name.as_ref(), SimpleFileOptions::default())
+            .unwrap();
+        if name == "xl/worksheets/sheet1.xml" {
+            zip.write_all(
+                br#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+                <sheetData>
+                  <row r="1"><c r="A1" s="0"><v>0</v></c><c r="B1" s="1"/>
+                    <c r="C1" t="inlineStr"><is><t/></is></c><c r="D1" t="str"><f>""</f><v/></c>
+                    <c r="E1" s="1"/><c r="F1" s="1"/><c r="G1" s="1"/></row>
+                  <row r="2" hidden="1"><c r="A2" s="1"/><c r="B2" s="0"><v>-0.0</v></c></row>
+                </sheetData></worksheet>"#,
+            )
+            .unwrap();
+        } else {
+            io::copy(&mut part, &mut zip).unwrap();
+        }
+    }
+    zip.finish().unwrap();
+
+    let stream = chunk_page(&path, &["--exclude-hidden"]);
+    assert_eq!(stream.status.code(), Some(0));
+    let record: Value = serde_json::from_slice(&stream.stdout).unwrap();
+    assert_eq!(record["text"], "0\t[empty string]\t[empty saved result]");
+    assert_eq!(record["cells"][0]["address"], "A1");
+    assert_eq!(record["cells"][1]["address"], "C1");
+    assert_eq!(record["cells"][2]["address"], "D1");
+    assert_eq!(record["cells"][2]["formula_cache"]["state"], "empty");
+
+    let page = chunk_page(&path, &["--page-size", "1"]);
+    let session = session_at(&path, b"{\"operation\":\"chunks\",\"page_size\":1}\n", &[]);
+    assert_eq!(page.status.code(), Some(2));
+    assert_eq!(session.stdout, page.stdout);
+    let first: Value = serde_json::from_slice(&page.stdout).unwrap();
+    assert_eq!(first["records"][0]["cells"][3]["row_hidden"], true);
+    assert!(
+        first["records"][0]["text"]
+            .as_str()
+            .unwrap()
+            .ends_with("-0.0")
+    );
+
+    let limits = directory.path.join("limits.json");
+    fs::write(&limits, r#"{"max_cells":13}"#).unwrap();
+    let failed = chunk_page(&path, &["--limits", limits.to_str().unwrap()]);
+    assert_eq!(failed.status.code(), Some(1));
+    assert!(failed.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("cells: 14 > 13"));
+}
+
+#[test]
 fn session_and_one_shot_chunk_pages_exchange_tokens_during_a_live_session() {
     let path = fixture();
     let mut child = Command::new(env!("CARGO_BIN_EXE_untack"))
@@ -1883,4 +1941,102 @@ fn context_session_pages_match_the_original_json_lines() {
         .flat_map(|p| p["records"].as_array().unwrap().iter().cloned())
         .collect();
     assert_eq!(joined, expected);
+}
+
+#[test]
+fn delimited_sessions_reuse_the_selected_dialect_and_keep_caches_separate() {
+    let directory = TestDirectory::new("untack-delimited-session");
+    let path = directory.path.join("both.txt");
+    fs::write(&path, "one,row\t1\ntwo,row\t2\n").unwrap();
+    let cache = directory.path.join("cache");
+    for format in ["csv", "tsv", "csv", "tsv"] {
+        let sheet_id = format!("{format}:1");
+        let requests = [
+            json!({"operation":"chunks", "page_size":10, "with_context":true}),
+            json!({"operation":"read", "sheet_id":sheet_id, "range":"A1", "cells_only":true}),
+        ]
+        .map(|value| format!("{value}\n"))
+        .concat();
+        let mut args = vec!["--input-format", format];
+        if cfg!(unix) {
+            args.extend(["--cache-dir", cache.to_str().unwrap()]);
+        }
+        let output = session_at(&path, requests.as_bytes(), &args);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let replies: Vec<Value> = output
+            .stdout
+            .split_inclusive(|b| *b == b'\n')
+            .map(|line| serde_json::from_slice(line).unwrap())
+            .collect();
+        assert_eq!(replies[0]["records"][0]["sheet_id"], sheet_id);
+        assert_eq!(
+            replies[1]["items"][0]["data"]["stored"]["value"]["value"],
+            if format == "csv" { "one" } else { "one,row" }
+        );
+    }
+    if cfg!(unix) {
+        assert_eq!(fs::read_dir(cache).unwrap().count(), 2);
+    }
+}
+
+#[test]
+fn delimited_inventory_and_range_pages_match_the_complete_session() {
+    let directory = TestDirectory::new("untack-delimited-range");
+    let path = directory.path.join("ragged.txt");
+    for (format, separator) in [("csv", ","), ("tsv", "\t")] {
+        let input = "id,note,value\r\n001,\"hello\r\n\"\"world\"\"\",\n002\n003,,3,extra\n";
+        fs::write(&path, input.replace(',', separator)).unwrap();
+        let flags = ["--input-format", format];
+        let id = format!("{format}:1");
+        let compare = |request: &Value, args: &[&str], code| -> Value {
+            let session = session_at(&path, format!("{request}\n").as_bytes(), &flags);
+            let once = Command::new(env!("CARGO_BIN_EXE_untack"))
+                .args(flags)
+                .arg(request["operation"].as_str().unwrap())
+                .arg(&path)
+                .args(args)
+                .output()
+                .unwrap();
+            assert_eq!(session.status.code(), Some(code));
+            assert_eq!(once.status.code(), Some(code));
+            assert!(session.stderr.is_empty() && once.stderr.is_empty());
+            assert_eq!(once.stdout, session.stdout);
+            serde_json::from_slice(&once.stdout).unwrap()
+        };
+        let inventory = compare(&json!({"operation":"sheets"}), &[], 0);
+        assert_eq!(inventory["sheets"][0]["stored_cell_count"], 11);
+        assert_eq!(inventory["sheets"][0]["observed_bounds"], "A1:D4");
+        for range in ["B2", "2:2", "C:C", "Z9"] {
+            let request = json!({"operation":"read","sheet_id":id,"range":range});
+            let page = compare(&request, &["--sheet-id", &id, "--range", range], 0);
+            assert_eq!(page["coverage"]["extracted"], 1);
+            let sheet = page["items"].as_array().unwrap().last().unwrap();
+            assert_eq!(sheet["data"]["stored_cell_count"], 11);
+        }
+        let mut request = json!({"operation":"read","sheet_id":id,"range":"C2:C4",
+            "cells_only":true,"options":{"page_size":1}});
+        let mut args = vec![
+            "--sheet-id",
+            &id,
+            "--range",
+            "C2:C4",
+            "--cells-only",
+            "--page-size",
+            "1",
+        ];
+        let first = compare(&request, &args, 2);
+        assert_eq!(first["items"][0]["source"]["range"], "C2");
+        assert_eq!(first["items"][0]["data"]["stored"]["value"]["value"], "");
+        let token = first["continuation"].as_str().unwrap();
+        request["options"]["continuation"] = json!(token);
+        args.extend(["--continuation", token]);
+        let last = compare(&request, &args, 0);
+        assert_eq!(last["items"][0]["source"]["range"], "C4");
+        assert_eq!(last["items"][0]["data"]["stored"]["value"]["value"], "3");
+    }
 }

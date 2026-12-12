@@ -550,6 +550,7 @@ impl SeenIds {
 
 enum SheetBlankRetention {
     All,
+    Chunks,
     Inventory(u64),
     Range(CellRange),
     RangeWithCounts { range: CellRange, omitted: u64 },
@@ -557,13 +558,26 @@ enum SheetBlankRetention {
 }
 
 impl SheetBlankRetention {
+    fn projects_values(&self) -> bool {
+        matches!(
+            self,
+            Self::Inventory(_) | Self::Range(_) | Self::RangeWithCounts { .. }
+        )
+    }
+
     fn may_omit(&self, address: CellAddress) -> bool {
         match self {
             Self::All => false,
             Self::Range(range) | Self::RangeWithCounts { range, .. } => !range.contains(address),
-            Self::Inventory(_) | Self::Canonical(_) => true,
+            Self::Inventory(_) | Self::Canonical(_) | Self::Chunks => true,
         }
     }
+}
+
+#[derive(Clone, Copy)]
+struct BlankStyle {
+    index: u32,
+    format_bytes: Option<usize>,
 }
 
 #[derive(Clone, Copy)]
@@ -571,7 +585,7 @@ enum RowCell<'a> {
     Node(&'a XmlNode),
     Plain(&'a PlainStyledBlank<'a>),
     SpanCell(&'a PlainStyledBlankSpan<'a>, CellAddress),
-    CompactSpan(&'a PlainStyledBlankSpan<'a>, u32),
+    CompactSpan(&'a PlainStyledBlankSpan<'a>, BlankStyle),
 }
 
 impl<'a> From<&'a XmlNode> for RowCell<'a> {
@@ -587,6 +601,7 @@ fn projected_row_cells<'a>(
     retention: &SheetBlankRetention,
     inputs: &'a CellInputs<'a>,
 ) -> impl Iterator<Item = RowCell<'a>> + use<'a> {
+    let allow_custom = matches!(retention, SheetBlankRetention::Chunks);
     let (allow_spans, retained_range) = match retention {
         SheetBlankRetention::All => (false, None),
         SheetBlankRetention::Range(range) | SheetBlankRetention::RangeWithCounts { range, .. } => {
@@ -608,7 +623,7 @@ fn projected_row_cells<'a>(
                 });
                 let style =
                     (allow_spans && outside && span.first.row() == index && span.style.len() <= 10)
-                        .then(|| compact_style(span.style, inputs))
+                        .then(|| compact_style(span.style, inputs, allow_custom))
                         .flatten();
                 (first..=if style.is_some() { first } else { last }, style)
             }
@@ -677,7 +692,9 @@ fn parse_row(
         )));
     }
     let retain_attributes = match &budget.styled_blanks {
-        StyledBlankRetention::All | StyledBlankRetention::Canonical(_) => true,
+        StyledBlankRetention::All
+        | StyledBlankRetention::Canonical(_)
+        | StyledBlankRetention::Chunks { .. } => true,
         StyledBlankRetention::RangeWithCounts { range, .. } => {
             range.start().row() <= index && index <= range.end().row()
         }
@@ -695,6 +712,14 @@ fn parse_row(
     let inherited_row_style = optional_bool(row, "customFormat")? == Some(true);
     budget.metadata_item()?;
     sheet.rows.push(metadata);
+    let blank_retention = match budget.styled_blanks {
+        StyledBlankRetention::Chunks { retain_for_hints }
+            if sheet.cells.len() < retain_for_hints =>
+        {
+            &mut SheetBlankRetention::All
+        }
+        _ => blank_retention,
+    };
     let ordinary = children(row, "c");
     if trailing_blanks.is_empty() {
         return parse_row_cells(
@@ -748,6 +773,8 @@ fn parse_row_cells<'a, T: Into<RowCell<'a>>>(
     let first_cell = sheet.cells.len();
     let mut previous_column = Some(0);
     let mut marked = false;
+    let allow_custom = matches!(blank_retention, SheetBlankRetention::Chunks);
+    let project_values = blank_retention.projects_values();
     for input in cells {
         let input = input.into();
         if let RowCell::CompactSpan(span, style) = input {
@@ -763,7 +790,17 @@ fn parse_row_cells<'a, T: Into<RowCell<'a>>>(
                 mark(features, "typed_values", &sheet.part, false);
                 marked = true;
             }
-            budget.span_cells(u64::from(duplicate.unwrap_or(last) - first.column()))?;
+            let remaining = duplicate.unwrap_or(last) - first.column();
+            if let Some(bytes) = style.format_bytes {
+                // Preserve the scalar order when both cell and text limits can fail.
+                budget.text_bytes(bytes)?;
+                for _ in 0..remaining {
+                    budget.cell()?;
+                    budget.text_bytes(bytes)?;
+                }
+            } else {
+                budget.span_cells(u64::from(remaining))?;
+            }
             if let Some(column) = duplicate {
                 let address = CellAddress::new(index, column).expect("projected duplicate address");
                 return Err(malformed(format!(
@@ -774,7 +811,7 @@ fn parse_row_cells<'a, T: Into<RowCell<'a>>>(
             match blank_retention {
                 SheetBlankRetention::Canonical(blanks) => {
                     if let std::collections::btree_map::Entry::Vacant(entry) =
-                        blanks.prototypes.entry(style)
+                        blanks.prototypes.entry(style.index)
                     {
                         let node = span.to_xml_node(
                             row.namespace().expect("projected spreadsheet row"),
@@ -795,7 +832,7 @@ fn parse_row_cells<'a, T: Into<RowCell<'a>>>(
                             inherited_row_style,
                         )?);
                     }
-                    blanks.push_range(first, last, style);
+                    blanks.push_range(first, last, style.index);
                 }
                 SheetBlankRetention::Inventory(count)
                 | SheetBlankRetention::RangeWithCounts { omitted: count, .. } => {
@@ -869,19 +906,18 @@ fn parse_row_cells<'a, T: Into<RowCell<'a>>>(
         let explicit = reference.is_some() || projected_address.is_some();
         let blank_style = if explicit && blank_retention.may_omit(cell_address) {
             match input {
-                RowCell::Node(node) => compact_blank_style(node, inputs),
-                RowCell::Plain(blank) => compact_style(blank.style, inputs),
-                RowCell::SpanCell(span, _) => compact_style(span.style, inputs),
+                RowCell::Node(node) => compact_blank_style(node, inputs, allow_custom),
+                RowCell::Plain(blank) => compact_style(blank.style, inputs, allow_custom),
+                RowCell::SpanCell(span, _) => compact_style(span.style, inputs, allow_custom),
                 RowCell::CompactSpan(..) => unreachable!(),
             }
         } else {
             None
         };
-        let canonical = matches!(blank_retention, SheetBlankRetention::Canonical(_));
         let omit_scalar = match input {
             RowCell::Node(node)
                 if blank_style.is_none()
-                    && !canonical
+                    && project_values
                     && blank_retention.may_omit(cell_address) =>
             {
                 charge_omitted_scalar(
@@ -894,6 +930,9 @@ fn parse_row_cells<'a, T: Into<RowCell<'a>>>(
             }
             _ => false,
         };
+        if let Some(bytes) = blank_style.and_then(|style| style.format_bytes) {
+            budget.text_bytes(bytes)?;
+        }
         let mut parse = || {
             let mut parse_node = |node: &XmlNode| {
                 parse_cell(
@@ -923,13 +962,14 @@ fn parse_row_cells<'a, T: Into<RowCell<'a>>>(
             }
         };
         let cell = match (blank_style, &mut *blank_retention) {
+            (Some(_), SheetBlankRetention::Chunks) => None,
             (Some(style), SheetBlankRetention::Canonical(blanks)) => {
                 if let std::collections::btree_map::Entry::Vacant(entry) =
-                    blanks.prototypes.entry(style)
+                    blanks.prototypes.entry(style.index)
                 {
                     entry.insert(parse()?);
                 }
-                blanks.push(cell_address, style);
+                blanks.push(cell_address, style.index);
                 None
             }
             (
@@ -991,8 +1031,8 @@ fn parse_row_cells<'a, T: Into<RowCell<'a>>>(
                     cell = unpacked;
                 }
             }
-            if blank_retention.may_omit(cell_address)
-                && !canonical
+            if project_values
+                && blank_retention.may_omit(cell_address)
                 && can_omit_parsed_number(&cell, inputs.styles)
             {
                 if let SheetBlankRetention::Inventory(count)
@@ -1030,25 +1070,39 @@ fn can_omit_parsed_number(cell: &Cell, styles: &Styles) -> bool {
     })
 }
 
-fn compact_blank_style(node: &XmlNode, inputs: &CellInputs<'_>) -> Option<u32> {
-    // The caller has already resolved r. The only other allowed attribute is
-    // an explicit style which needs no model text, inheritance or diagnostics.
+fn compact_blank_style(
+    node: &XmlNode,
+    inputs: &CellInputs<'_>,
+    allow_custom: bool,
+) -> Option<BlankStyle> {
+    // The caller resolved r. Only an explicit style may accompany it.
     if !node.children.is_empty() || !node.text.is_empty() || node.attributes.len() != 2 {
         return None;
     }
-    compact_style(node.attr("s")?, inputs)
+    compact_style(node.attr("s")?, inputs, allow_custom)
 }
 
-fn compact_style(lexical: &str, inputs: &CellInputs<'_>) -> Option<u32> {
+fn compact_style(lexical: &str, inputs: &CellInputs<'_>, allow_custom: bool) -> Option<BlankStyle> {
     let index = scalar_text(lexical).parse::<u32>().ok()?;
     let format = inputs.styles.cell_formats.get(index as usize)?;
-    (matches!(
+    if !matches!(
         base_number_format(format, &inputs.styles.cell_style_formats),
         BaseNumberFormat::Direct
-    ) && format
-        .number_format_id
-        .is_none_or(|id| id <= 163 && inputs.formats.definition(id).is_none()))
-    .then_some(index)
+    ) {
+        return None;
+    }
+    let format_bytes = match format.number_format_id {
+        None => None,
+        Some(id) => match inputs.formats.definition(id) {
+            Some(definition) if allow_custom => Some(definition.format_code.len()),
+            None if id <= 163 => None,
+            _ => return None,
+        },
+    };
+    Some(BlankStyle {
+        index,
+        format_bytes,
+    })
 }
 
 fn charge_omitted_scalar(
@@ -1256,6 +1310,7 @@ pub(super) fn parse_sheet(
                     omitted: 0,
                 }
             }
+            StyledBlankRetention::Chunks { .. } => SheetBlankRetention::Chunks,
             StyledBlankRetention::Canonical(_) => {
                 SheetBlankRetention::Canonical(DeferredCells::default())
             }
@@ -1272,7 +1327,7 @@ pub(super) fn parse_sheet(
         let present = crate::xml::has_adjacent_styled_blanks(bytes);
         // Column definitions can follow sheetData. A UTF-8 document without
         // the literal XML name "style" cannot contain a column style.
-        omit_default_shared_strings = !matches!(blank_retention, SheetBlankRetention::Canonical(_))
+        omit_default_shared_strings = blank_retention.projects_values()
             && !strings.is_empty()
             && styles.cell_formats.first().is_some_and(|format| {
                 format.number_format_id.unwrap_or(0) == 0

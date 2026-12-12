@@ -9,10 +9,10 @@ use untack_core::{
     extract,
     limits::Limits,
     model::{
-        CachedResult, Cell, CellStorageType, CellStyle, CellValue, ColumnMetadata, Comment,
-        DateSystem, DetectedFormat, DrawingText, ExtractionStatus, ExtractorInfo, FileHash,
-        Formula, MergedRange, NumberFormatOrigin, RawValue, RowMetadata, Sheet, SheetImage,
-        SheetVisibility, SourceFile, StoredCell, UnattachedComment, Workbook,
+        CachedResult, Cell, CellFormat, CellStorageType, CellStyle, CellValue, ColumnMetadata,
+        Comment, DateSystem, DetectedFormat, DrawingText, ExtractionStatus, ExtractorInfo,
+        FileHash, Formula, MergedRange, NumberFormatOrigin, RawValue, RowMetadata, Sheet,
+        SheetImage, SheetVisibility, SourceFile, StoredCell, UnattachedComment, Workbook,
     },
     query::ResponseStatus,
 };
@@ -770,6 +770,141 @@ fn a_resumed_value_row_still_emits_earlier_annotations_then_pictures() {
 }
 
 #[test]
+fn contextual_pages_keep_headers_within_the_selected_sheet_and_range() {
+    let mut book = workbook();
+    for (order, name, label) in [(1, "costs", "Price"), (2, "hours", "Duration")] {
+        let mut sheet = Sheet::new(name, name, order, name);
+        sheet.cells = vec![
+            string("A1", "Item"),
+            string("B1", label),
+            string("A2", "Fee"),
+            number("B2", 12., "12"),
+            string("A3", "Tax"),
+            number("B3", 10., "10"),
+        ];
+        sheet.rows.push(RowMetadata {
+            row: 3,
+            hidden: true,
+            ..Default::default()
+        });
+        book.sheets.push(sheet);
+    }
+    let mut pager = ChunkPager::new(&book);
+    let options = ChunkOptions {
+        with_context: true,
+        ..Default::default()
+    };
+    for (sheet, bounds, include_hidden, expected_header) in [
+        ("costs", None, false, Some("Price")),
+        ("costs", Some(range("A2:B3")), false, None),
+        ("hours", None, true, Some("Duration")),
+        ("costs", None, true, Some("Price")),
+        ("costs", None, false, Some("Price")),
+    ] {
+        let page = pager
+            .page_with_options(
+                ChunkSelection {
+                    sheet_id: Some(sheet),
+                    range: bounds,
+                    include_hidden,
+                    chunk_bytes: 8,
+                },
+                ChunkPageRequest {
+                    page_size: NonZeroU64::new(10).unwrap(),
+                    continuation: None,
+                },
+                &Limits::default(),
+                options,
+            )
+            .unwrap();
+        let body: Value = serde_json::from_slice(&page.bytes).unwrap();
+        let records = body["records"].as_array().unwrap();
+        let fee = records.iter().find(|r| r["text"] == "Fee\t12").unwrap();
+        let context = fee["context_text"].as_str().unwrap();
+        for label in ["Price", "Duration"] {
+            assert_eq!(
+                context.contains(label),
+                expected_header == Some(label),
+                "{context}"
+            );
+        }
+        assert_eq!(
+            records.iter().any(|r| r["text"] == "Tax\t10"),
+            include_hidden
+        );
+    }
+}
+
+#[test]
+fn annotation_pages_survive_byte_rollbacks_across_sheet_boundaries() {
+    let mut book = workbook();
+    for (order, id) in [(1, "first"), (2, "second")] {
+        let mut sheet = Sheet::new(id, id, order, id);
+        let mut cell = string("A1", "Cell");
+        cell.comments.push(Comment {
+            text: "메모🙂".into(),
+            source_part: "comments".into(),
+            author: None,
+            rich_text: None,
+        });
+        sheet.cells = vec![string("B2", "Next"), cell];
+        sheet.images.push(SheetImage {
+            id: "img".into(),
+            name: Some("Icon".into()),
+            description: Some("Map".into()),
+            drawing_part: "drawing".into(),
+            ..Default::default()
+        });
+        book.sheets.push(sheet);
+    }
+    let selection = ChunkSelection {
+        sheet_id: None,
+        range: None,
+        include_hidden: false,
+        chunk_bytes: 4,
+    };
+    let options = ChunkOptions {
+        with_context: true,
+        include_pictures: true,
+    };
+    let limits = Limits::default();
+    let stream = records(&jsonl_with_options(&book, selection, &limits, options).unwrap());
+    let mut pager = ChunkPager::new(&book);
+    let mut token = None;
+    for expected in &stream {
+        let request = ChunkPageRequest {
+            page_size: NonZeroU64::MIN,
+            continuation: token.as_deref(),
+        };
+        let reference = ChunkPager::new(&book)
+            .page_with_options(selection, request, &limits, options)
+            .unwrap();
+        let page = pager
+            .page_with_options(
+                selection,
+                ChunkPageRequest {
+                    page_size: NonZeroU64::new(8).unwrap(),
+                    ..request
+                },
+                &Limits {
+                    max_output_bytes: reference.bytes.len() as u64,
+                    ..limits.clone()
+                },
+                options,
+            )
+            .unwrap();
+        assert_eq!(page.bytes, reference.bytes);
+        let body: Value = serde_json::from_slice(&page.bytes).unwrap();
+        assert_eq!(
+            body["records"].as_array().unwrap(),
+            std::slice::from_ref(expected)
+        );
+        token = body["continuation"].as_str().map(str::to_owned);
+    }
+    assert!(token.is_none());
+}
+
+#[test]
 fn split_rows_keep_context_and_order_after_a_page_rolls_back() {
     let mut workbook = workbook();
     let mut sheet = Sheet::new("sheet", "Labels", 1, "sheet-part");
@@ -1067,23 +1202,44 @@ fn previous_chunk_presentation_continuation_requires_restart() {
         include_hidden: true,
         chunk_bytes: 5,
     };
-    for previous_hash in [
-        "2d51e0e602d9ecba14770b14feaeb42867c2034e6aa1761f1fe4d223601452fe",
-        "a6d7fed0158cc69a50181a61707db5c517dfa1a2ee90a5b5e3f397e025043a6f",
+    for (with_context, previous_hash) in [
+        (
+            false,
+            "2d51e0e602d9ecba14770b14feaeb42867c2034e6aa1761f1fe4d223601452fe",
+        ),
+        (
+            false,
+            "a6d7fed0158cc69a50181a61707db5c517dfa1a2ee90a5b5e3f397e025043a6f",
+        ),
+        (
+            true,
+            "f487f9a69f4f0ead277f59f937c0d70ce6bdc344731635bdbe6953623b51cc1d",
+        ),
+        (
+            true,
+            "cfd14f35b7142e28adcfc08f6c22dd5ded12fd23d505301275cf4f7d488a4024",
+        ),
+        (
+            true,
+            "402e449c93a463edc524e2fa8feaab0eee8998fe23925f776e803a3b73a21667",
+        ),
     ] {
         let previous = format!(
             "c1.{}.{previous_hash}.0000000000000001",
             workbook.source.sha256
         );
         assert!(matches!(
-            page_json(
-                &workbook,
+            ChunkPager::new(&workbook).page_with_options(
                 selection,
                 ChunkPageRequest {
                     page_size: NonZeroU64::MIN,
                     continuation: Some(&previous),
                 },
                 &Limits::default(),
+                ChunkOptions {
+                    with_context,
+                    ..Default::default()
+                },
             ),
             Err(ChunkPageError::ChangedRequest)
         ));
@@ -1273,6 +1429,69 @@ fn month_and_payment_have_separate_sources_even_when_the_heading_is_on_another_p
         assert_eq!(cells.iter().any(|c| c["address"] == "E3"), limit == 512);
         assert!(!cells.iter().any(|c| c["address"] == "D5"));
         assert_eq!(span_text(row, cells.last().unwrap()), "23");
+    }
+}
+
+#[test]
+fn delimited_context_keeps_first_row_text_with_its_column_and_selection() {
+    let book = extract::extract_delimited_bytes(
+        "claim_id,출장지,amount_krw\n00047,서울,15800\n00051,부산,27500"
+            .as_bytes()
+            .to_vec(),
+        &Limits::default(),
+        extract::DelimitedFormat::Csv,
+    )
+    .unwrap();
+    let rows = contextual_records(&book, 7);
+    let amount = rows
+        .iter()
+        .find(|record| record["text"] == "27500")
+        .unwrap();
+    assert_eq!(
+        amount["context_text"],
+        "sheet \"CSV\"\nfirst row C1=\"amount_krw\"\nC3\t\"27500\""
+    );
+    assert_eq!(amount["cells"][0]["address"], "C3");
+    assert_eq!(amount["cells"][0]["text_bytes"], serde_json::json!([0, 5]));
+    assert_eq!(amount["cells"].as_array().unwrap().len(), 1);
+    assert!(
+        !rows[0]["context_text"]
+            .as_str()
+            .unwrap()
+            .contains("first row")
+    );
+
+    let selected = |bounds| {
+        records(
+            &jsonl_with_options(
+                &book,
+                ChunkSelection {
+                    sheet_id: Some("csv:1"),
+                    range: Some(range(bounds)),
+                    include_hidden: false,
+                    chunk_bytes: 8,
+                },
+                &Limits::default(),
+                ChunkOptions {
+                    with_context: true,
+                    ..Default::default()
+                },
+            )
+            .unwrap(),
+        )
+    };
+    let city = selected("B1:B3");
+    let last = city.last().unwrap()["context_text"].as_str().unwrap();
+    assert!(last.contains("first row B1=\"출장지\""));
+    assert!(!last.contains("claim_id"));
+    assert!(!last.contains("amount_krw"));
+    for record in selected("A2:C3") {
+        assert!(
+            !record["context_text"]
+                .as_str()
+                .unwrap()
+                .contains("first row")
+        );
     }
 }
 
@@ -1741,6 +1960,264 @@ fn neighbouring_values_do_not_bridge_a_break_in_the_local_table() {
 }
 
 #[test]
+fn a_split_first_row_only_suppresses_labels_present_in_full() {
+    let book = extract::extract_delimited_bytes(
+        b"full_name,amount_krw,id\nA,22,3\nB,44,4".to_vec(),
+        &Limits::default(),
+        extract::DelimitedFormat::Csv,
+    )
+    .unwrap();
+    let rows = contextual_records(&book, 12);
+    let record = rows.iter().find(|r| r["text"] == "id\nA\t22\t3").unwrap();
+    let context = record["context_text"].as_str().unwrap();
+    assert!(context.contains("first row A1=\"full_name\" B1=\"amount_krw\""));
+    assert!(!context.contains("C1=\"id\""));
+    assert!(context.contains("C1\tid"));
+}
+
+#[test]
+fn delimited_hints_skip_numbers_control_characters_and_unbounded_text() {
+    let input = format!(
+        "007\t\"two\nlines\"\t{}\tTitle\na\tb\tc\td",
+        "x".repeat(129)
+    );
+    let book = extract::extract_delimited_bytes(
+        input.into_bytes(),
+        &Limits::default(),
+        extract::DelimitedFormat::Tsv,
+    )
+    .unwrap();
+    let rows = contextual_records(&book, 12);
+    let last = rows.last().unwrap();
+    assert_eq!(last["text"], "a\tb\tc\td");
+    assert_eq!(
+        last["context_text"],
+        "sheet \"TSV\"\nfirst row D1=\"Title\"\nA2:D2\ta\tb\tc\td"
+    );
+}
+
+#[test]
+fn vertical_form_context_follows_the_adjacent_value_across_fragments() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Form", 1, "part");
+    sheet.cells = vec![
+        string("A1", "Staff count"),
+        number("B1", 20., "20"),
+        string("A2", "Opening balance"),
+        number("B2", 10., "10"),
+        string("A3", "Rent in dollars"),
+        number("B3", 300000., "300000"),
+        number("C3", 12345678901234., "12345678901234"),
+    ];
+    book.sheets.push(sheet);
+    for size in [5, 11, 16] {
+        let mut docs = contextual_records(&book, size);
+        for doc in &mut docs {
+            let context = doc.as_object_mut().unwrap().remove("context_text").unwrap();
+            let text = context.as_str().unwrap();
+            let cells = doc["cells"].as_array().unwrap();
+            let rent = cells.iter().any(|c| c["address"] == "B3");
+            assert_eq!(text.contains("A3=\"Rent in dollars\""), rent, "{text}");
+            if rent {
+                assert!(
+                    !text.contains("Staff") && !text.contains("Opening"),
+                    "{text}"
+                );
+            }
+        }
+        assert_eq!(
+            docs,
+            records(&jsonl(&book, None, None, false, size, &Limits::default()).unwrap())
+        );
+    }
+    book.sheets[0].columns.push(ColumnMetadata {
+        first: 1,
+        last: 1,
+        hidden: true,
+        ..Default::default()
+    });
+    let visible = contextual_records(&book, 16);
+    assert!(!visible.is_empty() && !format!("{visible:?}").contains("Rent"));
+}
+
+#[test]
+fn alternating_form_context_stops_at_hidden_and_repeated_headers() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Accounts", 1, "part");
+    sheet.cells = vec![
+        string("A1", "Region"),
+        string("B1", "Staff"),
+        string("A2", "London"),
+        number("B2", 20., "20"),
+        string("A3", "Expense"),
+        string("B3", "Budget"),
+        string("A4", "Payroll"),
+        number("B4", 1100., "1100"),
+        string("A5", "Currency"),
+        string("B5", "Percent"),
+        string("A6", "USD"),
+        number("B6", 87., "87"),
+        string("A7", "Region"),
+        string("B7", "Staff"),
+        string("A8", "Berlin"),
+        number("B8", 46., "46"),
+    ];
+    book.sheets.push(sheet);
+    let mut two_panels = book.clone();
+    two_panels.sheets[0].cells.truncate(8);
+    let docs = contextual_records(&two_panels, 16);
+    let last = docs.last().unwrap()["context_text"].as_str().unwrap();
+    assert!(last.contains("Budget") && !last.contains("Staff"), "{last}");
+    for hidden in [false, true] {
+        if hidden {
+            book.sheets[0].rows.push(RowMetadata {
+                row: 3,
+                hidden: true,
+                ..Default::default()
+            });
+        }
+        let docs = contextual_records(&book, 16);
+        for (value, expected) in [
+            ("London", "Staff"),
+            ("Payroll", if hidden { "" } else { "Budget" }),
+            ("USD", "Percent"),
+            ("Berlin", "Staff"),
+        ] {
+            let text = docs
+                .iter()
+                .find(|doc| doc["text"].as_str().unwrap().contains(value))
+                .unwrap()["context_text"]
+                .as_str()
+                .unwrap();
+            for label in ["Staff", "Budget", "Percent"] {
+                assert_eq!(text.contains(label), expected == label, "{text}");
+            }
+        }
+    }
+}
+
+#[test]
+fn one_text_record_in_a_numeric_column_cannot_replace_the_table_headings() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Accounts", 1, "part");
+    sheet.cells = vec![
+        string("A1", "Customer"),
+        string("B1", "Balance"),
+        string("A2", "Alice"),
+        number("B2", 1500., "1500"),
+        string("A3", "Bob"),
+        string("B3", "Pending"),
+        string("A4", "Carlos"),
+        number("B4", 5500., "5500"),
+        string("A5", "Danielle"),
+        number("B5", 3500., "3500"),
+    ];
+    book.sheets.push(sheet);
+    let rows = contextual_records(&book, 16);
+    for record in rows.iter().skip(1) {
+        let context = record["context_text"].as_str().unwrap();
+        assert!(
+            context.contains("A1=\"Customer\" B1=\"Balance\""),
+            "{context}"
+        );
+        assert!(!context.contains("A3=\"Bob\""), "{context}");
+        assert!(!context.contains("B3=\"Pending\""), "{context}");
+    }
+}
+
+#[test]
+fn percent_context_requires_an_unambiguous_number_format() {
+    for (id, code, expected) in [
+        (167, "0.0%", true),
+        (168, "0.000%", true),
+        (169, "0%", true),
+        (170, r#"0.0"%""#, false),
+        (171, r"0.0\%", false),
+        (172, "0.0%;0", false),
+        (173, "0%%", false),
+        (10, "0.0", false),
+    ] {
+        let mut book = workbook();
+        let mut sheet = Sheet::new("sheet", "Values", 1, "part");
+        let mut cell = number("A1", 0.25, "0.25");
+        cell.style = Some(CellStyle {
+            number_format_id: Some(id),
+            number_format_code: Some(code.into()),
+            number_format_origin: NumberFormatOrigin::Custom,
+            ..CellStyle::default()
+        });
+        sheet.cells.push(cell);
+        book.sheets.push(sheet);
+        let docs = contextual_records(&book, 16);
+        let text = docs[0]["context_text"].as_str().unwrap();
+        assert_eq!(
+            text.contains("[percent fraction]0.25"),
+            expected,
+            "{code} {text}"
+        );
+        assert_eq!(docs[0]["text"], "0.25");
+        assert_eq!(docs[0]["cells"][0]["number_format"]["code"], code);
+    }
+}
+
+#[test]
+fn unresolved_legacy_format_ids_do_not_imply_ooxml_percentages() {
+    let mut book = workbook();
+    book.format = DetectedFormat::BiffSpreadsheet;
+    let mut sheet = Sheet::new("sheet", "Rates", 1, "part");
+    for (address, id) in [("A1", 9), ("B1", 10)] {
+        let mut cell = number(address, 0.25, "0.25");
+        cell.style = Some(CellStyle {
+            number_format_id: Some(id),
+            ..Default::default()
+        });
+        sheet.cells.push(cell);
+    }
+    book.sheets.push(sheet);
+    let docs = contextual_records(&book, 64);
+    let text = docs[0]["context_text"].as_str().unwrap();
+    assert!(!text.contains("[percent fraction]") && !text.contains("[display]"));
+    assert_eq!(docs[0]["cells"][0]["number_format"]["id"], 9);
+    assert_eq!(docs[0]["cells"][1]["number_format"]["id"], 10);
+}
+
+#[test]
+fn unresolved_style_inheritance_keeps_percent_evidence_without_interpreting_it() {
+    let mut book = workbook();
+    book.styles.cell_style_formats.push(CellFormat {
+        number_format_id: Some(2),
+        ..Default::default()
+    });
+    let mut sheet = Sheet::new("sheet", "Rates", 1, "part");
+    for (address, base, apply) in [("A1", 0, None), ("B1", 0, Some(true)), ("C1", 42, None)] {
+        let mut cell = number(address, 0.25, "0.25");
+        cell.style = Some(CellStyle {
+            number_format_id: Some(167),
+            number_format_code: Some("0.0%".into()),
+            number_format_origin: NumberFormatOrigin::Custom,
+            xf_id: Some(base),
+            apply_number_format: apply,
+            ..Default::default()
+        });
+        sheet.cells.push(cell);
+    }
+    book.sheets.push(sheet);
+    let records = contextual_records(&book, 32);
+    assert!(
+        records[0]["context_text"]
+            .as_str()
+            .unwrap()
+            .ends_with("0.25\t[percent fraction]0.25\t0.25\n[display] B1=25.0%")
+    );
+    for span in records[0]["cells"].as_array().unwrap() {
+        assert_eq!(
+            span["number_format"],
+            serde_json::json!({"id":167, "code":"0.0%"})
+        );
+    }
+}
+
+#[test]
 fn table_context_keeps_spaced_titles_and_never_restores_a_hidden_header() {
     let mut book = workbook();
     book.extraction_status = ExtractionStatus::Partial;
@@ -1882,6 +2359,48 @@ fn context_keeps_parent_years_when_total_is_a_column_heading() {
 }
 
 #[test]
+fn a_header_tail_cannot_replace_the_column_name_for_following_values() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Receipts", 1, "part");
+    sheet.cells = vec![
+        string("A1", "X"),
+        string("B1", "LongHeaderRevenue"),
+        string("A2", "A"),
+        number("B2", 97., "97"),
+        string("A3", "B"),
+        number("B3", 33., "33"),
+        string("A4", "X"),
+        string("B4", "LongHeaderRevenue"),
+        string("A5", "A"),
+        number("B5", 11., "11"),
+        string("A6", "B"),
+        number("B6", 22., "22"),
+    ];
+    book.sheets.push(sheet);
+    let passages = contextual_records(&book, 16);
+    for address in ["B2", "B5"] {
+        let record = passages
+            .iter()
+            .find(|record| {
+                record["cells"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|cell| cell["address"] == address)
+            })
+            .unwrap();
+        assert!(record["text"].as_str().unwrap().contains("nue\n"));
+        assert!(
+            record["context_text"]
+                .as_str()
+                .unwrap()
+                .contains("B1=\"LongHeaderRevenue\""),
+            "{record}"
+        );
+    }
+}
+
+#[test]
 fn context_deduplicates_units_and_same_panel_repeated_headings() {
     let mut book = workbook();
     let mut sheet = Sheet::new("sheet", "Prices", 1, "part");
@@ -1968,6 +2487,101 @@ fn total_or_note_rows_without_column_evidence_do_not_become_headers() {
         assert!(
             row.contains("B2=\"Cost\"") && !row.contains("B1=\"Summary\""),
             "{row}"
+        );
+    }
+}
+
+#[test]
+fn annotation_pages_resume_inside_each_source_and_utf8_field() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Labels", 1, "part");
+    let comment = |text: &str| Comment {
+        text: text.into(),
+        author: None,
+        source_part: "notes".into(),
+        rich_text: None,
+    };
+    let mut first = Cell::new(addr("B2"), StoredCell::default());
+    first.comments = vec![comment("첫🙂"), comment("  "), comment("둘🙂")];
+    let mut second = Cell::new(addr("B2"), StoredCell::default());
+    second.comments.push(comment("셋🙂"));
+    sheet.cells = vec![first, string("A1", "prefix"), second];
+    for text in ["넷🙂", "다섯🙂"] {
+        sheet.unattached_comments.push(UnattachedComment {
+            address: addr("B2"),
+            comment: comment(text),
+        });
+    }
+    for text in ["여섯🙂", "일곱🙂"] {
+        sheet.threaded_comments.push(
+            serde_json::from_value(serde_json::json!({
+                "source_part": "thread", "relationship_id": "r1", "range": "B2",
+                "text": text, "mentions": [], "attributes": {}, "properties": []
+            }))
+            .unwrap(),
+        );
+    }
+    let anchor = Some(range("A1:C3"));
+    for (bounds, text) in [(None, "free🙂"), (anchor, "shape🙂")] {
+        sheet.drawing_text.push(DrawingText {
+            hidden: None,
+            name: None,
+            anchor: bounds,
+            paragraphs: vec![text.into(), " ".into(), "next🙂".into()],
+            source_part: "drawing".into(),
+        });
+    }
+    for (name, description) in [("name🙂", "desc🙂"), ("same🙂", "same🙂")] {
+        sheet.images.push(SheetImage {
+            id: name.into(),
+            name: Some(name.into()),
+            description: Some(description.into()),
+            drawing_part: "drawing".into(),
+            anchor,
+            ..Default::default()
+        });
+    }
+    book.sheets.push(sheet);
+    let limits = Limits::default();
+    let options = ChunkOptions {
+        with_context: true,
+        include_pictures: true,
+    };
+    let mut pager = ChunkPager::new(&book);
+    for bounds in [None, Some(range("B2"))] {
+        let selection = ChunkSelection {
+            sheet_id: Some("sheet"),
+            range: bounds,
+            include_hidden: false,
+            chunk_bytes: 4,
+        };
+        let stream = records(&jsonl_with_options(&book, selection, &limits, options).unwrap());
+        let mut token = None;
+        let mut annotations = String::new();
+        for record in stream {
+            let request = ChunkPageRequest {
+                page_size: NonZeroU64::MIN,
+                continuation: token.as_deref(),
+            };
+            let page = pager
+                .page_with_options(selection, request, &limits, options)
+                .unwrap();
+            let body: Value = serde_json::from_slice(&page.bytes).unwrap();
+            assert_eq!(body["records"][0], record);
+            if record.get("cells").is_none() {
+                annotations.push_str(record["text"].as_str().unwrap());
+            }
+            token = body["continuation"].as_str().map(str::to_owned);
+        }
+        assert!(token.is_none());
+        let free = if bounds.is_none() {
+            "free🙂next🙂"
+        } else {
+            ""
+        };
+        assert_eq!(
+            annotations,
+            format!("첫🙂둘🙂셋🙂넷🙂다섯🙂여섯🙂일곱🙂{free}shape🙂next🙂name🙂desc🙂same🙂")
         );
     }
 }

@@ -1,4 +1,5 @@
 import copy
+import csv
 import hashlib
 import json
 from pathlib import Path
@@ -7,7 +8,32 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from evaluate_retrieval import BM25, BM25F, Passage, evaluate, retrieval_result
+from evaluate_retrieval import BM25, BM25F, Passage, digest, evaluate, retrieval_result
+
+
+class MixedFixtureTests(unittest.TestCase):
+    def test_pinned_inputs_and_delimited_answers_match_the_original_fields(self):
+        root = Path(__file__).resolve().parents[1]
+        manifest = json.loads((root / "fixtures/retrieval_mixed_questions.json").read_bytes())
+        for name, book in manifest["workbooks"].items():
+            path = root / book["path"]
+            self.assertEqual(digest(path), book["sha256"], name)
+            if "input_format" not in book:
+                continue
+            dialect = book["input_format"]
+            with path.open(encoding="utf-8-sig", newline="") as source:
+                rows = csv.reader(source, delimiter={"csv": ",", "tsv": "\t"}[dialect], strict=True)
+                fields = {
+                    f"{column}{row}": value
+                    for row, values in enumerate(rows, start=1)
+                    for column, value in zip("ABCDE", values, strict=True)
+                }
+            questions = [q for q in manifest["questions"] if q["workbook"] == name]
+            self.assertTrue(questions, name)
+            for question in questions:
+                self.assertEqual(question["sheet_id"], f"{dialect}:1")
+                for address, cell in question["cells"].items():
+                    self.assertEqual(cell, {"kind": "string", "value": fields[address]}, question["id"])
 
 
 class RankingTests(unittest.TestCase):
@@ -105,6 +131,7 @@ class EvaluationTests(unittest.TestCase):
         self.source_overrides = {}
         self.read_addresses = []
         self.expected_chunk_args = []
+        self.expected_format = None
         self.chunk_calls = []
         self.other_workbooks = {}
         self.chunk_exit = 2
@@ -131,6 +158,8 @@ class EvaluationTests(unittest.TestCase):
             return subprocess.CompletedProcess(args, 2, stdout.encode("utf-8"), b"")
 
         self.assertEqual(operation, "read")
+        if self.expected_format:
+            self.assertEqual(flags[flags.index("--input-format") + 1], self.expected_format)
         self.assertIn("--cells-only", flags)
         self.assertEqual(flags[flags.index("--expected-file-hash") + 1], file_hash)
         self.assertEqual(flags[flags.index("--sheet-id") + 1], "sheet1")
@@ -225,6 +254,38 @@ class EvaluationTests(unittest.TestCase):
                     self.run_evaluation(chunk_bytes=size)
         self.assertEqual(self.chunk_calls, [])
         self.assertEqual(self.read_addresses, [])
+
+    def test_context_ranks_the_original_citations_without_using_hints_as_answers(self):
+        self.expected_chunk_args = ["--with-context"]
+        self.chunks[0]["context_text"] = 'sheet "보관" [HanCell Cell8]\nA1:B1\t1\t요약'
+        self.manifest["questions"][0]["query"] = "HanCell"
+        result = self.run_evaluation(compare_context=True)
+        self.assertEqual(result["overall"]["text_and_sheet_name"]["top1"], 0)
+        self.assertEqual(result["overall"]["context_text"]["top1"], 1)
+        self.assertEqual(result["results"][0]["context_text"]["top_results"][0]["matched_addresses"], ["A1"])
+        self.assertEqual(self.chunk_calls, [self.workbook])
+        self.assertEqual(self.read_addresses, ["A1", "B1"])
+        self.chunks[0]["cells"].pop(0)
+        self.assertEqual(self.run_evaluation(compare_context=True)["overall"]["context_text"]["top1"], 0)
+
+    def test_context_comparison_rejects_a_missing_or_empty_projection(self):
+        self.expected_chunk_args = ["--with-context"]
+        for context in [None, "", "  ", 1]:
+            with self.subTest(context=context), self.assertRaisesRegex(ValueError, "context_text"):
+                self.chunks[0]["context_text"] = context
+                self.run_evaluation(compare_context=True)
+
+    def test_explicit_format_is_used_for_indexing_and_cell_verification(self):
+        self.expected_format = "tsv"
+        self.expected_chunk_args = ["--input-format", "tsv", "--chunk-bytes", "64"]
+        book = self.manifest["workbooks"]["book"]
+        book["input_format"] = "tsv"
+        result = self.run_evaluation(chunk_bytes=64)
+        self.assertEqual(result["workbooks"]["book"]["input_format"], "tsv")
+        self.assertEqual(self.read_addresses, ["A1", "B1"])
+        book["input_format"] = "unknown"
+        with self.assertRaisesRegex(ValueError, "input_format"):
+            self.run_evaluation()
 
     def test_rejects_a_read_from_the_wrong_workbook_sheet_or_address(self):
         for field, value in [("file_hash", "different"), ("sheet_id", "sheet2"), ("range", "A2")]:

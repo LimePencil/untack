@@ -873,6 +873,11 @@ fn structural_panels_require_repeated_pairs_or_merged_text_headers() {
     let result = suggest_tables(&book, &TableOptions::default()).unwrap();
     assert_eq!(result.candidates.len(), 1);
     assert_eq!(result.candidates[0].headers.len(), 3);
+    for (index, header) in result.candidates[0].headers.iter().enumerate() {
+        let row = index + 1;
+        assert_eq!(header.sources[0].range, range(&format!("A{row}")));
+        assert_eq!(header.sources[1].range, range(&format!("B{row}")));
+    }
     // Two pairs and a context marker are not enough structural evidence.
     let short = workbook(&[
         ("A1", text("North")),

@@ -1,0 +1,92 @@
+{
+  "workbooks": {
+    "expenses": {
+      "path": "fixtures/retrieval/expenses.csv",
+      "sha256": "2b0bf3784da50fe6d6af26a22f4fb9bffb140b0f340846818f0d3c7a4abca587",
+      "input_format": "csv"
+    },
+    "inventory": {
+      "path": "fixtures/retrieval/inventory.tsv",
+      "sha256": "da2d33fbfcbb71d8e5579f44faff01ab87437b7c2dc3ed57b5e7f50a2af30416",
+      "input_format": "tsv"
+    },
+    "adjustments": {
+      "path": "fixtures/retrieval/adjustments.xml",
+      "sha256": "2d79271be4893723a994543169e09be129b7c775d25180ae71dbe80dd65ee7a1"
+    },
+    "import-cell8": {
+      "path": "fixtures/hancell/csv-import-native.cell",
+      "sha256": "94932677d819263244ca0b8ae85f95d2424f82c25eb41e0b8b4a073fa8c18dfa"
+    },
+    "import-ooxml": {
+      "path": "fixtures/hancell/csv-import-ooxml.cell",
+      "sha256": "8f41577ab46d9b876ab0c57844139c4ed24ee0e0589be294a2d2c4dbb0fbd3fa"
+    },
+    "import-biff8": {
+      "path": "fixtures/hancell/csv-import-biff8.xls",
+      "sha256": "1dee6a58b6738059d6bc3b4a8eae8eeff480c804f4d643c1228953d29fb83006"
+    }
+  },
+  "questions": [
+    {
+      "id": "rail-purpose", "language": "en", "workbook": "expenses", "sheet_id": "csv:1",
+      "query": "What purpose is recorded on CSV claim 00047 for KTX-193?",
+      "cells": {"A2": {"kind": "string", "value": "00047"}, "D2": {"kind": "string", "value": "Rail ticket\nto conference"}}
+    },
+    {
+      "id": "harbor-amount", "language": "ko", "workbook": "expenses", "sheet_id": "csv:1",
+      "query": "출장지 부산인 청구 00051의 amount_krw 값은 무엇인가요?",
+      "cells": {"B3": {"kind": "string", "value": "부산"}, "C3": {"kind": "string", "value": "27500"}}
+    },
+    {
+      "id": "lab-quote", "language": "en", "workbook": "expenses", "sheet_id": "csv:1",
+      "query": "What does the purpose for claim_id 00068 marked LAB-08 say?",
+      "cells": {"A4": {"kind": "string", "value": "00068"}, "D4": {"kind": "string", "value": "Tour of \"Orchid\" lab"}}
+    },
+    {
+      "id": "literal-reference", "language": "ko", "workbook": "expenses", "sheet_id": "csv:1",
+      "query": "CSV 출장지 광주인 00084의 reference 원문은 무엇인가요?",
+      "cells": {"A6": {"kind": "string", "value": "00084"}, "E6": {"kind": "string", "value": "=1+7"}}
+    },
+    {
+      "id": "storage-note", "language": "en", "workbook": "inventory", "sheet_id": "tsv:1",
+      "query": "What notes are recorded for TSV sku 0041 in North-09?",
+      "cells": {"A2": {"kind": "string", "value": "0041"}, "E2": {"kind": "string", "value": "Dry\trefrigerated"}}
+    },
+    {
+      "id": "vault-stock", "language": "ko", "workbook": "inventory", "sheet_id": "tsv:1",
+      "query": "인천 Vault-08에 있는 sku 0132의 quantity 원문은 무엇인가요?",
+      "cells": {"A4": {"kind": "string", "value": "0132"}, "D4": {"kind": "string", "value": "0006"}}
+    },
+    {
+      "id": "cold-shelf", "language": "en", "workbook": "inventory", "sheet_id": "tsv:1",
+      "query": "What bin is reserved for priority sku 0231 in the TSV?",
+      "cells": {"A6": {"kind": "string", "value": "0231"}, "C6": {"kind": "string", "value": "Cold-17"}}
+    },
+    {
+      "id": "research-balance", "language": "en", "workbook": "adjustments", "sheet_id": "xml2003-sheet-1",
+      "query": "Which balance is saved for Research under Adjustments in the XML spreadsheet?",
+      "cells": {"A2": {"kind": "string", "value": "Research"}, "D2": {"kind": "number", "value": 245}}
+    },
+    {
+      "id": "factory-balance", "language": "ko", "workbook": "adjustments", "sheet_id": "xml2003-sheet-1",
+      "query": "Adjustments 시트 공장 부서의 Debit과 Balance로 저장된 값은 무엇인가요?",
+      "cells": {"C3": {"kind": "number", "value": 217}, "D3": {"kind": "number", "value": 393}}
+    },
+    {
+      "id": "cell8-description", "language": "ko", "workbook": "import-cell8", "sheet_id": "sheet1",
+      "query": "HanCell Cell8의 Imported Data 시트에서 ID 42의 Description은 무엇인가요?",
+      "cells": {"A2": {"kind": "number", "value": 42}, "B2": {"kind": "string", "value": "한국, \"서울\""}}
+    },
+    {
+      "id": "ooxml-cafe", "language": "en", "workbook": "import-ooxml", "sheet_id": "sheet:1",
+      "query": "What Amount is saved for café with ID 7 in the OOXML Imported Data sheet?",
+      "cells": {"A3": {"kind": "number", "value": 7}, "C3": {"kind": "number", "value": -2.5}}
+    },
+    {
+      "id": "biff8-pending", "language": "en", "workbook": "import-biff8", "sheet_id": "sheet1",
+      "query": "What is the Amount for the pending ID 0 on Imported Data in BIFF8?",
+      "cells": {"A4": {"kind": "number", "value": 0}, "C4": {"kind": "number", "value": 1200}}
+    }
+  ]
+}

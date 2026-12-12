@@ -39,14 +39,12 @@ function validateInteger(value, minimum, maximum, name) {
   }
 }
 
-function readArguments({
+function selectionArguments({
   sheetIndex,
   startRow,
   endRow,
   startColumn,
   endColumn,
-  metadataOnly = false,
-  cellsOnly = false,
   maxOutputBytes = DEFAULT_MAX_OUTPUT_BYTES,
 }) {
   validateInteger(maxOutputBytes, 1, MAX_OUTPUT_BYTES, 'maxOutputBytes');
@@ -59,29 +57,55 @@ function readArguments({
   if ((startRow ?? 1) > (endRow ?? MAX_ROWS)) {
     throw new RangeError('startRow must not exceed endRow');
   }
-  if (typeof metadataOnly !== 'boolean' || typeof cellsOnly !== 'boolean') {
-    throw new TypeError('metadataOnly and cellsOnly must be booleans');
-  }
-  if (metadataOnly && cellsOnly) {
-    throw new RangeError('metadataOnly and cellsOnly cannot be combined');
-  }
   const sheetAndRows = [sheetIndex ?? ALL_SHEETS, startRow ?? 0, endRow ?? 0];
+  let columns;
   if (startColumn !== undefined || endColumn !== undefined) {
-    if (sheetIndex === undefined || !cellsOnly) {
-      throw new RangeError('A column selection requires sheetIndex and cellsOnly: true');
-    }
+    if (sheetIndex === undefined) throw new RangeError('A column selection requires sheetIndex');
     if (startColumn !== undefined) validateInteger(startColumn, 1, MAX_COLUMNS, 'startColumn');
     if (endColumn !== undefined) validateInteger(endColumn, 1, MAX_COLUMNS, 'endColumn');
     if ((startColumn ?? 1) > (endColumn ?? MAX_COLUMNS)) {
       throw new RangeError('startColumn must not exceed endColumn');
     }
+    columns = [startColumn ?? 0, endColumn ?? 0];
+  }
+  return { sheetAndRows, columns, maxOutputBytes };
+}
+
+function readArguments(options) {
+  const { sheetAndRows, columns, maxOutputBytes } = selectionArguments(options);
+  const { metadataOnly = false, cellsOnly = false, catalogOnly = false } = options;
+  const projections = [metadataOnly, cellsOnly, catalogOnly];
+  if (projections.some(value => typeof value !== 'boolean')) {
+    throw new TypeError('metadataOnly, cellsOnly and catalogOnly must be booleans');
+  }
+  if (projections.filter(Boolean).length > 1) {
+    throw new RangeError('Select at most one of metadataOnly, cellsOnly and catalogOnly');
+  }
+  if (columns) {
+    if (!cellsOnly) throw new RangeError('A column selection requires sheetIndex and cellsOnly: true');
     return {
       exportName: 'read_spreadsheet_columns',
-      args: [...sheetAndRows, startColumn ?? 0, endColumn ?? 0, maxOutputBytes],
+      args: [...sheetAndRows, ...columns, maxOutputBytes],
     };
   }
-  const mode = metadataOnly ? 1 : Number(cellsOnly) * 2;
+  const mode = projections.indexOf(true) + 1;
   return { exportName: 'read_spreadsheet', args: [...sheetAndRows, mode, maxOutputBytes] };
+}
+
+function chunkArguments(options) {
+  const { sheetAndRows, columns = [0, 0], maxOutputBytes } = selectionArguments(options);
+  const { excludeHidden = false, includePictures = false, withContext = false, chunkBytes = 2048 } = options;
+  validateInteger(chunkBytes, 4, 0xffff_ffff, 'chunkBytes');
+  if (typeof excludeHidden !== 'boolean' || typeof includePictures !== 'boolean' || typeof withContext !== 'boolean') {
+    throw new TypeError('excludeHidden, includePictures and withContext must be booleans');
+  }
+  return {
+    exportName: 'read_spreadsheet_chunks',
+    args: [
+      ...sheetAndRows, ...columns, Number(excludeHidden), Number(includePictures), Number(withContext),
+      chunkBytes, maxOutputBytes,
+    ],
+  };
 }
 
 /**
@@ -96,6 +120,7 @@ export function createUntackSpreadsheet(createExports) {
     recoverSheets = false,
     sheetLimit,
     sheetIndices,
+    inputFormat,
     inputProfile = 'default',
     expectedFileHash,
   } = {}) {
@@ -116,6 +141,9 @@ export function createUntackSpreadsheet(createExports) {
     if (inputProfile !== 'default' && inputProfile !== 'large') {
       throw new RangeError("inputProfile must be 'default' or 'large'");
     }
+    if (inputFormat !== undefined && inputFormat !== 'csv' && inputFormat !== 'tsv') {
+      throw new RangeError("inputFormat must be 'csv' or 'tsv' when specified");
+    }
     if (expectedFileHash !== undefined) {
       if (typeof expectedFileHash !== 'string') {
         throw new TypeError('expectedFileHash must be a string');
@@ -131,6 +159,10 @@ export function createUntackSpreadsheet(createExports) {
     }
 
     let wasm = createExports();
+    let activeStream;
+    if (inputFormat !== undefined && typeof wasm.open_delimited_spreadsheet !== 'function') {
+      throw workbookError('unsupported', 'This WASM module cannot open delimited text');
+    }
     if (expectedFileHash !== undefined && typeof wasm.read_spreadsheet_file_hash !== 'function') {
       throw workbookError('unsupported', 'This WASM module cannot check expectedFileHash');
     }
@@ -156,7 +188,10 @@ export function createUntackSpreadsheet(createExports) {
     new Uint8Array(wasm.memory.buffer, input, length).set(bytes);
 
     let status;
-    if (sheetIndexCount !== undefined) {
+    if (inputFormat !== undefined) {
+      const separator = inputFormat === 'csv' ? ',' : '\t';
+      status = wasm.open_delimited_spreadsheet(separator.charCodeAt(0), profile);
+    } else if (sheetIndexCount !== undefined) {
       status = wasm.open_spreadsheet_with_selection(
         Number(charts), Number(recoverSheets), sheetLimit ?? 0, profile,
       );
@@ -184,29 +219,79 @@ export function createUntackSpreadsheet(createExports) {
       read(options = {}) {
         return readWithArguments(readArguments(options));
       },
+      chunks(options = {}) {
+        return readWithArguments(chunkArguments(options));
+      },
+      iterChunks,
       close,
       readWithArguments,
     };
 
+    function* iterChunks(options = {}) {
+      const { args } = chunkArguments(options);
+      const { pageSize = 100 } = options;
+      validateInteger(pageSize, 1, 1000, 'pageSize');
+      requireExport('start_spreadsheet_chunks');
+      requireExport('next_spreadsheet_chunks');
+      requireExport('cancel_spreadsheet_chunks');
+      cancelStream();
+      const stream = Symbol();
+      activeStream = stream;
+      try {
+        let request = { exportName: 'start_spreadsheet_chunks', args: [...args, pageSize] };
+        for (;;) {
+          const { records, more } = readWithArguments(request);
+          if (!Array.isArray(records) || records.length > pageSize
+              || typeof more !== 'boolean' || (more && records.length === 0)) {
+            throw new Error('Invalid chunk page from WASM');
+          }
+          for (const record of records) {
+            yield record;
+            if (wasm === undefined) throw new Error('Spreadsheet snapshot is closed');
+            if (activeStream !== stream) throw new Error('Chunk iterator was replaced');
+          }
+          if (!more) return;
+          request = { exportName: 'next_spreadsheet_chunks', args: [] };
+        }
+      } finally {
+        if (activeStream === stream) cancelStream();
+      }
+    }
+
+    function cancelStream() {
+      if (activeStream !== undefined) {
+        activeStream = undefined;
+        wasm.cancel_spreadsheet_chunks();
+      }
+    }
+
     function close() {
+      cancelStream();
       wasm?.close_spreadsheet();
       wasm = undefined;
     }
 
-    function readWithArguments({ exportName, args }) {
+    function requireExport(exportName) {
       if (wasm === undefined) throw new Error('Spreadsheet snapshot is closed');
+      if (typeof wasm[exportName] !== 'function') {
+        throw workbookError('unsupported', `This WASM module does not export ${exportName}`);
+      }
+    }
+
+    function readWithArguments({ exportName, args }) {
+      requireExport(exportName);
       checkStatus(wasm, wasm[exportName](...args), decoder);
-      return JSON.parse(decoder.decode(outputBytes(wasm)));
+      const output = decoder.decode(outputBytes(wasm));
+      if (exportName === 'read_spreadsheet_chunks') {
+        return output === '' ? [] : output.slice(0, -1).split('\n').map(line => JSON.parse(line));
+      }
+      return JSON.parse(output);
     }
   }
 
-  function extractSpreadsheet(bytes, {
-    charts, recoverSheets, sheetLimit, sheetIndices, inputProfile, expectedFileHash, ...options
-  } = {}) {
+  function extractSpreadsheet(bytes, options = {}) {
     const args = readArguments(options);
-    const snapshot = open(bytes, {
-      charts, recoverSheets, sheetLimit, sheetIndices, inputProfile, expectedFileHash,
-    });
+    const snapshot = open(bytes, options);
     try {
       return snapshot.readWithArguments(args);
     } finally {
@@ -215,8 +300,8 @@ export function createUntackSpreadsheet(createExports) {
   }
 
   extractSpreadsheet.open = function openSpreadsheet(bytes, options) {
-    const { read, close } = open(bytes, options);
-    return { read, close };
+    const { read, chunks, iterChunks, close } = open(bytes, options);
+    return { read, chunks, iterChunks, close };
   };
   return extractSpreadsheet;
 }

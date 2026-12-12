@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md)
 
-Untack is a read-only CLI and Rust library for inspecting native HanCell Cell8 and Excel workbooks.
+Untack is a read-only CLI and Rust library for inspecting native HanCell Cell8 and Excel workbooks, CSV and TSV files.
 
 https://github.com/user-attachments/assets/a09ac90c-bdfb-4439-b0ee-64e9bccaf24d
 
@@ -49,7 +49,9 @@ To read saved chart data with source citations, run `untack charts workbook.xlsx
 
 To save passages from the OOXML example workbook `settlement.cell`, run `./untack chunks settlement.cell --output settlement.jsonl` on Linux or macOS. Use `.\untack.exe` in PowerShell. Untack saves the passages as JSON Lines in `settlement.jsonl` and prints a JSON receipt to standard output. After retrieving a passage, pass its sheet ID and cell range to `read --cells-only` to verify the source cells.
 
-Use `chunks --with-context` to keep sheet names, cell addresses and tentative table labels with each passage. Send `context_text` to your application and retain `text` and its source spans for verification. See [document context](docs/CLI.md#document-context).
+Use `chunks --with-context` to keep the file format, sheet name, cell addresses and tentative labels with each passage. Index `context_text` and retain the original record for verification. See [document context](docs/CLI.md#document-context) and [retrieval evaluation](docs/RETRIEVAL.md).
+
+For UTF-8 text, select [CSV or TSV](docs/CLI.md#csv-and-tsv) explicitly. For example, `./untack chunks expenses.csv --input-format csv --with-context` preserves leading zeros and treats formulas as literal text. Node.js consumers can [index passages and verify cells](docs/WASM.md#index-passages-from-one-snapshot) from one open snapshot.
 
 ## Documentation
 

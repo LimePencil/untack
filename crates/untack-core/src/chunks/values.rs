@@ -3,7 +3,7 @@ mod numeric;
 use super::{Fragment, Hidden, is_false};
 use crate::{
     address::CellAddress,
-    date_display::cell_date_or_time,
+    date_display::{cell_date_or_time, number_format_applied},
     model::{CacheFreshness, Cell, CellValue, Formula, NumberFormatOrigin, RawValue, Workbook},
 };
 use serde::Serialize;
@@ -45,10 +45,28 @@ struct FormulaCache {
 
 #[derive(Serialize, Clone, Copy)]
 struct NumberFormat<'a> {
+    #[serde(skip)]
+    applied: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     id: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     code: Option<&'a str>,
+}
+
+impl NumberFormat<'_> {
+    fn is_percent(self) -> bool {
+        if !self.applied {
+            return false;
+        }
+        match self.code {
+            None => matches!(self.id, Some(9 | 10)),
+            Some("0%") => true,
+            Some(code) => code
+                .strip_prefix("0.")
+                .and_then(|s| s.strip_suffix('%'))
+                .is_some_and(|places| !places.is_empty() && places.bytes().all(|b| b == b'0')),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -191,12 +209,7 @@ impl Span<'_> {
             ValueKind::Number if self.saved_number.is_some() => {
                 write!(out, "[date/time]{value}").unwrap()
             }
-            ValueKind::Number
-                if self.number_format.is_some_and(|f| {
-                    matches!(f.id, Some(9 | 10))
-                        && f.code.is_none_or(|code| matches!(code, "0%" | "0.00%"))
-                }) =>
-            {
+            ValueKind::Number if self.number_format.is_some_and(NumberFormat::is_percent) => {
                 write!(out, "[percent fraction]{value}").unwrap()
             }
             ValueKind::Date => write!(out, "[date]{value:?}").unwrap(),
@@ -206,6 +219,7 @@ impl Span<'_> {
 }
 
 pub(super) struct SavedValue<'a> {
+    pub(super) index: usize,
     pub(super) address: CellAddress,
     formula: Option<&'a Formula>,
     hidden: Hidden,
@@ -241,7 +255,12 @@ impl<'a> SavedValue<'a> {
         }
     }
 
-    pub(super) fn new(cell: &'a Cell, hidden: Hidden, workbook: &Workbook) -> Option<Self> {
+    pub(super) fn new(
+        index: usize,
+        cell: &'a Cell,
+        hidden: Hidden,
+        workbook: &Workbook,
+    ) -> Option<Self> {
         let (value, raw, formula_cache) = match &cell.formula {
             Some(formula) => {
                 let state = match formula.cache.raw {
@@ -261,6 +280,7 @@ impl<'a> SavedValue<'a> {
             None => (cell.stored.value.as_ref(), &cell.stored.raw_value, None),
         };
         let mut saved = Self {
+            index,
             address: cell.address,
             formula: cell.formula.as_deref(),
             hidden,
@@ -284,7 +304,7 @@ impl<'a> SavedValue<'a> {
             .filter(|text| formula_cache.is_none() && !text.is_empty());
         let (kind, text): (_, Cow<'_, str>) = match value {
             Some(CellValue::Number(number)) => {
-                saved.number_format = number_format(cell);
+                saved.number_format = number_format(cell, workbook);
                 const MAX_SAVED_NUMBER_METADATA_BYTES: usize = 512;
                 let normalized = raw
                     .filter(|serial| serial.len() <= MAX_SAVED_NUMBER_METADATA_BYTES)
@@ -335,7 +355,7 @@ impl<'a> SavedValue<'a> {
     }
 }
 
-fn number_format(cell: &Cell) -> Option<NumberFormat<'_>> {
+fn number_format<'a>(cell: &'a Cell, workbook: &Workbook) -> Option<NumberFormat<'a>> {
     let style = cell.style.as_ref()?;
     let (id, code, origin) = if let Some(effective) = &style.effective_number_format {
         (
@@ -355,5 +375,9 @@ fn number_format(cell: &Cell) -> Option<NumberFormat<'_>> {
     if id.is_none_or(|id| id == 0) && (code.is_none() || origin == NumberFormatOrigin::BuiltIn) {
         return None;
     }
-    Some(NumberFormat { id, code })
+    Some(NumberFormat {
+        id,
+        code,
+        applied: number_format_applied(style, workbook),
+    })
 }

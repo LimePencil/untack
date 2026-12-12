@@ -3,9 +3,10 @@ use sha2::{Digest, Sha256};
 use std::{
     fmt::Write as _,
     io::{Cursor, Read, Write},
-    num::NonZeroU32,
+    num::{NonZeroU32, NonZeroU64},
 };
 use untack_core::{
+    chunks::{ChunkError, ChunkOptions, ChunkPageError},
     extract,
     limits::Limits,
     package::PackageError,
@@ -16,6 +17,70 @@ use untack_core::{
 
 fn projection(book: &Spreadsheet, selection: Selection) -> Value {
     serde_json::from_slice(&book.bounded_json(selection, &Limits::default()).unwrap()).unwrap()
+}
+
+#[test]
+fn compact_pages_keep_multibyte_fragments_labels_and_exact_output_limits() {
+    let input = format!(
+        "sku,name,note\nTag,{},tail\n,short,다음",
+        "한🚀ab".repeat(18)
+    );
+    let limits = Limits::default();
+    let mut book = spreadsheet::extract_delimited_bytes_with_options(
+        input.into_bytes(),
+        &limits,
+        extract::DelimitedFormat::Csv,
+        OpenOptions::default(),
+    )
+    .unwrap();
+    let request = spreadsheet::ChunkRequest {
+        sheet_index: Some(0),
+        range: None,
+        include_hidden: false,
+        chunk_bytes: 12,
+        options: ChunkOptions {
+            with_context: true,
+            include_pictures: false,
+        },
+    };
+    let stream = book.chunks_jsonl(request, &limits).unwrap();
+    let records: Vec<Value> = serde_json::Deserializer::from_slice(&stream)
+        .into_iter()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert!(records.iter().any(|r| r["cells"][0]["context"] == true));
+    let size = NonZeroU64::MIN;
+    let first = book.start_chunk_pages(request, size, &limits).unwrap();
+    let mut budget = limits.clone();
+    budget.max_output_bytes = first.bytes.len() as u64 - 1;
+    assert!(matches!(
+        book.start_chunk_pages(request, size, &budget),
+        Err(ChunkPageError::OutputLimit(_))
+    ));
+    assert!(book.next_chunk_page().unwrap().is_none());
+    budget.max_output_bytes += 1;
+    assert_eq!(
+        book.start_chunk_pages(request, size, &budget)
+            .unwrap()
+            .bytes,
+        first.bytes
+    );
+    book.cancel_chunk_pages();
+    assert!(book.next_chunk_page().unwrap().is_none());
+    let mut page = book.start_chunk_pages(request, size, &limits).unwrap();
+    for (index, record) in records.iter().enumerate() {
+        let more = index + 1 < records.len();
+        assert_eq!(page.bytes.last(), Some(&b'\n'));
+        assert_eq!(
+            serde_json::from_slice::<Value>(&page.bytes).unwrap(),
+            json!({"records":[record], "more":more})
+        );
+        if more {
+            page = book.next_chunk_page().unwrap().unwrap();
+        }
+    }
+    assert!(book.next_chunk_page().unwrap().is_none());
+    assert_eq!(book.chunks_jsonl(request, &limits).unwrap(), stream);
 }
 
 fn replace_parts(input: &[u8], replacements: &[(&str, &str)]) -> Vec<u8> {
@@ -98,6 +163,73 @@ fn ooxml_with_parts<'a>(
         add(path, data);
     }
     archive.finish().unwrap().into_inner()
+}
+
+#[test]
+fn snapshot_chunks_cite_selected_cells_and_preserve_recovery_slots() {
+    let sparse = r#"<cols><col min="202" max="202" hidden="1"/></cols><sheetData>
+        <row r="10001">
+            <c r="GS10001" t="inlineStr"><is><t>금액 🚀</t></is></c>
+            <c r="GT10001"><v>5</v></c>
+        </row>
+        <row r="10002" hidden="1"><c r="GS10002"><v>9</v></c></row>
+    </sheetData>"#;
+    let input = ooxml_with_sheet_bodies([Some(SHEET_BODY), None, Some(sparse)]);
+    let hash = hex::encode(Sha256::digest(&input));
+    let limits = Limits::default();
+    let book = spreadsheet::extract_bytes_with_options(
+        input,
+        &limits,
+        OpenOptions {
+            recover_sheets: true,
+            sheet_indices: Some(vec![1, 2]),
+            ..OpenOptions::default()
+        },
+    )
+    .unwrap();
+    let chunks = |index, range, limits: &Limits| {
+        book.chunks_jsonl(
+            spreadsheet::ChunkRequest {
+                sheet_index: index,
+                range,
+                include_hidden: false,
+                chunk_bytes: 2048,
+                options: ChunkOptions::default(),
+            },
+            limits,
+        )
+    };
+    let bytes = chunks(None, None, &limits).unwrap();
+    let record: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(record["file_hash"], hash);
+    assert_eq!(record["extraction_status"], "partial");
+    assert_eq!(record["sheet_id"], "sheet:3");
+    assert_eq!(record["text"], "금액 🚀");
+    assert_eq!(record["cells"][0]["address"], "GS10001");
+    assert_eq!(
+        record["cells"][0]["text_bytes"],
+        json!([0, "금액 🚀".len()])
+    );
+    assert!(chunks(Some(0), None, &limits).unwrap().is_empty());
+    assert!(chunks(Some(1), None, &limits).unwrap().is_empty());
+    assert!(matches!(
+        chunks(Some(3), None, &limits),
+        Err(ChunkError::UnknownSheet(_))
+    ));
+    let range = Some("GS10001".parse().unwrap());
+    assert!(matches!(
+        chunks(None, range, &limits),
+        Err(ChunkError::RangeRequiresSheet)
+    ));
+    let mut budget = limits;
+    budget.max_output_bytes = bytes.len() as u64 - 1;
+    assert!(
+        chunks(Some(2), range, &budget)
+            .unwrap_err()
+            .is_output_limit()
+    );
+    budget.max_output_bytes += 1;
+    assert_eq!(chunks(Some(2), range, &budget).unwrap(), bytes);
 }
 
 #[test]
@@ -964,6 +1096,30 @@ fn metadata_and_cell_windows_keep_distinct_blank_and_unstored_coordinates() {
     };
     let metadata = projection(&snapshot, selection);
     let sheet = &metadata["sheets"][0];
+    let catalog = projection(
+        &snapshot,
+        Selection {
+            mode: ProjectionMode::Catalog,
+            ..selection
+        },
+    );
+    let slot = &catalog["sheets"][0];
+    for key in ["id", "name", "order", "visibility", "observed_bounds"] {
+        assert_eq!(slot[key], sheet[key]);
+    }
+    for key in [
+        "cells",
+        "comments",
+        "hyperlinks",
+        "drawing_text",
+        "merges",
+        "charts",
+        "diagnostics",
+    ] {
+        assert_eq!(slot[key], json!([]));
+    }
+    assert_eq!(catalog["file_hash"], metadata["file_hash"]);
+    assert_eq!(catalog["extraction_status"], metadata["extraction_status"]);
     assert_eq!(sheet["cells"], json!([]));
     assert_eq!(sheet["merges"], json!(["A1:D1"]));
     assert_eq!(sheet["hyperlinks"][0]["range"], "A12");

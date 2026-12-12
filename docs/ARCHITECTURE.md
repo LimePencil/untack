@@ -9,7 +9,7 @@ for the public evidence contract.
 ## Data flow
 
 ```text
-original bytes → format detection / optional password decryption
+original bytes → workbook detection and optional decryption, or explicit CSV/TSV
               → sparse reader → Workbook evidence model
                               → bounded evidence queries → JSON
                               → retrieval passages and citations → JSON Lines
@@ -36,6 +36,7 @@ Paths below are relative to [crates/untack-core/src](../crates/untack-core/src/)
 | `package.rs`, `xml.rs` | Package detection, ZIP relationships, validation, namespace-aware XML and bounded streaming. |
 | `package/zip_directory.rs` | ZIP and ZIP64 directory validation before loading package parts. |
 | `extract/mod.rs` | Canonical extraction entry points, workbook parsing and orchestration. |
+| `extract/delimited.rs` | Explicit UTF-8 CSV and TSV readers. Charge both copies of each decoded field, retaining only the needed cells on inventory and range reads. |
 | `extract/worksheet.rs` | Worksheet, row and cell decoding, including saved values, styles and comments. |
 | `extract/inventory.rs` | Package and XML feature coverage, including unsupported records and parts. |
 | `extract/` helpers | XML readers for number formats, string evidence, validation, pivots, drawing text, extensions, cell metadata and XML Spreadsheet input. |
@@ -63,9 +64,23 @@ Paths below are relative to [crates/untack-core/src](../crates/untack-core/src/)
 | `tables/inference.rs` | Sparse table discovery, tentative headers, and sourced context. |
 | `content.rs` | Content-only projection and adaptive export reader selection. |
 | `content/compact.rs` | Bounded worksheet scan and removal of simple blank records for content export. |
-| `chunks.rs`, `chunks/` | Build bounded JSON Lines passages with exact text offsets and source locations from the canonical workbook. |
+| `chunks.rs`, `chunks/` | Build cited JSON Lines passages. Native sessions and compact snapshots share the same record writer, byte accounting and resume positions for cell values, annotations and pictures. |
+| `spreadsheet.rs` | Compact saved-content snapshots for repeated sparse reads and cited passages. Each open snapshot owns at most one active chunk stream. The WASI reactor exposes these operations through `spreadsheet.mjs`. |
 | `export.rs`, `export/merges.rs` | Content rendering and sparse merge sweeps. |
 | `limits.rs`, `address.rs` | Resource ceilings and checked cell/range coordinates. |
+
+One-shot `chunks` on unencrypted OOXML can omit eligible styled blanks
+from the passage model. Every blank still counts toward the cell limit
+and each copy of a custom number format counts toward the text limit.
+With context enabled, the reader retains every cell until it has exceeded
+the per-sheet table discovery limit. Only then can it omit blanks in later
+rows. Sessions retain all stored cells for evidence queries.
+
+Paged extraction remembers the next source ordinal and UTF-8 byte offset,
+including a row label when it needs repeating. Only the current sheet's
+inferred context is retained. A CLI continuation binds the input and
+selection and can be replayed in a new process. A compact stream belongs
+to one snapshot and has no portable continuation.
 
 Readers have distinct accounting needs. Do not merge their budgets merely
 because counters look similar: retained text, raw records, streamed metadata
