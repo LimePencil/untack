@@ -36,6 +36,8 @@ struct AnnotationRecord<'a, T> {
     text: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     fragment: Option<Fragment>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    context_text: Option<String>,
 }
 
 pub(super) fn write<'a>(
@@ -53,7 +55,21 @@ pub(super) fn write<'a>(
         output,
         |output| Ok(output.check_time()?),
         |output, text, annotation, hidden| {
-            write_text(output, source, chunk_bytes, text, &annotation, hidden)
+            use annotations::Annotation;
+            let (kind, invisible) = match &annotation {
+                Annotation::Comment { .. } => ("comment", false),
+                Annotation::ThreadedComment { .. } => ("threaded_comment", false),
+                Annotation::Drawing { hidden, .. } => ("drawing", *hidden == Some(true)),
+            };
+            write_text(
+                output,
+                source,
+                chunk_bytes,
+                text,
+                &annotation,
+                hidden,
+                (kind, annotation.range(), invisible),
+            )
         },
     )
 }
@@ -96,6 +112,7 @@ pub(super) fn write_pictures(
                         hidden: image.hidden,
                     },
                     hidden,
+                    ("picture", image.anchor, image.hidden == Some(true)),
                 )?;
             }
         }
@@ -110,6 +127,7 @@ fn write_text(
     text: &str,
     annotation: &impl Serialize,
     hidden: Hidden,
+    (kind, anchor, invisible): (&str, Option<CellRange>, bool),
 ) -> Result<(), EmitError> {
     if text.trim().is_empty() {
         return Ok(());
@@ -117,12 +135,24 @@ fn write_text(
     let mut start = 0;
     while start < text.len() {
         let end = fragment_end(text, start, chunk_bytes);
+        let fragment = Fragment::new(start..end, text.len());
+        let context_text = (source.with_context && !output.skipping()).then(|| {
+            super::context::annotation(
+                source,
+                kind,
+                anchor,
+                invisible || hidden.row || hidden.column,
+                &text[start..end],
+                &fragment,
+            )
+        });
         output.line(&AnnotationRecord {
             source,
             annotation,
             hidden,
             text: &text[start..end],
-            fragment: Fragment::new(start..end, text.len()),
+            fragment,
+            context_text,
         })?;
         start = end;
     }

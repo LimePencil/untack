@@ -302,6 +302,7 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
             range,
             exclude_hidden,
             include_pictures,
+            with_context,
             chunk_bytes,
             page_size,
             continuation,
@@ -320,53 +321,37 @@ fn run_workbook(cli: Cli) -> Result<CommandOutput, (String, String)> {
                 max_output_bytes: max_output,
                 ..limits
             };
+            let options = chunks::ChunkOptions {
+                include_pictures,
+                with_context,
+            };
+            let selection = ChunkSelection {
+                sheet_id: selected,
+                range,
+                include_hidden: !exclude_hidden,
+                chunk_bytes,
+            };
             if let Some(request) = page_request {
-                let page_json = if include_pictures {
-                    chunks::page_json_with_pictures
-                } else {
-                    chunks::page_json
-                };
-                let page = page_json(
-                    workbook,
-                    ChunkSelection {
-                        sheet_id: selected,
-                        range,
-                        include_hidden: !exclude_hidden,
-                        chunk_bytes,
-                    },
-                    request,
-                    &chunk_limits,
-                )
-                .map_err(chunk_page_error)?;
+                let page = chunks::ChunkPager::new(workbook)
+                    .page_with_options(selection, request, &chunk_limits, options)
+                    .map_err(chunk_page_error)?;
                 let exit = match (extraction_exit, page.response_status) {
                     (0, ResponseStatus::Truncated) => 2,
                     (exit, _) => exit,
                 };
                 return Ok(CommandOutput::Bytes(page.bytes, exit));
             }
-            let jsonl = if include_pictures {
-                chunks::jsonl_with_pictures
-            } else {
-                chunks::jsonl
-            };
-            let document = jsonl(
-                workbook,
-                selected,
-                range,
-                !exclude_hidden,
-                chunk_bytes,
-                &chunk_limits,
-            )
-            .map_err(|error| {
-                if error.is_output_limit() {
-                    (
-                        "output_limit".into(),
-                        format!("{error}. Retry with --page-size N and omit --output."),
-                    )
-                } else {
-                    ("chunk_failed".into(), error.to_string())
-                }
-            })?;
+            let document = chunks::jsonl_with_options(workbook, selection, &chunk_limits, options)
+                .map_err(|error| {
+                    if error.is_output_limit() {
+                        (
+                            "output_limit".into(),
+                            format!("{error}. Retry with --page-size N and omit --output."),
+                        )
+                    } else {
+                        ("chunk_failed".into(), error.to_string())
+                    }
+                })?;
             let bytes = if let Some(path) = output {
                 output::save_document(
                     &file,

@@ -65,16 +65,10 @@ impl<'a> Output<'a> {
         selection: ChunkSelection<'_>,
         request: ChunkPageRequest<'_>,
         limits: &'a Limits,
-        include_pictures: bool,
+        options: super::ChunkOptions,
         include_charts: bool,
     ) -> Result<Self, ChunkPageError> {
-        let page = Page::new(
-            workbook,
-            selection,
-            request,
-            include_pictures,
-            include_charts,
-        )?;
+        let page = Page::new(workbook, selection, request, options, include_charts)?;
         check_output_bytes(
             limits.max_output_bytes,
             PAGE_PREFIX.len(),
@@ -278,12 +272,12 @@ impl<'a> Page<'a> {
         workbook: &'a Workbook,
         selection: ChunkSelection<'_>,
         request: ChunkPageRequest<'_>,
-        include_pictures: bool,
+        options: super::ChunkOptions,
         include_charts: bool,
     ) -> Result<Self, ChunkPageError> {
         let file_hash = &workbook.source.sha256;
         let cursor = request.cursor_for_input(file_hash)?;
-        let binding = CursorBinding::new(workbook, selection, include_pictures, include_charts)?;
+        let binding = CursorBinding::new(workbook, selection, options, include_charts)?;
         let start_index = if let Some(cursor) = cursor {
             if !cursor
                 .selection_hash
@@ -443,7 +437,7 @@ impl<'a> CursorBinding<'a> {
     fn new(
         workbook: &'a Workbook,
         selection: ChunkSelection<'_>,
-        include_pictures: bool,
+        options: super::ChunkOptions,
         include_charts: bool,
     ) -> Result<Self, ChunkError> {
         let mut digest = Sha256::new();
@@ -458,7 +452,10 @@ impl<'a> CursorBinding<'a> {
             digest.update(OOXML_SHEET_NAME_XSTRING);
         }
         digest.update(serde_json::to_vec(&selection)?);
-        if include_pictures {
+        if options.with_context {
+            digest.update(b"\0with_context_v2\0");
+        }
+        if options.include_pictures {
             digest.update(b"\0include_pictures_v1\0");
         }
         if include_charts {

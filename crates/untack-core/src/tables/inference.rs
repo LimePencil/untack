@@ -413,23 +413,44 @@ fn infer_block(
     // Prefer literal headers with numeric/boolean/date/error/formula evidence
     // below. Structural fallback rules still leave arbitrary text lists alone.
     let mut last_data_row = BTreeMap::<u32, u32>::new();
+    let mut first_typed_row = u32::MAX;
     for cell in block.iter().copied().filter(|cell| is_data_evidence(cell)) {
+        first_typed_row = first_typed_row.min(cell.address.row());
         last_data_row
             .entry(cell.address.column())
             .and_modify(|row| *row = (*row).max(cell.address.row()))
             .or_insert(cell.address.row());
     }
     let header = row_cells.iter().find(|(row, cells)| {
-        cells.len() >= 2
-            && cells.iter().all(|cell| literal_text(cell).is_some())
-            && !cells
-                .iter()
-                .any(|cell| literal_text(cell).is_some_and(is_context_marker))
-            && cells.iter().any(|label| {
-                last_data_row
-                    .get(&label.address.column())
-                    .is_some_and(|last| *last > **row)
-            })
+        if cells.len() < 2 {
+            return false;
+        }
+        let mut has_total = false;
+        let mut supported = 0;
+        for cell in cells.iter() {
+            let Some(text) = literal_text(cell) else {
+                return false;
+            };
+            let label = text.trim().to_ascii_lowercase();
+            if explicit_unit(&label).is_some() || is_note_marker(&label) {
+                return false;
+            }
+            if is_total_marker(&label) {
+                has_total = true;
+            } else if last_data_row
+                .get(&cell.address.column())
+                .is_some_and(|last| *last > **row)
+            {
+                supported += 1;
+            }
+        }
+        // "Total" can name a column. Only relax the marker rule above all
+        // data, with two other independently supported header columns.
+        if has_total {
+            supported >= 2 && **row < first_typed_row
+        } else {
+            supported > 0
+        }
     });
     let (header_row, header_cells, header_reason) = if let Some((&row, cells)) = header {
         (

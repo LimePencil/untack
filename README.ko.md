@@ -49,6 +49,8 @@ Linux x86-64용 `x86_64-unknown-linux-gnu` 빌드는 Ubuntu 22.04에서 검증�
 
 OOXML 예제 통합 문서 `settlement.cell`에서 검색용 레코드를 추출하려면 Linux나 macOS에서 `./untack chunks settlement.cell --output settlement.jsonl`을 실행하세요. PowerShell에서는 `.\untack.exe`를 사용하세요. Untack은 `settlement.jsonl`에 레코드를 JSON Lines 형식으로 저장하고, 저장 결과를 담은 JSON을 표준 출력으로 내보냅니다. 인덱스에서 찾은 레코드의 시트 ID와 셀 범위를 `read --cells-only`에 넘기면 원본 셀을 확인할 수 있습니다.
 
+표의 일부만 전달할 때는 `chunks --with-context`를 사용하세요. 각 레코드의 `context_text`에는 시트 이름과 셀 주소, 문서에서 찾은 제목·열 이름·단위 후보가 들어갑니다. 모델에는 이 필드를 전달하고, 검증용으로 원문 `text`와 셀 위치를 보관하세요. [문맥 표시와 한계](docs/CLI.md#document-context)도 확인하세요.
+
 ## 문서
 
 - [지원 형식과 해석 범위](docs/CAPABILITIES.md)

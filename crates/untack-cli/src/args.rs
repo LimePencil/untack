@@ -44,6 +44,9 @@ pub(crate) enum Command {
         /// Include saved picture names and alternative text.
         #[arg(long)]
         include_pictures: bool,
+        /// Add context_text with sheet, cell addresses and tentative table labels.
+        #[arg(long)]
+        with_context: bool,
         /// Maximum UTF-8 bytes in each record's text field (minimum 4).
         #[arg(long, default_value_t = DEFAULT_CHUNK_BYTES)]
         chunk_bytes: u64,

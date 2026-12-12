@@ -51,7 +51,7 @@ struct NumberFormat<'a> {
 
 #[derive(Serialize)]
 pub(super) struct Span<'a> {
-    address: CellAddress,
+    pub(super) address: CellAddress,
     text_bytes: [usize; 2],
     #[serde(skip_serializing_if = "is_false")]
     row_hidden: bool,
@@ -69,6 +69,82 @@ pub(super) struct Span<'a> {
     saved_number: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     fragment: Option<Fragment>,
+}
+
+impl Span<'_> {
+    fn literal<'a>(&self, text: &'a str) -> Option<&'a str> {
+        (self.value_kind.is_string() && self.fragment.is_none() && self.formula_cache.is_none())
+            .then(|| &text[self.text_bytes[0]..self.text_bytes[1]])
+    }
+
+    /// In positional checklists and runs of quantities, a one-column
+    /// shift can silently select the wrong option or period.
+    pub(super) fn needs_addresses(run: &[Self], text: &str) -> bool {
+        let mut quantities = 0;
+        for value in run.iter().filter_map(|cell| cell.literal(text)) {
+            let v = value.trim();
+            if matches!(
+                v,
+                "○" | "●" | "◎" | "◯" | "☐" | "☑" | "☒" | "✓" | "✔" | "√" | "×"
+            ) {
+                return true;
+            }
+            if v.starts_with(|c: char| c.is_ascii_digit()) && v.ends_with(char::is_alphabetic) {
+                quantities += 1;
+                if quantities >= 3 {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    pub(super) fn write_context(&self, out: &mut String, text: &str) {
+        use std::fmt::Write;
+        let value = &text[self.text_bytes[0]..self.text_bytes[1]];
+        if self.row_hidden || self.column_hidden {
+            out.push_str("[hidden]");
+        }
+        if self.context {
+            out.push_str("[repeated]");
+        }
+        if self.formula_cache.is_some() {
+            out.push_str("[cache]");
+        }
+        super::context::write_fragment(out, &self.fragment);
+        match self.value_kind {
+            // Leave ordinary words compact. Quote fragments, delimiters,
+            // marker-like strings, and text that might be read as a scalar.
+            ValueKind::String
+                if self.fragment.is_none()
+                    && value.starts_with(char::is_alphabetic)
+                    && !value.ends_with(' ')
+                    && !value.eq_ignore_ascii_case("true")
+                    && !value.eq_ignore_ascii_case("false")
+                    && !value.eq_ignore_ascii_case("null")
+                    && value.chars().all(|ch| ch.is_alphanumeric() || ch == ' ') =>
+            {
+                out.push_str(value)
+            }
+            ValueKind::String => write!(out, "{value:?}").unwrap(),
+            ValueKind::Error => write!(out, "[error]{value:?}").unwrap(),
+            ValueKind::Unsupported => write!(out, "[unsupported]{value:?}").unwrap(),
+            ValueKind::Untyped => write!(out, "[untyped]{value:?}").unwrap(),
+            ValueKind::Number if self.saved_number.is_some() => {
+                write!(out, "[date/time]{value}").unwrap()
+            }
+            ValueKind::Number
+                if self.number_format.is_some_and(|f| {
+                    matches!(f.id, Some(9 | 10))
+                        && f.code.is_none_or(|code| matches!(code, "0%" | "0.00%"))
+                }) =>
+            {
+                write!(out, "[percent fraction]{value}").unwrap()
+            }
+            ValueKind::Date => write!(out, "[date]{value:?}").unwrap(),
+            _ => out.push_str(value),
+        }
+    }
 }
 
 pub(super) struct SavedValue<'a> {

@@ -389,6 +389,7 @@ fn chunk_continuations_require_the_same_input_and_normalized_selection() {
     for changed in [
         vec!["--chunk-bytes", "8", "--range", "A1:B3"],
         vec!["--chunk-bytes", "9", "--range", "A1:B4"],
+        vec!["--chunk-bytes", "8", "--range", "A1:B4", "--with-context"],
         vec!["--chunk-bytes", "8", "--range", "A1:B4", "--exclude-hidden"],
         vec![
             "--chunk-bytes",
@@ -553,4 +554,113 @@ fn empty_chunk_file_receipt_records_the_source_and_fits_the_output_budget() {
     success(&exact, 0);
     assert_eq!(exact.stdout, output.stdout);
     assert!(fs::read(&file).unwrap().is_empty());
+}
+
+fn chunk_records(output: &Output) -> Vec<Value> {
+    std::str::from_utf8(&output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+#[test]
+fn chunk_context_preserves_original_records_and_keeps_table_evidence_local() {
+    let args = ["--exclude-hidden", "--chunk-bytes", "72"];
+    let plain = run("chunks", "agent-tables", &args);
+    let generate = |extra: &[&str]| {
+        run(
+            "chunks",
+            "agent-tables",
+            &[args.as_slice(), &["--with-context"], extra].concat(),
+        )
+    };
+    let rich = generate(&[]);
+    success(&rich, 0);
+    let mut records = chunk_records(&rich);
+    let contexts: Vec<_> = records
+        .iter_mut()
+        .map(|r| {
+            r.as_object_mut()
+                .unwrap()
+                .remove("context_text")
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(records, chunk_records(&plain));
+    let row = contexts.iter().find(|s| s.contains("A4:C4")).unwrap();
+    assert!(row.contains("A1:C5 title A1:C1=\"개발 사업비\" unit A2=\"금액 단위: 원\""));
+    assert!(row.contains("E1:G5 title E1:G1=\"운영 사업비\" unit E2=\"금액 단위: 천원\""));
+    assert!(row.contains("B3=\"금액\"") && row.contains("A4:C4\t연구\t1000"));
+    let total = contexts.iter().find(|s| s.contains("A9:C9")).unwrap();
+    assert!(total.contains("[conflicting units]") && total.contains("중복 합산하지 않음"));
+    assert!(!total.contains("금액 단위: 원"));
+    let restricted = generate(&["--sheet", "표문맥", "--range", "B3:B5"]);
+    success(&restricted, 0);
+    let data = String::from_utf8(restricted.stdout).unwrap();
+    assert!(!data.contains("단위") && !data.contains("사업비") && !data.contains("항목"));
+    let bytes = rich.stdout.len();
+    success(&generate(&["--max-output-bytes", &bytes.to_string()]), 0);
+    failure(
+        &generate(&["--max-output-bytes", &(bytes - 1).to_string()]),
+        "output_limit",
+    );
+}
+
+#[test]
+fn chunk_context_distinguishes_hidden_gaps_caches_errors_and_fragments() {
+    let book =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/hancell/ledger-native.cell");
+    let rich = run_path(
+        "chunks",
+        &book,
+        &["--with-context", "--exclude-hidden", "--chunk-bytes", "128"],
+    );
+    let contexts = chunk_records(&rich)
+        .into_iter()
+        .map(|r| r["context_text"].as_str().unwrap().to_owned())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(!contexts.contains("Unit Price") && !contexts.contains("hidden source"));
+    assert!(contexts.contains("A4:C4") && contexts.contains("E4:F4\t[cache]9\ttrue"));
+    assert!(
+        contexts.contains("[cache][error]\"#DIV/0!\"")
+            && contexts.contains("[cache][empty saved result]")
+    );
+    assert!(contexts.contains("comment B4") && contexts.contains("First line\\n둘째 줄"));
+    let tiny = run(
+        "chunks",
+        "agent-tables",
+        &["--chunk-bytes", "4", "--with-context"],
+    );
+    success(&tiny, 0);
+    let records = chunk_records(&tiny);
+    let first = &records[0];
+    assert_eq!(first["text"], "개");
+    assert!(
+        first["context_text"]
+            .as_str()
+            .unwrap()
+            .contains("[bytes 0..3/16]\"개\"")
+    );
+    let pictures =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/hancell/pictures-native.cell");
+    let rich = run_path(
+        "chunks",
+        &pictures,
+        &["--include-pictures", "--with-context"],
+    );
+    success(&rich, 2);
+    let pics: Vec<_> = chunk_records(&rich)
+        .into_iter()
+        .filter(|r| r["kind"] == "picture")
+        .collect();
+    assert_eq!(pics.len(), 7);
+    assert!(
+        pics.iter()
+            .all(|r| r["context_text"].as_str().unwrap().contains("\npicture"))
+    );
 }
