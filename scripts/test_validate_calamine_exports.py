@@ -16,16 +16,21 @@ MARKDOWN = b"## Sheet\n\nvalue\n"
 
 class CalamineAuditTests(unittest.TestCase):
     def setUp(self):
-        directory = tempfile.TemporaryDirectory()
+        directory = tempfile.TemporaryDirectory(prefix="audit test ")
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         self.input = self.root / "input.cell"
         self.input.write_bytes(b"authored audit input")
-        self.binary = self.root / "exporter"
+        self.binary = self.root / ("exporter.cmd" if sys.platform == "win32" else "exporter")
         self.output = self.root / "output"
 
     def exporter(self, extra=""):
-        self.binary.write_text(
+        script = self.binary
+        if sys.platform == "win32":
+            # The audit fingerprints the launcher, so the mutation test must change it too.
+            script = self.binary.with_suffix(".py")
+            self.binary.write_text(f'@"{sys.executable}" "%~dp0exporter.py" %*\n')
+        script.write_text(
             f"#!{sys.executable}\n"
             "from pathlib import Path\n"
             "import sys\n"
@@ -74,7 +79,7 @@ class CalamineAuditTests(unittest.TestCase):
         self.assertEqual(changed.returncode, 1, changed.stdout)
 
     def test_changed_executable_cannot_publish_an_audit(self):
-        self.exporter("path = Path(__file__)\npath.write_bytes(path.read_bytes() + b'\\n')")
+        self.exporter(f"path = Path({str(self.binary)!r})\npath.write_bytes(path.read_bytes() + b'\\n')")
         result = self.audit()
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("binary changed during audit", result.stderr)
