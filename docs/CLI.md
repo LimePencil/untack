@@ -147,9 +147,13 @@ the original JSON for verification. The default output, record boundaries,
   their original coordinates. A blank row within one panel can separate
   tables even if a neighbouring panel continues. A vertical hint such as
   `merge anchor B2="Team" through row 4` cites B2 as the source and
-  describes B2:B4 without filling covered cells.
-  For a single numeric entry after a gap, `[header? "East" (C1)] value 30 (C3)`
-  links the value in C3 to its inferred column heading in C1. This requires
+  describes B2:B4 without filling covered cells. A run containing a
+  vertical merge anchor uses individual cell addresses. Multi-tier
+  header hints follow column order to keep groups beside their children.
+  For a single numeric entry after a gap, the inferred column heading
+  and its value each cite their source on a separate line. For example,
+  `[header?] "East" (source cell C1)` precedes `[value] 30 (source cell C3)`.
+  This requires
   one complete tier of unique visible single-cell headings. Long or multiline
   headings use just their address. These links share the label budget.
   A marker such as `[title unit A1="천"]` quotes the unit declared in

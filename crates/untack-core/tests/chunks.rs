@@ -1028,7 +1028,10 @@ fn sparse_links_bound_header_copies_and_stop_at_the_hint_budget() {
     let docs = contextual_records(&book, 4096);
     let text = docs[0]["context_text"].as_str().unwrap();
     assert_eq!(text.matches(&long).count(), 1);
-    assert!(text.contains("[header? (C1)] value 8 (C3)"), "{text}");
+    assert!(
+        text.contains("[header?] (source cell C1)\n[value] 8 (source cell C3)"),
+        "{text}"
+    );
     assert_eq!(text.matches("[more labels omitted]").count(), 1);
     assert!(text.ends_with("C150\t8"), "{text}");
 }
@@ -1057,6 +1060,48 @@ fn duplicate_column_names_do_not_become_sparse_pairs() {
 }
 
 #[test]
+fn month_and_payment_have_separate_sources_even_when_the_heading_is_on_another_page() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Dues", 1, "part");
+    sheet.cells = vec![
+        string("B3", "Member"),
+        string("C3", "1월"),
+        string("D3", "2월"),
+        string("E3", "3월"),
+        string("B4", "Ada"),
+        number("C4", 10., "10"),
+        number("D4", 11., "11"),
+        number("E4", 12., "12"),
+        string("B5", "Lee"),
+        number("C5", 17., "17"),
+        number("E5", 23., "23"),
+    ];
+    book.sheets.push(sheet);
+    for limit in [12, 512] {
+        let docs = contextual_records(&book, limit);
+        let row = docs
+            .iter()
+            .find(|doc| {
+                doc["cells"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|c| c["address"] == "E5")
+            })
+            .unwrap();
+        let context = row["context_text"].as_str().unwrap();
+        assert!(
+            context.contains("[header?] \"3월\" (source cell E3)\n[value] 23 (source cell E5)"),
+            "{context}"
+        );
+        let cells = row["cells"].as_array().unwrap();
+        assert_eq!(cells.iter().any(|c| c["address"] == "E3"), limit == 512);
+        assert!(!cells.iter().any(|c| c["address"] == "D5"));
+        assert_eq!(span_text(row, cells.last().unwrap()), "23");
+    }
+}
+
+#[test]
 fn sparse_amounts_link_only_to_visible_headers_in_their_panel() {
     let mut book = workbook();
     let mut sheet = Sheet::new("sheet", "Ledger", 1, "part");
@@ -1076,7 +1121,7 @@ fn sparse_amounts_link_only_to_visible_headers_in_their_panel() {
     let docs = contextual_records(&book, 512);
     let text = docs[0]["context_text"].as_str().unwrap();
     assert!(
-        text.contains("[header? \"Blair\" (C1)] value 30 (C3)"),
+        text.contains("[header?] \"Blair\" (source cell C1)\n[value] 30 (source cell C3)"),
         "{text}"
     );
     assert_eq!(text.matches("[header?").count(), 2);
@@ -1174,6 +1219,7 @@ fn vertical_merge_cites_its_anchor_only_on_relevant_rows_and_inside_selection() 
     let local = contextual_records(&book, 512);
     let local = local[0]["context_text"].as_str().unwrap();
     assert!(local.contains("merge anchor B2 through row 3"), "{local}");
+    assert!(local.contains("A2=1\tB2=GroupAlpha\tC2=7"), "{local}");
     assert_eq!(local.matches("GroupAlpha").count(), 1);
     let docs = contextual_records(&book, 10);
     let ctx = |value: &str| {
@@ -1395,6 +1441,7 @@ fn context_keeps_parent_years_when_total_is_a_column_heading() {
     let last = docs.last().unwrap()["context_text"].as_str().unwrap();
     for hint in [
         "B1:C1=\"2013년\"",
+        "C2=\"하반기\" D1:E1=\"2014년\"",
         "D1:E1=\"2014년\"",
         "C2=\"하반기\"",
         "E2=\"하반기\"",

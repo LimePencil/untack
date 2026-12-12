@@ -21,6 +21,7 @@ struct Table {
     conflicting_units: bool,
     ambiguous_columns: bool,
     header_rows: BTreeSet<u32>,
+    merge_anchors: BTreeSet<CellAddress>,
     single_headers: BTreeMap<u32, usize>,
     repeats: Vec<(CellRange, CellRange)>,
 }
@@ -100,6 +101,8 @@ impl SheetContext {
                 self.tables.iter().flatten().any(|table| {
                     (table.ambiguous_columns
                         && run.iter().any(|c| table.bounds.contains(c.address)))
+                        || (!table.merge_anchors.is_empty()
+                            && run.iter().any(|c| table.merge_anchors.contains(&c.address)))
                         || (run.len() >= 5
                             && table.bounds.contains(run[0].address)
                             && table.header_rows.contains(&run[0].address.row()))
@@ -131,7 +134,7 @@ impl SheetContext {
                 if let Some(rest) = remaining.checked_sub(out.len() - before) {
                     remaining = rest;
                     cell.write_context(&mut out, text);
-                    write!(out, " ({})", cell.address).unwrap();
+                    write!(out, " (source cell {})", cell.address).unwrap();
                     continue;
                 }
                 out.truncate(before);
@@ -169,7 +172,7 @@ impl Label {
     // the beginning of a page must not reveal text from the previous page.
     fn write_reference(&self, out: &mut String, cells: &[Span<'_>]) {
         let at = self.range.start();
-        out.push_str("\n[header? ");
+        out.push_str("\n[header?] ");
         if self.text.len() <= 32
             && !self.text.contains(['\n', '\r', '\t'])
             && !cells
@@ -178,7 +181,7 @@ impl Label {
         {
             write!(out, "{:?} ", self.text).unwrap();
         }
-        write!(out, "({at})] value ").unwrap();
+        write!(out, "(source cell {at})\n[value] ").unwrap();
     }
 }
 
@@ -244,6 +247,7 @@ fn add_vertical_merges(
                 break;
             };
             remaining = left;
+            table.merge_anchors.insert(range.start());
             table.labels.push(Label {
                 role: "merge",
                 range,
@@ -288,12 +292,20 @@ impl Table {
             .collect();
         let mut labels = Vec::new();
         let mut visible_units = 0;
-        for (role, items) in [
+        for (role, mut items) in [
             ("title", table.titles),
             ("unit", table.units),
             ("header", table.headers),
             ("note", table.notes),
         ] {
+            // Keep a merged column group next to its children. Each label
+            // still cites its own source, even for a clipped selection.
+            if role == "header" && !table.merged_headers.is_empty() {
+                items.sort_by_key(|item| {
+                    let at = item.sources[0].range.start();
+                    (at.column(), at.row())
+                });
+            }
             for item in items {
                 // Only the first source is the literal label. Other sources
                 // support the inference and must not supply replacement text.
@@ -365,6 +377,7 @@ impl Table {
         Some(Self {
             bounds,
             single_headers,
+            merge_anchors: BTreeSet::new(),
             ambiguous_columns,
             header_rows,
             labels,
