@@ -1,6 +1,7 @@
 //! Citable JSON Lines and pages for indexing saved cell values, annotations and picture metadata.
 
 mod annotations;
+mod context;
 mod output;
 mod values;
 
@@ -60,6 +61,14 @@ pub enum ChunkPageError {
     OutputLimit(#[from] LimitError),
     #[error("chunk record index exceeds the maximum continuation index")]
     IndexOverflow,
+}
+
+/// Optional additions to the original chunk stream.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ChunkOptions {
+    pub include_pictures: bool,
+    /// Include compact sheet and table context alongside the unmodified text and citations.
+    pub with_context: bool,
 }
 
 /// Options that determine the records and order of a chunk stream.
@@ -128,7 +137,7 @@ impl<'w> ChunkPager<'w> {
         request: ChunkPageRequest<'_>,
         limits: &Limits,
     ) -> Result<ChunkPage, ChunkPageError> {
-        self.page_impl(selection, request, limits, false)
+        self.page_with_options(selection, request, limits, ChunkOptions::default())
     }
 
     /// Return the same page as [`page_json_with_pictures`] and remember row boundaries.
@@ -138,15 +147,24 @@ impl<'w> ChunkPager<'w> {
         request: ChunkPageRequest<'_>,
         limits: &Limits,
     ) -> Result<ChunkPage, ChunkPageError> {
-        self.page_impl(selection, request, limits, true)
+        self.page_with_options(
+            selection,
+            request,
+            limits,
+            ChunkOptions {
+                include_pictures: true,
+                ..ChunkOptions::default()
+            },
+        )
     }
 
-    fn page_impl(
+    /// Return a page with the specified optional fields and records.
+    pub fn page_with_options(
         &mut self,
         selection: ChunkSelection<'_>,
         request: ChunkPageRequest<'_>,
         limits: &Limits,
-        include_pictures: bool,
+        options: ChunkOptions,
     ) -> Result<ChunkPage, ChunkPageError> {
         Limits::check(
             "chunk page size",
@@ -159,7 +177,7 @@ impl<'w> ChunkPager<'w> {
             selection,
             request,
             limits,
-            include_pictures,
+            options,
             self.include_charts,
         )?;
         validate_selection(self.workbook, selection)?;
@@ -169,7 +187,7 @@ impl<'w> ChunkPager<'w> {
             selection,
             resume,
             &mut output,
-            include_pictures,
+            options,
             self.cache.as_mut(),
         );
         let (page, bookmark) = output.finish_page(result)?;
@@ -199,7 +217,7 @@ pub fn jsonl(
     chunk_bytes: u64,
     limits: &Limits,
 ) -> Result<Vec<u8>, ChunkError> {
-    jsonl_impl(
+    jsonl_with_options(
         workbook,
         ChunkSelection {
             sheet_id,
@@ -208,7 +226,7 @@ pub fn jsonl(
             chunk_bytes,
         },
         limits,
-        false,
+        ChunkOptions::default(),
     )
 }
 
@@ -224,7 +242,7 @@ pub fn jsonl_with_pictures(
     chunk_bytes: u64,
     limits: &Limits,
 ) -> Result<Vec<u8>, ChunkError> {
-    jsonl_impl(
+    jsonl_with_options(
         workbook,
         ChunkSelection {
             sheet_id,
@@ -233,27 +251,24 @@ pub fn jsonl_with_pictures(
             chunk_bytes,
         },
         limits,
-        true,
+        ChunkOptions {
+            include_pictures: true,
+            ..ChunkOptions::default()
+        },
     )
 }
 
-fn jsonl_impl(
+/// Serialize JSON Lines with the specified optional fields and records.
+pub fn jsonl_with_options(
     workbook: &Workbook,
     selection: ChunkSelection<'_>,
     limits: &Limits,
-    include_pictures: bool,
+    options: ChunkOptions,
 ) -> Result<Vec<u8>, ChunkError> {
     validate_selection(workbook, selection)?;
     let mut output = Output::new(limits);
-    emit(
-        workbook,
-        selection,
-        None,
-        &mut output,
-        include_pictures,
-        None,
-    )
-    .map_err(EmitError::into_chunk_error)?;
+    emit(workbook, selection, None, &mut output, options, None)
+        .map_err(EmitError::into_chunk_error)?;
     Ok(output.into_bytes())
 }
 
@@ -305,7 +320,7 @@ fn emit<'w>(
     selection: ChunkSelection<'_>,
     resume: Option<RowStart>,
     output: &mut Output<'_>,
-    include_pictures: bool,
+    options: ChunkOptions,
     mut cache: Option<&mut SheetQueryCache<'w>>,
 ) -> Result<(), EmitError> {
     for (sheet_index, sheet) in ordered_sheets(workbook)
@@ -326,7 +341,7 @@ fn emit<'w>(
             sheet_index,
             resume_row,
             output,
-            include_pictures,
+            options,
             cache.as_deref_mut(),
         )?;
     }
@@ -342,7 +357,7 @@ fn write_sheet<'w>(
     sheet_index: usize,
     resume_row: Option<u32>,
     output: &mut Output<'_>,
-    include_pictures: bool,
+    options: ChunkOptions,
     cache: Option<&mut SheetQueryCache<'w>>,
 ) -> Result<(), EmitError> {
     let ChunkSelection {
@@ -372,8 +387,13 @@ fn write_sheet<'w>(
         Some(first) => Some(first..=range.map_or(MAX_ROWS, |bounds| bounds.end().row())),
         None => annotation_rows.clone(),
     };
-    let source = SheetSource::new(workbook, sheet);
+    let source = SheetSource::new(workbook, sheet, options.with_context);
+    let context = options
+        .with_context
+        .then(|| context::SheetContext::new(workbook, sheet, &selection));
+    output.check_time()?;
     let mut chunk = SheetChunks {
+        context,
         source,
         sheet_index,
         chunk_bytes,
@@ -410,7 +430,7 @@ fn write_sheet<'w>(
         chunk_bytes,
         output,
     )?;
-    if include_pictures {
+    if options.include_pictures {
         annotations::write_pictures(source, sheet, &selection, chunk_bytes, output)?;
     }
     Ok(())
@@ -443,6 +463,8 @@ fn is_false(value: &bool) -> bool {
 
 #[derive(Clone, Copy, Serialize)]
 struct SheetSource<'a> {
+    #[serde(skip)]
+    with_context: bool,
     schema_version: u32,
     file_hash: &'a FileHash,
     sheet_id: &'a str,
@@ -452,8 +474,9 @@ struct SheetSource<'a> {
 }
 
 impl<'a> SheetSource<'a> {
-    fn new(workbook: &'a Workbook, sheet: &'a Sheet) -> Self {
+    fn new(workbook: &'a Workbook, sheet: &'a Sheet, with_context: bool) -> Self {
         Self {
+            with_context,
             schema_version: 1,
             file_hash: &workbook.source.sha256,
             sheet_id: &sheet.id,
@@ -470,6 +493,8 @@ struct Record<'a> {
     source: SheetSource<'a>,
     text: &'a str,
     cells: &'a [Span<'a>],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    context_text: Option<String>,
 }
 
 struct SheetChunks<'a, 'o, 'l> {
@@ -478,6 +503,7 @@ struct SheetChunks<'a, 'o, 'l> {
     chunk_bytes: usize,
     text: String,
     cells: Vec<Span<'a>>,
+    context: Option<context::SheetContext>,
     text_len: usize,
     last_address: Option<CellAddress>,
     output: &'o mut Output<'l>,
@@ -591,6 +617,11 @@ impl<'a> SheetChunks<'a, '_, '_> {
             source: self.source,
             text: &self.text,
             cells: &self.cells,
+            context_text: self
+                .context
+                .as_ref()
+                .filter(|_| !self.cells.is_empty())
+                .map(|ctx| ctx.render(self.source, &self.cells, &self.text)),
         })?;
         self.text.clear();
         self.cells.clear();

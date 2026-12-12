@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add optional `chunks --with-context` for sheet and table labels alongside unchanged cell citations.
 ## [0.1.8] (2026-12-09)
 
 - Use `export --recover-sheets` to keep readable worksheets when a dialog or

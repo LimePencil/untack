@@ -3,16 +3,16 @@ use std::{num::NonZeroU64, path::Path};
 use untack_core::{
     address::{CellAddress, CellRange},
     chunks::{
-        ChunkError, ChunkPageError, ChunkPageRequest, ChunkPager, ChunkSelection, jsonl,
-        jsonl_with_pictures, page_json, page_json_with_pictures,
+        ChunkError, ChunkOptions, ChunkPageError, ChunkPageRequest, ChunkPager, ChunkSelection,
+        jsonl, jsonl_with_options, jsonl_with_pictures, page_json, page_json_with_pictures,
     },
     extract,
     limits::Limits,
     model::{
         CachedResult, Cell, CellStorageType, CellStyle, CellValue, ColumnMetadata, Comment,
         DateSystem, DetectedFormat, DrawingText, ExtractionStatus, ExtractorInfo, FileHash,
-        Formula, NumberFormatOrigin, RawValue, RowMetadata, Sheet, SheetImage, SheetVisibility,
-        SourceFile, StoredCell, UnattachedComment, Workbook,
+        Formula, MergedRange, NumberFormatOrigin, RawValue, RowMetadata, Sheet, SheetImage,
+        SheetVisibility, SourceFile, StoredCell, UnattachedComment, Workbook,
     },
     query::ResponseStatus,
 };
@@ -396,6 +396,13 @@ fn saved_formula_states_and_formatted_dates_remain_distinct() {
     assert_eq!(cells[3]["number_format"]["id"], 14);
     assert_eq!(cells[4]["number_format"]["code"], "0.00%");
     assert_eq!(cells[5]["value_kind"], "error");
+    let context = contextual_records(&workbook, 512);
+    let text = context[0]["context_text"].as_str().unwrap();
+    assert!(
+        text.contains("[cache][missing saved result]")
+            && text.contains("[cache][empty saved result]")
+    );
+    assert!(text.contains("[date/time]2024-01-01") && text.contains("[percent fraction]0.14"));
 }
 
 #[test]
@@ -905,5 +912,255 @@ fn previous_chunk_presentation_continuation_requires_restart() {
             ),
             Err(ChunkPageError::ChangedRequest)
         ));
+    }
+}
+
+fn contextual_records(book: &Workbook, chunk_bytes: u64) -> Vec<Value> {
+    let bytes = jsonl_with_options(
+        book,
+        ChunkSelection {
+            sheet_id: None,
+            range: None,
+            include_hidden: false,
+            chunk_bytes,
+        },
+        &Limits::default(),
+        ChunkOptions {
+            with_context: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    records(&bytes)
+}
+
+#[test]
+fn table_context_keeps_spaced_titles_and_never_restores_a_hidden_header() {
+    let mut book = workbook();
+    book.extraction_status = ExtractionStatus::Partial;
+    let mut sheet = Sheet::new("sheet", "Report", 1, "part");
+    sheet.cells = vec![
+        string("A1", "Quarterly report"),
+        string("A3", "Item"),
+        string("B3", "Price"),
+        string("C3", "Secret"),
+        string("A4", "001"),
+        number("B4", 0.0, "0.00"),
+        number("C4", 5.0, "5"),
+        string("A5", "true"),
+        number("B5", 2.0, "2"),
+        number("C5", 7.0, "7"),
+    ];
+    sheet.columns.push(ColumnMetadata {
+        first: 3,
+        last: 3,
+        hidden: true,
+        ..Default::default()
+    });
+    book.sheets.push(sheet);
+    let docs = contextual_records(&book, 14);
+    let row = docs
+        .iter()
+        .map(|d| d["context_text"].as_str().unwrap())
+        .find(|t| t.contains("A4:B4"))
+        .unwrap();
+    assert!(
+        row.contains("[partial extraction]") && row.contains("A1=\"Quarterly report\""),
+        "{row}"
+    );
+    assert!(
+        row.contains("B3=\"Price\"") && row.contains("\"001\"\t0.00"),
+        "{row}"
+    );
+    assert!(!row.contains("Secret"));
+    assert!(
+        docs.iter()
+            .any(|d| d["context_text"].as_str().unwrap().contains("\"true\""))
+    );
+    book.sheets[0].rows.push(RowMetadata {
+        row: 1,
+        hidden: true,
+        ..Default::default()
+    });
+    assert!(!format!("{:?}", contextual_records(&book, 14)).contains("Quarterly report"));
+}
+
+#[test]
+fn inference_limits_never_clip_the_underlying_values() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Report", 1, "part");
+    sheet.cells = vec![
+        string("A1", "Name"),
+        string("B1", &"X".repeat(1100)),
+        string("A2", "Line"),
+        number("B2", 10.0, "10"),
+        string("A3", "Line"),
+        number("B3", 20.0, "20"),
+    ];
+    book.sheets.push(sheet);
+    for (len, marker) in [
+        (1100, "[more labels omitted]"),
+        (4100, "[table hints unavailable]"),
+    ] {
+        book.sheets[0].cells[1] = string("B1", &"X".repeat(len));
+        let docs = contextual_records(&book, 32);
+        let last = docs.last().unwrap()["context_text"].as_str().unwrap();
+        assert!(
+            last.contains(marker) && last.contains("A3:B3\tLine\t20"),
+            "{last}"
+        );
+        assert_eq!(
+            docs.iter()
+                .map(|d| d["text"].as_str().unwrap().matches('X').count())
+                .sum::<usize>(),
+            len
+        );
+    }
+}
+
+#[test]
+fn context_keeps_parent_years_when_total_is_a_column_heading() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Years", 1, "part");
+    sheet.merges = vec![
+        MergedRange::new(range("B1:C1")),
+        MergedRange::new(range("D1:E1")),
+    ];
+    sheet.cells = vec![
+        string("A1", "구분"),
+        string("B1", "2013년"),
+        string("D1", "2014년"),
+        string("F1", "총계"),
+        string("B2", "상반기"),
+        string("C2", "하반기"),
+        string("D2", "상반기"),
+        string("E2", "하반기"),
+        string("A3", "부산"),
+        number("B3", 1., "1"),
+        number("C3", 2., "2"),
+        number("D3", 3., "3"),
+        number("E3", 4., "4"),
+        number("F3", 10., "10"),
+    ];
+    book.sheets.push(sheet);
+    let docs = contextual_records(&book, 28);
+    let last = docs.last().unwrap()["context_text"].as_str().unwrap();
+    for hint in [
+        "B1:C1=\"2013년\"",
+        "D1:E1=\"2014년\"",
+        "C2=\"하반기\"",
+        "E2=\"하반기\"",
+        "F1=\"총계\"",
+        "C3=2",
+        "E3=4",
+    ] {
+        assert!(last.contains(hint), "{last}");
+    }
+    let bytes = jsonl_with_options(
+        &book,
+        ChunkSelection {
+            sheet_id: Some("sheet"),
+            range: Some(range("E1:F3")),
+            include_hidden: false,
+            chunk_bytes: 12,
+        },
+        &Limits::default(),
+        ChunkOptions {
+            with_context: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(!std::str::from_utf8(&bytes).unwrap().contains("2014년"));
+}
+
+#[test]
+fn context_deduplicates_units_and_same_panel_repeated_headings() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Prices", 1, "part");
+    sheet.cells = vec![
+        string("A1", "Code"),
+        string("B1", "금액(원)"),
+        string("A2", "first long item"),
+        number("B2", 5., "5"),
+        string("A3", "Code"),
+        string("B3", "금액(원)"),
+        string("A4", "next"),
+        number("B4", 6., "6"),
+    ];
+    book.sheets.push(sheet);
+    let docs = contextual_records(&book, 27);
+    for r in &docs {
+        let text = r["context_text"].as_str().unwrap();
+        assert_eq!(text.matches("금액(원)").count(), 1, "{text}");
+    }
+    assert!(docs.iter().any(|r| {
+        r["context_text"]
+            .as_str()
+            .unwrap()
+            .contains("B1=\"금액(원)\"")
+    }));
+    let last = docs.last().unwrap()["context_text"].as_str().unwrap();
+    assert!(last.contains("A3:B3") && !last.contains("B1="), "{last}");
+}
+
+#[test]
+fn addresses_pin_checkmarks_and_parallel_text_quantities_without_changing_source() {
+    let mut book = workbook();
+    let mut sheet = Sheet::new("sheet", "Sales", 1, "part");
+    sheet.cells = vec![
+        string("G5", "신품"),
+        string("H5", "중고품"),
+        string("I5", "폐품"),
+        string("H6", "○"),
+        string("E7", "개"),
+        number("F7", 1., "1"),
+        string("G7", "○"),
+        string("B8", "물품"),
+        string("C8", "3개"),
+        string("D8", "5개"),
+        string("E8", "7개"),
+    ];
+    book.sheets.push(sheet);
+    let mut docs = contextual_records(&book, 512);
+    let rich = docs[0]
+        .as_object_mut()
+        .unwrap()
+        .remove("context_text")
+        .unwrap();
+    let text = rich.as_str().unwrap();
+    assert!(
+        text.contains("G7=\"○\"") && text.contains("D8=\"5개\""),
+        "{text}"
+    );
+    assert_eq!(
+        docs,
+        records(&jsonl(&book, None, None, false, 512, &Limits::default()).unwrap())
+    );
+}
+
+#[test]
+fn total_or_note_rows_without_column_evidence_do_not_become_headers() {
+    for marker in ["총계", "Note: forecast", "단위: 원"] {
+        let mut book = workbook();
+        let mut sheet = Sheet::new("sheet", "Costs", 1, "part");
+        sheet.cells = vec![
+            string("A1", marker),
+            string("B1", "Summary"),
+            string("C1", "Other"),
+            string("A2", "Name"),
+            string("B2", "Cost"),
+            string("C2", "Area"),
+            string("A3", "a"),
+            number("B3", 123., "123"),
+            string("C3", "east"),
+        ];
+        book.sheets.push(sheet);
+        let docs = contextual_records(&book, 14);
+        let row = docs.last().unwrap()["context_text"].as_str().unwrap();
+        assert!(
+            row.contains("B2=\"Cost\"") && !row.contains("B1=\"Summary\""),
+            "{row}"
+        );
     }
 }

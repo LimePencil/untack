@@ -49,6 +49,8 @@ To read saved chart data with source citations, run `untack charts workbook.xlsx
 
 To save passages from the OOXML example workbook `settlement.cell`, run `./untack chunks settlement.cell --output settlement.jsonl` on Linux or macOS. Use `.\untack.exe` in PowerShell. Untack saves the passages as JSON Lines in `settlement.jsonl` and prints a JSON receipt to standard output. After retrieving a passage, pass its sheet ID and cell range to `read --cells-only` to verify the source cells.
 
+Use `chunks --with-context` to keep sheet names, cell addresses and tentative table labels with each passage. Send `context_text` to your application and retain `text` and its source spans for verification. See [document context](docs/CLI.md#document-context).
+
 ## Documentation
 
 - [Supported formats and extraction limits](docs/CAPABILITIES.md)

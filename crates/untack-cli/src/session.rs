@@ -15,7 +15,7 @@ use std::{
 };
 use untack_core::{
     address::CellRange,
-    chunks::{ChunkPageRequest, ChunkPager, ChunkSelection},
+    chunks::{ChunkOptions, ChunkPageRequest, ChunkPager, ChunkSelection},
     extract::{ExtractOptions, SheetInventory, extract_path_with_options},
     limits::Limits,
     model::{ExtractionStatus, FileHash, Workbook},
@@ -51,6 +51,8 @@ enum Request {
         include_hidden: bool,
         #[serde(default)]
         include_pictures: bool,
+        #[serde(default)]
+        with_context: bool,
         #[serde(default = "default_chunk_bytes")]
         chunk_bytes: u64,
         max_output_bytes: Option<u64>,
@@ -223,6 +225,7 @@ fn response(
             range,
             include_hidden,
             include_pictures,
+            with_context,
             chunk_bytes,
             max_output_bytes,
         } => {
@@ -246,26 +249,25 @@ fn response(
                     ),
                 ));
             }
-            let page = if include_pictures {
-                ChunkPager::page_with_pictures
-            } else {
-                ChunkPager::page
-            };
-            let page = page(
-                chunk_pager,
-                ChunkSelection {
-                    sheet_id: sheet_id.as_deref(),
-                    range,
-                    include_hidden,
-                    chunk_bytes,
-                },
-                request,
-                &Limits {
-                    max_output_bytes,
-                    ..limits.clone()
-                },
-            )
-            .map_err(chunk_page_error)?;
+            let page = chunk_pager
+                .page_with_options(
+                    ChunkSelection {
+                        sheet_id: sheet_id.as_deref(),
+                        range,
+                        include_hidden,
+                        chunk_bytes,
+                    },
+                    request,
+                    &Limits {
+                        max_output_bytes,
+                        ..limits.clone()
+                    },
+                    ChunkOptions {
+                        include_pictures,
+                        with_context,
+                    },
+                )
+                .map_err(chunk_page_error)?;
             return Ok((
                 page.bytes,
                 page.response_status == ResponseStatus::Truncated,

@@ -43,7 +43,7 @@ Every command takes `FILE`, accepts `--limits FILE`, and supports `--help`. Top-
 
 | Command | Flags (defaults where applicable) |
 | --- | --- |
-| `chunks` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range RANGE` (requires a sheet), `--exclude-hidden`, `--include-pictures`, `--chunk-bytes 2048`, `--output PATH`, `--page-size N`, `--continuation TOKEN`, `--expected-file-hash HASH`, `--max-output-bytes 8388608` |
+| `chunks` | `--sheet NAME_OR_ID` or `--sheet-id ID`, `--range RANGE` (requires a sheet), `--exclude-hidden`, `--include-pictures`, `--with-context`, `--chunk-bytes 2048`, `--output PATH`, `--page-size N`, `--continuation TOKEN`, `--expected-file-hash HASH`, `--max-output-bytes 8388608` |
 | `sheets` | `--exclude-hidden`, `--name-contains TEXT`, `--expected-file-hash SHA256`, `--page-size COUNT`, `--continuation TOKEN` (requires `--page-size`), `--max-output-bytes 65536` |
 | `images` | `--sheet NAME_OR_ID` or `--sheet-id ID`, repeatable `--image ID`, `--expected-file-hash HASH`, `--output-dir DIR`, `--exclude-hidden`, `--max-output-bytes 1048576` |
 | `charts` | Common query flags; optional `--sheet NAME_OR_ID` or `--sheet-id ID` |
@@ -96,7 +96,7 @@ For lexical search by worksheet name, add `sheet_name` to the text you index.
 Keep the original `text` for citation spans. Sheet names helped distinguish
 similar labels across sheets in the [lexical retrieval evaluation](RETRIEVAL.md).
 
-`--chunk-bytes` limits the UTF-8 text sent to the embedder. The document's
+`--chunk-bytes` limits decoded UTF-8 bytes in `text`. The document's
 `--max-output-bytes` also counts JSON metadata, escaping and newlines.
 Cells use tabs within rows and newlines between rows. Each `cells[].text_bytes`
 pair gives the start and exclusive end byte in decoded UTF-8 text. When a
@@ -118,6 +118,41 @@ Picture records carry an image ID and the saved anchor when available. Use
 `untack images FILE --image ID` to find the stored picture. A range selection
 includes only pictures with intersecting anchors. `--exclude-hidden` also
 omits hidden pictures and pictures anchored entirely in hidden cells.
+
+### Document context
+
+```bash
+untack chunks fixtures/synthetic/agent-tables.cell --with-context --exclude-hidden --chunk-bytes 72
+```
+
+This option adds `context_text` to each JSON Lines record or page item. It
+uses the workbook alone. Use this field on its own as model input. Retain
+the original JSON for verification. The default output, record boundaries,
+`text` and all offsets into it stay unchanged. Session requests accept
+`"with_context":true`. The Rust API accepts `ChunkOptions` through
+`chunks::jsonl_with_options` and `ChunkPager::page_with_options`.
+
+- Each contiguous row run normally starts with its A1 address or range.
+  A gap starts a new run. For checkmarks, runs of three or more quantity-like
+  strings and tables with repeated column names in a header tier, a multi-cell
+  run uses `address=value` pairs to disambiguate the columns. Tabs separate
+  values. Quoting distinguishes numeric-looking strings and escapes embedded delimiters. A fragment has a half-open byte
+  interval in its original rendered value. Repeated labels, cached results,
+  errors, hidden data and partial extraction carry explicit markers.
+- `table?` marks inferred context. Title, unit, column and note labels cite
+  their original coordinates. Merged labels can cite a range. A local label
+  may appear by address alone. A matching repeated header in the same panel
+  can supply the label locally. A unit in a column name stays with that column.
+  Hints respect the selected range, omit hidden labels and skip labels from other detected panels. With conflicting units,
+  verify their scope in the original workbook before doing arithmetic.
+- Inference can miss tables. `[table hints unavailable]` signals that discovery
+  could not finish. The extra label allowance is the byte length of `text`
+  clamped to 1024–4096. `[more labels omitted]` marks a limit reached between
+  labels. Both cases retain the rendered values. `--max-output-bytes` counts
+  the entire serialized output, including context. Budget tokens separately
+  in your application. Keep the same context option when resuming a page.
+  Restart older `--with-context` continuations after upgrading to this format.
+  Plain chunk cursors are unaffected by the context change.
 
 ### Resume an index in bounded pages
 
@@ -145,7 +180,7 @@ leaves stdout empty. Increase the output limit to retry with the same token.
 
 A continuation requires `--page-size`. Both flags are incompatible with
 `--output`. Keep the same workbook bytes, sheet, range, hidden policy, picture
-option, and chunk size when you resume. Use the same Untack build for every page in an indexing
+option, context option, and chunk size when you resume. Use the same Untack build for every page in an indexing
 run. You can change the page size or output byte limit, and you can add
 `--expected-file-hash` with the previous page's `file_hash`. Each invocation extracts
 the workbook again. To reuse one extracted workbook, send chunk page requests in
@@ -848,7 +883,7 @@ request. These requests get a chunk page and read a cell in the same snapshot.
 `chunks` requires a positive `page_size` up to the configured `max_response_items`.
 To select one sheet, send its exact `sheet_id` from `sheets` or a chunk record.
 A `range` requires `sheet_id`. `include_hidden` defaults to `true`,
-`include_pictures` defaults to `false`, and `chunk_bytes` defaults to 2048.
+`include_pictures` and `with_context` default to `false`, and `chunk_bytes` defaults to 2048.
 `max_output_bytes` defaults to the configured
 output ceiling. It counts the complete page, including its trailing newline.
 Optional `expected_file_hash` checks the snapshot's original workbook hash.
@@ -857,7 +892,7 @@ later requests.
 
 Index the `records` in order. If `continuation` is null, the selection is complete.
 Otherwise, send the string with the next `chunks` request. Keep the same workbook
-bytes, `sheet_id`, `range`, `include_hidden`, `include_pictures`, and `chunk_bytes`. You can change
+bytes, `sheet_id`, `range`, `include_hidden`, `include_pictures`, `with_context`, and `chunk_bytes`. You can change
 `page_size` or `max_output_bytes` between requests. The response envelope and
 continuations work the same way as in [one-shot pages](#resume-an-index-in-bounded-pages).
 A session can reuse the preceding page's row start, including when that page

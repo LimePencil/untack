@@ -1850,3 +1850,37 @@ fn ranged_find_preserves_sparse_formula_and_visibility_evidence() {
         assert!(String::from_utf8_lossy(&error.stderr).contains("invalid_arguments"));
     }
 }
+
+#[test]
+fn context_session_pages_match_the_original_json_lines() {
+    let path = synthetic("agent-tables");
+    let full = chunk_page(&path, &["--with-context", "--chunk-bytes", "72"]);
+    assert_eq!(full.status.code(), Some(0));
+    let expected: Vec<Value> = std::str::from_utf8(&full.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let first = chunk_page(
+        &path,
+        &["--with-context", "--chunk-bytes", "72", "--page-size", "2"],
+    );
+    let page: Value = serde_json::from_slice(&first.stdout).unwrap();
+    let mut req = json!({"operation":"chunks","with_context":true,"chunk_bytes":72,"page_size":2});
+    let start = req.to_string();
+    req["continuation"] = page["continuation"].clone();
+    req["page_size"] = json!(1000);
+    let result = session_at(&path, format!("{start}\n{req}\n").as_bytes(), &[]);
+    assert_eq!(result.status.code(), Some(2));
+    let pages: Vec<Value> = std::str::from_utf8(&result.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(pages[0], page);
+    let joined: Vec<Value> = pages
+        .iter()
+        .flat_map(|p| p["records"].as_array().unwrap().iter().cloned())
+        .collect();
+    assert_eq!(joined, expected);
+}
