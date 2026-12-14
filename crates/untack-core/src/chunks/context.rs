@@ -18,6 +18,8 @@ pub(super) struct SheetContext {
 struct Table {
     bounds: CellRange,
     labels: Vec<Label>,
+    vertical: Vec<Label>,
+    ordered_merges: bool,
     conflicting_units: bool,
     ambiguous_columns: bool,
     header_rows: BTreeSet<u32>,
@@ -308,7 +310,11 @@ fn add_vertical_merges(
             };
             remaining = left;
             table.merge_anchors.insert(range.start());
-            table.labels.push(Label {
+            if let Some(last) = table.vertical.last() {
+                table.ordered_merges &= last.range.start().row() <= range.start().row()
+                    && last.range.end().row() <= range.end().row();
+            }
+            table.vertical.push(Label {
                 role: "merge",
                 range,
                 spans_columns: false,
@@ -445,6 +451,8 @@ impl Table {
             ambiguous_columns,
             header_rows,
             labels,
+            vertical: Vec::new(),
+            ordered_merges: true,
             repeats,
             conflicting_units: table.conflicting_units && visible_units > 1,
         })
@@ -502,7 +510,18 @@ impl Table {
             .collect();
         let mut started = false;
         let mut previous = "";
-        for label in &self.labels {
+        // Vertical labels follow the other labels in original cell order.
+        // Only bisect when both endpoints are monotone. Nested spans and
+        // reordered cells retain the full ordered scan and exact row check.
+        let mut vertical = self.vertical.as_slice();
+        if self.ordered_merges && !vertical.is_empty() {
+            let first = *rows.first().unwrap();
+            let last = *rows.last().unwrap();
+            let start = vertical.partition_point(|l| l.range.end().row() < first);
+            let end = vertical.partition_point(|l| l.range.start().row() <= last);
+            vertical = &vertical[start..end];
+        }
+        for label in self.labels.iter().chain(vertical) {
             let start = label.range.start();
             if label.role == "merge"
                 && rows

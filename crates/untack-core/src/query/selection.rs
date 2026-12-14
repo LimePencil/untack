@@ -141,6 +141,38 @@ impl<'a> OrderedCells<'a> {
         };
         stored.iter().chain(reordered.iter().copied())
     }
+
+    // A find neighborhood spans at most 21 rows. Seek directly to the
+    // requested columns in each row, including equal-address records.
+    pub(super) fn neighbors(
+        &self,
+        anchor: CellAddress,
+        radius: u32,
+    ) -> impl Iterator<Item = &'a Cell> + '_ {
+        let first = anchor.row().saturating_sub(radius).max(1);
+        let last = (anchor.row() + radius).min(MAX_ROWS);
+        let left = anchor.column().saturating_sub(radius);
+        let right = anchor.column() + radius;
+        let rows = if radius == 0 { 0..0 } else { first..last + 1 };
+        rows.flat_map(move |row| {
+            let (stored, reordered): (&'a [Cell], &[&'a Cell]) = match self {
+                Self::Stored(cells) => (row_segment(cells, row, left, right), &[]),
+                Self::Reordered(cells) => (&[], row_segment(cells, row, left, right)),
+            };
+            stored.iter().chain(reordered.iter().copied())
+        })
+        .filter(move |cell| cell.address != anchor)
+    }
+}
+
+fn row_segment<T: Borrow<Cell>>(cells: &[T], row: u32, left: u32, right: u32) -> &[T] {
+    let key = |cell: &T| {
+        let at = cell.borrow().address;
+        (at.row(), at.column())
+    };
+    let start = cells.partition_point(|cell| key(cell) < (row, left));
+    let end = cells.partition_point(|cell| key(cell) <= (row, right));
+    &cells[start..end]
 }
 
 fn ordered_row_slice<T: Borrow<Cell>>(cells: &[T], rows: Option<RangeInclusive<u32>>) -> &[T] {

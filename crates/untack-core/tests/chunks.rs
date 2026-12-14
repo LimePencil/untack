@@ -1971,3 +1971,76 @@ fn total_or_note_rows_without_column_evidence_do_not_become_headers() {
         );
     }
 }
+
+#[test]
+fn context_pages_match_fresh_discovery_across_selections_and_merge_orders() {
+    let mut book = workbook();
+    for (id, heading) in [("first", "Region"), ("second", "Team")] {
+        let mut sheet = Sheet::new(id, id, 1, "part");
+        sheet.cells = vec![
+            string("A1", heading),
+            string("B1", "Type"),
+            string("C1", "Count"),
+            string("A2", "North"),
+            number("C2", 2., "2"),
+            string("B3", "Local"),
+            number("C3", 3., "3"),
+            number("C4", 4., "4"),
+            number("C5", 5., "5"),
+            string("A6", "South"),
+            number("C6", 6., "6"),
+            number("C7", 7., "7"),
+        ];
+        sheet.merges = ["A2:A5", "B3:B4", "A6:A7"]
+            .map(|r| MergedRange::new(range(r)))
+            .to_vec();
+        sheet.rows.push(RowMetadata {
+            row: 2,
+            hidden: true,
+            ..Default::default()
+        });
+        if id == "second" {
+            sheet.cells.reverse();
+        }
+        book.sheets.push(sheet);
+    }
+    let limits = Limits::default();
+    let options = ChunkOptions {
+        with_context: true,
+        ..Default::default()
+    };
+    let mut pager = ChunkPager::new(&book);
+    for (id, bounds, include_hidden, chunk_bytes) in [
+        ("first", None, true, 9),
+        ("first", Some(range("A3:C7")), true, 9),
+        ("first", None, false, 9),
+        ("second", None, false, 9),
+        ("second", None, true, 16),
+    ] {
+        let selection = ChunkSelection {
+            sheet_id: Some(id),
+            range: bounds,
+            include_hidden,
+            chunk_bytes,
+        };
+        let mut token = None::<String>;
+        loop {
+            let request = ChunkPageRequest {
+                page_size: NonZeroU64::MIN,
+                continuation: token.as_deref(),
+            };
+            let expected = ChunkPager::new(&book)
+                .page_with_options(selection, request, &limits, options)
+                .unwrap();
+            let actual = pager
+                .page_with_options(selection, request, &limits, options)
+                .unwrap();
+            assert_eq!(actual.bytes, expected.bytes);
+            let body: Value = serde_json::from_slice(&actual.bytes).unwrap();
+            token = body["continuation"].as_str().map(str::to_owned);
+            if token.is_none() {
+                break;
+            }
+        }
+    }
+}

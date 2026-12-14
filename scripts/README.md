@@ -61,6 +61,36 @@ Select an input that produces enough pages to exercise the behavior under test.
 The Linux benchmark uses GNU time for process CPU and peak RSS. It warms up
 both builds, alternates run order, and records every sample plus the median.
 
+For larger reproducible cases, generate local workbooks and first requests.
+Set `BASE` and `NEW` to the two release executables.
+
+```bash
+python3 scripts/generate_paging_inputs.py --output data/paging
+for request in context plain read wide; do
+  input=dense
+  if [ "$request" = wide ]; then input=wide; fi
+  python3 scripts/benchmark_paged_session.py --baseline "$BASE" --candidate "$NEW" \
+    --input "data/paging/$input.xlsx" --request "data/paging/$request.json" \
+    --repetitions 3 > "data/paging/$request-results.json"
+done
+```
+
+The dense sheet has 5,000 data rows and 16 columns. Compare contextual and
+plain chunks, then read one column in ten-cell pages. The wide search matches
+all 24,000 cells with a zero context radius. To exercise one-shot rendering
+of 16,000 vertical merges, use the generated output limit for both builds.
+Both commands should exit successfully and produce identical, nonempty JSON
+Lines output. Increase the chunk size to 512 to test fewer records.
+
+```bash
+"$NEW" chunks data/paging/groups.xlsx --with-context --chunk-bytes 32 \
+  --limits data/paging/limits.json --max-output-bytes 64000000 > data/paging/new.jsonl &&
+"$BASE" chunks data/paging/groups.xlsx --with-context --chunk-bytes 32 \
+  --limits data/paging/limits.json --max-output-bytes 64000000 > data/paging/base.jsonl &&
+test -s data/paging/base.jsonl &&
+cmp data/paging/base.jsonl data/paging/new.jsonl
+```
+
 ### Validate a packaged release
 
 Extract a native archive that matches the current checkout's Cargo build
