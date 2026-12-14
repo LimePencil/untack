@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    address::{CellAddress, CellRange, MAX_COLUMNS},
+    address::{CellRange, MAX_COLUMNS},
     annotations::{self, Annotation, AnnotationSelection},
     date_display::{EXCEL_1900_SERIAL_60, cell_calendar_date},
     export::saved_scalar,
@@ -431,10 +431,6 @@ impl Serialize for MatchFields {
     }
 }
 
-fn nearby(anchor: CellAddress, cell: CellAddress, radius: u32) -> bool {
-    anchor.row().abs_diff(cell.row()) <= radius && anchor.column().abs_diff(cell.column()) <= radius
-}
-
 /// Literal search of typed stored values/saved results and optionally original
 /// formula text or separately labeled derived expressions. Numbers use their raw spelling, without numeric
 /// normalization or f64 rounding. Saved formula caches are never recomputed.
@@ -775,18 +771,10 @@ fn add_match(
 ) -> Result<(), QueryError> {
     let workbook = page.workbook;
     page.add_lazy("match", cell_source(workbook, sheet, cell), || {
-        let mut min_row = cell.address.row().saturating_sub(radius);
-        let mut max_row = cell.address.row().saturating_add(radius);
-        if let Some(range) = range {
-            min_row = min_row.max(range.start().row());
-            max_row = max_row.min(range.end().row());
-        }
         let context: Vec<_> = cells
-            .iter(Some(min_row..=max_row))
+            .neighbors(cell.address, radius)
             .filter(|other| {
-                other.address != cell.address
-                    && nearby(cell.address, other.address, radius)
-                    && range.is_none_or(|range| range.contains(other.address))
+                range.is_none_or(|range| range.contains(other.address))
                     && visibility.address_visible(other.address)
             })
             .map(|other| {
@@ -1079,11 +1067,79 @@ pub fn read_by_sheet_id(
     )
 }
 
+#[derive(Default)]
+struct ReadCache<'a> {
+    sheets: SheetQueryCache<'a>,
+    selection: Option<ReadIndex<'a>>,
+}
+
+// Prefix counts for one immutable selection. Every block covers stored
+// records (including duplicates), never the potentially huge A1 rectangle.
+struct ReadIndex<'a> {
+    sheet: &'a Sheet,
+    range: CellRange,
+    include_hidden: bool,
+    stride: usize,
+    before: Vec<usize>,
+    total: usize,
+}
+
+impl<'a> ReadIndex<'a> {
+    fn new(sheet: &'a Sheet, request: &ReadRequest) -> Self {
+        // At most 16,384 counters, even with custom extraction limits.
+        let stride = sheet.cells.len().div_ceil(16_384).max(256);
+        Self {
+            sheet,
+            range: request.range,
+            include_hidden: request.options.include_hidden,
+            stride,
+            before: Vec::new(),
+            total: 0,
+        }
+    }
+
+    fn matches(&self, sheet: &Sheet, request: &ReadRequest) -> bool {
+        std::ptr::eq(self.sheet, sheet)
+            && self.range == request.range
+            && self.include_hidden == request.options.include_hidden
+    }
+
+    fn add_page<'c>(
+        &self,
+        page: &mut Page<'_>,
+        cells: impl Iterator<Item = &'c Cell>,
+        visibility: &VisibilityIndex,
+    ) -> Result<(), QueryError> {
+        // Metadata follows the exact selected cell count.
+        if page.start >= self.total as u64 {
+            page.skip_unrequested_records(self.total, 1)?;
+            return Ok(());
+        }
+        // Block zero starts at zero. Choosing the last tie skips empty blocks.
+        let block = self.before.partition_point(|&n| n as u64 <= page.start) - 1;
+        page.skip_unrequested_records(self.before[block], 1)?;
+        for cell in cells.skip(block * self.stride) {
+            page.check_time()?;
+            if !self.range.contains(cell.address) || !visibility.address_visible(cell.address) {
+                continue;
+            }
+            page.add("cell", cell_source(page.workbook, self.sheet, cell), cell)?;
+            if page.count >= page.start {
+                let remaining = self.total - page.count as usize;
+                if remaining == 0 || page.skip_unrequested_records(remaining, 1)? != 0 {
+                    break;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Read ranges repeatedly from an immutable workbook, reusing cell order,
-/// visibility lookups, and extension ownership for the selected sheet.
+/// visibility lookups, extension ownership, and the last filtered range index.
 pub struct RangeReader<'a> {
     workbook: &'a Workbook,
-    cache: SheetQueryCache<'a>,
+    cache: ReadCache<'a>,
     extension_index: ExtensionIndex,
     include_charts: bool,
 }
@@ -1098,7 +1154,7 @@ impl<'a> RangeReader<'a> {
     pub fn new_with_options(workbook: &'a Workbook, options: ExtractOptions) -> Self {
         Self {
             workbook,
-            cache: SheetQueryCache::default(),
+            cache: ReadCache::default(),
             extension_index: ExtensionIndex::default(),
             include_charts: options.include_charts,
         }
@@ -1184,11 +1240,15 @@ fn read_selected<'a>(
     binding: ReadBinding<'_>,
     limits: &Limits,
     selector: SheetSelector<'_>,
-    cache: Option<&mut SheetQueryCache<'a>>,
+    cache: Option<&mut ReadCache<'a>>,
     omitted: Option<&BTreeMap<u32, u64>>,
     extension_records: ExtensionRecords<'_>,
 ) -> Result<QueryResponse, QueryError> {
     let request = binding.request;
+    let (cache, index) = match cache {
+        Some(cache) => (Some(&mut cache.sheets), Some(&mut cache.selection)),
+        None => (None, None),
+    };
     let selected = selector.resolve(workbook);
     // OOXML cells always have explicit rows, so only metadata can change item offsets.
     let default_hidden_rows = !request.options.include_hidden
@@ -1248,12 +1308,26 @@ fn read_selected<'a>(
                 break;
             }
         }
+    } else if let Some(index) = index.as_deref().and_then(Option::as_ref)
+        && index.matches(sheet, request)
+    {
+        index.add_page(&mut page, selected_cells, visibility)?;
     } else {
-        for cell in selected_cells {
+        let mut pending = index.as_ref().map(|_| ReadIndex::new(sheet, request));
+        for (offset, cell) in selected_cells.enumerate() {
             page.check_time()?;
+            if let Some(index) = &mut pending
+                && offset % index.stride == 0
+            {
+                index.before.push(page.count as usize);
+            }
             if request.range.contains(cell.address) && visibility.address_visible(cell.address) {
                 page.add("cell", cell_source(workbook, sheet, cell), cell)?;
             }
+        }
+        if let (Some(slot), Some(mut pending)) = (index, pending) {
+            pending.total = page.count as usize;
+            *slot = Some(pending);
         }
     }
     if request.cells_only {

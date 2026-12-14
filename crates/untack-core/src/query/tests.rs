@@ -1887,3 +1887,96 @@ fn annotation_find_preserves_anchors_and_excludes_fully_hidden_evidence() {
         Some("D1:E3".parse().unwrap())
     );
 }
+
+#[test]
+fn range_index_skips_empty_blocks_and_preserves_metadata_and_visibility() {
+    let mut book = workbook();
+    let sheet = &mut book.sheets[0];
+    sheet.cells = (1..=1400)
+        .rev()
+        .map(|row| cell(&format!("A{row}"), "excluded"))
+        .collect();
+    for row in [1, 2, 3, 255, 256, 899, 900, 1400] {
+        sheet.cells.push(cell(&format!("B{row}"), "selected"));
+    }
+    sheet.rows.push(RowMetadata {
+        row: 899,
+        hidden: true,
+        ..Default::default()
+    });
+    let mut other = Sheet::new("sheet:2", "Other", 1, "other.xml");
+    other.cells.push(cell("B3", "second sheet"));
+    book.sheets.push(other);
+    let mut reader = RangeReader::new(&book);
+    let limits = Limits::default();
+    for (id, bounds, include_hidden, cells_only) in [
+        ("sheet:1", "B1:B1400", true, true),
+        ("sheet:1", "B1:B1400", false, true),
+        ("sheet:1", "B1:B1400", false, false),
+        ("sheet:2", "B1:B1400", false, false),
+        ("sheet:1", "C1:C1400", false, false),
+        ("sheet:1", "B200:B1100", false, false),
+    ] {
+        let mut request = ReadRequest {
+            sheet: id.into(),
+            range: bounds.parse().unwrap(),
+            cells_only,
+            options: QueryOptions {
+                page_size: 2,
+                include_hidden,
+                ..Default::default()
+            },
+        };
+        loop {
+            let expected = read_by_sheet_id(&book, &request, &limits).unwrap();
+            let actual = reader.read_by_sheet_id(&request, &limits).unwrap();
+            assert_eq!(
+                serde_json::to_vec(&actual).unwrap(),
+                serde_json::to_vec(&expected).unwrap()
+            );
+            if expected.continuation.is_none() {
+                break;
+            }
+            request.options.continuation = expected.continuation;
+        }
+    }
+}
+
+#[test]
+fn neighbor_seeks_match_ordered_scan_at_edges_and_duplicate_addresses() {
+    let mut cells: Vec<_> = [
+        "A1",
+        "B1",
+        "A2",
+        "B2",
+        "B2",
+        "D2",
+        "XFC1048576",
+        "XFD1048576",
+    ]
+    .into_iter()
+    .map(|address| cell(address, address))
+    .collect();
+    for _ in 0..2 {
+        let ordered = OrderedCells::new(&cells);
+        for anchor in cells.iter().map(|cell| cell.address) {
+            for radius in [0, 1, 10] {
+                let expected: Vec<_> = ordered
+                    .iter(None)
+                    .filter(|cell| {
+                        cell.address != anchor
+                            && cell.address.row().abs_diff(anchor.row()) <= radius
+                            && cell.address.column().abs_diff(anchor.column()) <= radius
+                    })
+                    .map(std::ptr::from_ref)
+                    .collect();
+                let actual: Vec<_> = ordered
+                    .neighbors(anchor, radius)
+                    .map(std::ptr::from_ref)
+                    .collect();
+                assert_eq!(actual, expected);
+            }
+        }
+        cells.reverse();
+    }
+}
