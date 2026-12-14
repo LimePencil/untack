@@ -100,9 +100,24 @@ pub struct ChunkPage {
 /// Page an immutable workbook, reusing sheet indexes and a verified row start.
 pub struct ChunkPager<'w> {
     workbook: &'w Workbook,
-    cache: Option<SheetQueryCache<'w>>,
+    cache: Option<ChunkCache<'w>>,
     bookmark: Option<RowBookmark>,
     include_charts: bool,
+}
+
+#[derive(Default)]
+struct ChunkCache<'w> {
+    sheets: SheetQueryCache<'w>,
+    // Keep only one sheet's hints. Chunk boundaries, pictures and page budgets
+    // affect rendering, but not table discovery on the immutable workbook.
+    context: Option<CachedContext<'w>>,
+}
+
+struct CachedContext<'w> {
+    sheet: &'w Sheet,
+    range: Option<CellRange>,
+    include_hidden: bool,
+    hints: context::SheetContext,
 }
 
 impl<'w> ChunkPager<'w> {
@@ -115,7 +130,7 @@ impl<'w> ChunkPager<'w> {
     pub fn new_with_options(workbook: &'w Workbook, options: ExtractOptions) -> Self {
         Self {
             workbook,
-            cache: Some(SheetQueryCache::default()),
+            cache: Some(ChunkCache::default()),
             bookmark: None,
             include_charts: options.include_charts,
         }
@@ -321,7 +336,7 @@ fn emit<'w>(
     resume: Option<RowStart>,
     output: &mut Output<'_>,
     options: ChunkOptions,
-    mut cache: Option<&mut SheetQueryCache<'w>>,
+    mut cache: Option<&mut ChunkCache<'w>>,
 ) -> Result<(), EmitError> {
     for (sheet_index, sheet) in ordered_sheets(workbook)
         .into_iter()
@@ -358,7 +373,7 @@ fn write_sheet<'w>(
     resume_row: Option<u32>,
     output: &mut Output<'_>,
     options: ChunkOptions,
-    cache: Option<&mut SheetQueryCache<'w>>,
+    cache: Option<&mut ChunkCache<'w>>,
 ) -> Result<(), EmitError> {
     let ChunkSelection {
         range,
@@ -369,12 +384,18 @@ fn write_sheet<'w>(
     let chunk_bytes = usize::try_from(chunk_bytes).unwrap_or(usize::MAX);
     let uncached_cells;
     let uncached_visibility;
-    let (stored, visibility) = match cache {
-        Some(cache) => cache.ordered_with_visibility(sheet, || output.check_time())?,
+    let mut local_context = None;
+    let (stored, visibility, context_slot) = match cache {
+        Some(cache) => {
+            let (cells, visibility) = cache
+                .sheets
+                .ordered_with_visibility(sheet, || output.check_time())?;
+            (cells, visibility, &mut cache.context)
+        }
         None => {
             uncached_visibility = VisibilityIndex::from_sheet(sheet, || output.check_time())?;
             uncached_cells = OrderedCells::new(&sheet.cells);
-            (&uncached_cells, &uncached_visibility)
+            (&uncached_cells, &uncached_visibility, &mut local_context)
         }
     };
     let selection = AnnotationSelection {
@@ -388,9 +409,23 @@ fn write_sheet<'w>(
         None => annotation_rows.clone(),
     };
     let source = SheetSource::new(workbook, sheet, options.with_context);
-    let context = options
-        .with_context
-        .then(|| context::SheetContext::new(workbook, sheet, &selection, stored));
+    let context = options.with_context.then(|| {
+        if context_slot.as_ref().is_some_and(|cached| {
+            !std::ptr::eq(cached.sheet, sheet)
+                || cached.range != range
+                || cached.include_hidden != include_hidden
+        }) {
+            *context_slot = None;
+        }
+        &context_slot
+            .get_or_insert_with(|| CachedContext {
+                sheet,
+                range,
+                include_hidden,
+                hints: context::SheetContext::new(workbook, sheet, &selection, stored),
+            })
+            .hints
+    });
     output.check_time()?;
     let mut chunk = SheetChunks {
         context,
@@ -503,7 +538,7 @@ struct SheetChunks<'a, 'o, 'l> {
     chunk_bytes: usize,
     text: String,
     cells: Vec<Span<'a>>,
-    context: Option<context::SheetContext>,
+    context: Option<&'o context::SheetContext>,
     text_len: usize,
     last_address: Option<CellAddress>,
     output: &'o mut Output<'l>,
@@ -619,7 +654,6 @@ impl<'a> SheetChunks<'a, '_, '_> {
             cells: &self.cells,
             context_text: self
                 .context
-                .as_ref()
                 .filter(|_| !self.cells.is_empty())
                 .map(|ctx| ctx.render(self.source, &self.cells, &self.text)),
         })?;
