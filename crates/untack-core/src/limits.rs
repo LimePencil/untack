@@ -75,6 +75,7 @@ impl Default for Limits {
 
 impl Limits {
     /// Check a counted resource without overflow-prone subtraction.
+    #[inline]
     pub fn check(resource: &str, actual: u64, limit: u64) -> Result<(), LimitError> {
         if actual > limit {
             Err(LimitError::new(resource, limit, actual))
