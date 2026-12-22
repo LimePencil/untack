@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## [0.1.9] (2026-12-22)
+
 - Add optional `chunks --with-context` for sheet and table labels alongside unchanged cell citations.
 - Cite percentage displays, explicit units, currency symbols, display scales
   and simple saved SUM ranges in chunk context. Flag unknown cache freshness
@@ -13,7 +15,12 @@
   where the covered column has no stored cells.
   Cite sparse column headings and values on separate lines. Keep merged
   labels and title units with their sources.
-  Restart existing contextual pages after upgrading. Plain chunk cursors are unchanged.
+- Reuse table context and range indexes across session pages. Limit searches
+  for nearby cells to the requested columns and skip them at radius zero.
+- Run export audits and fixture checks on Windows.
+
+If you used a development build with `--with-context`, restart contextual
+pagination after upgrading. Plain chunk cursors are unchanged.
 
 ## [0.1.8] (2026-12-09)
 
