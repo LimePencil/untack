@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFile, mkdtemp, open, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -48,6 +48,10 @@ async function cli(args) {
 }
 
 try {
+  for (const [name, limit] of [['untack.wasm', 4 * 1024 * 1024], ['untack_markdown.wasm', 2304 * 1024]]) {
+    const { size } = await stat(join(folder, name));
+    assert.ok(size <= limit, `${name} is ${size} bytes, over the ${limit} byte release budget`);
+  }
   const release = await cli(['--version']);
   assert.equal(release.status, 0);
   assert.equal(release.stdout.trim(), `untack ${version}`);

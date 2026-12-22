@@ -18,6 +18,7 @@ def main():
     flags = [
         f"--remap-path-prefix={ROOT}=/untack",
         f"--remap-path-prefix={cargo_home}=/cargo",
+        "-Clink-arg=--compress-relocations",
     ]
     command = ["cargo", "build", "--locked", "--release", "--target", "wasm32-wasip1",
                "-p", "untack-cli", "-p", "untack-wasm"]
@@ -25,6 +26,10 @@ def main():
         command.append("--offline")
     subprocess.run(command, cwd=ROOT, env={
         **os.environ,
+        "CARGO_PROFILE_RELEASE_OPT_LEVEL": "z",
+        "CARGO_PROFILE_RELEASE_LTO": "fat",
+        "CARGO_PROFILE_RELEASE_CODEGEN_UNITS": "1",
+        "CARGO_PROFILE_RELEASE_PANIC": "abort",
         "CARGO_HOME": str(cargo_home),
         "CARGO_ENCODED_RUSTFLAGS": "\x1f".join(flags),
     }, check=True)
