@@ -112,6 +112,13 @@ The completed 2026-10-19 feature evaluation is summarized in [CURRENT_AGENT_EVAL
 
 The [legacy expansion report](LEGACY_EXPANSION.md) covers 284 additional originals and a non-workbook sidecar. Use `--manifest fixtures/legacy_expansion.json` with `scripts/acquire_fixtures.py` to check or fetch pinned inputs; supporting PDF inputs are included. Publisher session cookies are kept only for one download. Run `scripts/evaluate_legacy_corpus.py --binary target/release/untack --output data/legacy-expansion-recheck` with the research Python to compare all originals with the separate record decoder and verify original token/cache bytes. `scripts/verify_legacy_expansion_pdf.py` checks the separately transcribed PDF values. These expanded checks are explicit and are not silently added to the original four-file private gate.
 
+## Build WASI modules
+
+Run `python3 scripts/build_wasm.py` with the pinned Rust toolchain and the
+`wasm32-wasip1` target. The script optimizes the CLI and reactor for size with
+fat LTO, one code generation unit, and compressed relocations. Native builds
+keep their Cargo profile.
+
 ## Prepare release archives
 
 Run **Release builds** from the GitHub Actions tab using the branch or commit
