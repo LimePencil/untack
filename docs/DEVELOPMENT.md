@@ -128,10 +128,14 @@ Optional flags control the output under `target/wasm32-wasip1/release/`
   CLI password handling and its dependencies out of the reactor build.
   The Rust library's default `encryption` feature and the CLI retain password
   support. The reactor still reports encrypted workbooks to callers.
+- `--reader binary` or `--reader xml` builds a single reader without the CLI.
+  These builds write `untack_binary.wasm` or `untack_xml.wasm` alongside the
+  general module. Each accepts `--brotli` and `--wasm-opt`. Both readers share a
+  Cargo cache under `target/readers/` so that neither replaces the general module.
 - `--wasm-opt` runs Binaryen's `wasm-opt` (tested with version 120) on both
   binaries. Use the files in `optimized/` when packaging the smallest raw WASM.
-- `--brotli` uses Node.js to write `untack_markdown.wasm.br` alongside the
-  reactor. When both flags are present the compressed file is in `optimized/`.
+- `--brotli` uses Node.js to write a `.wasm.br` file alongside the reactor.
+  With `--wasm-opt`, the compressed file is in `optimized/`.
   Compare compressed sizes separately. Binaryen can increase the compressed size.
 
 For a compressed Node.js installation, copy the `.br` file and both `.mjs`
@@ -139,6 +143,16 @@ files from `crates/untack-wasm/` into the same directory. Include the license
 notices with your distribution. The loaders prefer a raw reactor if present.
 Markdown, workbook and spreadsheet readers share the compiled module and
 create a new WASI instance for each workbook.
+
+To compare the [optional readers](WASM.md#load-a-reader-by-file-contents) with
+the general reactor, build all three and run the integration check.
+
+```sh
+python3 scripts/build_wasm.py --reactor-only
+python3 scripts/build_wasm.py --reader binary
+python3 scripts/build_wasm.py --reader xml
+node scripts/check_wasm_readers.mjs "${CARGO_TARGET_DIR:-target}/wasm32-wasip1/release"
+```
 
 ## Prepare release archives
 

@@ -4,6 +4,7 @@
 import argparse
 import os
 from pathlib import Path
+import shutil
 import subprocess
 
 
@@ -19,6 +20,8 @@ def main():
                         help="Also compress the Node.js reactor using Node's Brotli encoder")
     parser.add_argument("--reactor-only", action="store_true",
                         help="Build only the multi-format Node.js module without CLI dependencies")
+    parser.add_argument("--reader", choices=("binary", "xml"),
+                        help="Build only the reactor for the chosen spreadsheet reader")
     args = parser.parse_args()
     cargo_home = (ROOT / Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo")).resolve()
     flags = [
@@ -28,8 +31,15 @@ def main():
     ]
     command = ["cargo", "build", "--locked", "--release", "--target", "wasm32-wasip1",
                "-p", "untack-wasm"]
-    binaries = ["untack_markdown.wasm"]
-    if not args.reactor_only:
+    target = ROOT / os.environ.get("CARGO_TARGET_DIR", "target")
+    release = target / "wasm32-wasip1" / "release"
+    reactor = f"untack_{args.reader or 'markdown'}.wasm"
+    binaries = [reactor]
+    if args.reader:
+        reader_target = target / "readers"
+        command.extend(["--target-dir", str(reader_target), "--features",
+                        f"untack-wasm/{args.reader}-reader"])
+    elif not args.reactor_only:
         command.extend(["-p", "untack-cli"])
         binaries.append("untack.wasm")
     if args.offline:
@@ -44,8 +54,12 @@ def main():
         "CARGO_ENCODED_RUSTFLAGS": "\x1f".join(flags),
     }, check=True)
 
-    target = ROOT / os.environ.get("CARGO_TARGET_DIR", "target")
-    release = target / "wasm32-wasip1" / "release"
+    if args.reader:
+        release.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(
+            reader_target / "wasm32-wasip1" / "release" / "untack_markdown.wasm",
+            release / reactor,
+        )
     if args.wasm_opt:
         optimized = release / "optimized"
         optimized.mkdir(exist_ok=True)
@@ -64,7 +78,7 @@ def main():
             "node", "-e",
             'const fs = require("node:fs"), path = process.argv[1];'
             'fs.writeFileSync(path + ".br", require("node:zlib").brotliCompressSync(fs.readFileSync(path)))',
-            release / "untack_markdown.wasm",
+            release / reactor,
         ], check=True)
 
 

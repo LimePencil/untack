@@ -26,6 +26,11 @@ jobs:
           rustup target add wasm32-wasip1
       - name: Build the WASI CLI and Node.js module
         run: python scripts/build_wasm.py
+      - name: Compare optional readers with the general module
+        run: |
+          python scripts/build_wasm.py --reader binary
+          python scripts/build_wasm.py --reader xml
+          node scripts/check_wasm_readers.mjs target/wasm32-wasip1/release
       - name: Package and verify the WASI archive
         run: >-
           python scripts/package_release.py --target wasm32-wasip1

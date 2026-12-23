@@ -11,6 +11,8 @@ description = "Read-only spreadsheet extraction for Untack, including OOXML, BIF
 [features]
 default = ["encryption"]
 encryption = ["dep:cfb", "dep:msoffice-crypto"]
+binary-reader = []
+xml-reader = []
 
 [dependencies]
 cfb = { workspace = true, optional = true }

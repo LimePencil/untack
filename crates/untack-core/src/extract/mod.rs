@@ -867,45 +867,91 @@ pub fn extract_bytes_with_options(
     extract_input(bytes, None, &mut budget)
 }
 
+enum InputKind {
+    SpreadsheetMl,
+    Binary,
+    Package,
+}
+
+const BINARY_READER: bool = !cfg!(all(
+    target_os = "wasi",
+    feature = "xml-reader",
+    not(feature = "binary-reader"),
+));
+const XML_READER: bool = !cfg!(all(
+    target_os = "wasi",
+    feature = "binary-reader",
+    not(feature = "xml-reader"),
+));
+
+impl InputKind {
+    fn detect(bytes: &[u8]) -> Self {
+        if XML_READER && legacy_xml::matches(bytes) {
+            Self::SpreadsheetMl
+        } else if bytes.starts_with(crate::legacy::cfb::MAGIC) || crate::legacy::is_raw_biff(bytes)
+        {
+            Self::Binary
+        } else {
+            Self::Package
+        }
+    }
+
+    fn unsupported(self) -> PackageError {
+        let reason = match self {
+            Self::Binary => "this WASI build only supports XML spreadsheets",
+            Self::SpreadsheetMl | Self::Package => {
+                "this WASI build only supports binary spreadsheets"
+            }
+        };
+        PackageError::UnsupportedFormat {
+            format: crate::package::PackageFormat::Unknown,
+            reason: reason.into(),
+        }
+    }
+}
+
 fn extract_input(
     bytes: Vec<u8>,
     file_name: Option<String>,
     budget: &mut Budget<'_>,
 ) -> Result<Workbook, PackageError> {
-    if legacy_xml::matches(&bytes) {
-        return legacy_xml::extract(&bytes, file_name, budget);
+    match InputKind::detect(&bytes) {
+        InputKind::SpreadsheetMl if XML_READER => legacy_xml::extract(&bytes, file_name, budget),
+        InputKind::Binary if BINARY_READER => {
+            use crate::legacy::CellRetention;
+            let (cell_retention, omitted_cells) = match &mut budget.styled_blanks {
+                StyledBlankRetention::Inventory(omitted) => {
+                    (Some(CellRetention::Inventory), Some(omitted))
+                }
+                StyledBlankRetention::Range(range) => (Some(CellRetention::Range(*range)), None),
+                StyledBlankRetention::RangeWithCounts { range, omitted, .. } => {
+                    (Some(CellRetention::Range(*range)), Some(omitted))
+                }
+                _ => (None, None),
+            };
+            let result = crate::legacy::extract_bytes_with_options(
+                bytes.into(),
+                file_name,
+                budget.limits,
+                crate::legacy::ExtractOptions {
+                    include_charts: budget.include_charts,
+                    cell_retention,
+                    omitted_cells,
+                    ..Default::default()
+                },
+            )
+            .map_err(|error| global_time_error(error, budget))?;
+            budget.check_time()?;
+            Ok(result)
+        }
+        InputKind::Package if XML_READER => {
+            let package = Package::from_bytes(bytes, budget.limits)
+                .map_err(|error| global_time_error(error, budget))?;
+            budget.check_time()?;
+            extract_package(&package, file_name, budget, None)
+        }
+        kind => Err(kind.unsupported()),
     }
-    if bytes.starts_with(crate::legacy::cfb::MAGIC) || crate::legacy::is_raw_biff(&bytes) {
-        use crate::legacy::CellRetention;
-        let (cell_retention, omitted_cells) = match &mut budget.styled_blanks {
-            StyledBlankRetention::Inventory(omitted) => {
-                (Some(CellRetention::Inventory), Some(omitted))
-            }
-            StyledBlankRetention::Range(range) => (Some(CellRetention::Range(*range)), None),
-            StyledBlankRetention::RangeWithCounts { range, omitted, .. } => {
-                (Some(CellRetention::Range(*range)), Some(omitted))
-            }
-            _ => (None, None),
-        };
-        let result = crate::legacy::extract_bytes_with_options(
-            bytes.into(),
-            file_name,
-            budget.limits,
-            crate::legacy::ExtractOptions {
-                include_charts: budget.include_charts,
-                cell_retention,
-                omitted_cells,
-                ..Default::default()
-            },
-        )
-        .map_err(|error| global_time_error(error, budget))?;
-        budget.check_time()?;
-        return Ok(result);
-    }
-    let package = Package::from_bytes(bytes, budget.limits)
-        .map_err(|error| global_time_error(error, budget))?;
-    budget.check_time()?;
-    extract_package(&package, file_name, budget, None)
 }
 
 pub(crate) fn extract_content_path(
@@ -962,18 +1008,21 @@ fn extract_content_input(
     file_name: Option<String>,
     budget: &mut Budget<'_>,
 ) -> Result<ContentWorkbook, PackageError> {
-    if legacy_xml::matches(&bytes) {
-        let workbook = legacy_xml::extract(&bytes, file_name, budget)?;
-        let report = legacy_report(&workbook, "sparse-spreadsheetml-2003");
-        budget.check_time()?;
-        return Ok(budget.finish_content(workbook, report));
+    match InputKind::detect(&bytes) {
+        InputKind::SpreadsheetMl if XML_READER => {
+            let workbook = legacy_xml::extract(&bytes, file_name, budget)?;
+            let report = legacy_report(&workbook, "sparse-spreadsheetml-2003");
+            budget.check_time()?;
+            Ok(budget.finish_content(workbook, report))
+        }
+        InputKind::Binary if BINARY_READER => legacy_content(bytes, file_name, budget),
+        InputKind::Package if XML_READER => {
+            let package = Package::from_bytes(bytes, budget.limits)
+                .map_err(|error| global_time_error(error, budget))?;
+            extract_content_package(&package, file_name, budget)
+        }
+        kind => Err(kind.unsupported()),
     }
-    if bytes.starts_with(crate::legacy::cfb::MAGIC) || crate::legacy::is_raw_biff(&bytes) {
-        return legacy_content(bytes, file_name, budget);
-    }
-    let package = Package::from_bytes(bytes, budget.limits)
-        .map_err(|error| global_time_error(error, budget))?;
-    extract_content_package(&package, file_name, budget)
 }
 
 fn extract_content_package(
