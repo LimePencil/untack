@@ -942,7 +942,12 @@ impl Package {
     fn read_part_data(&self, part: &Part) -> Result<Vec<u8>, PackageError> {
         let mut archive = self.archive.borrow_mut();
         let mut file = archive.by_index(part.index).map_err(zip_error)?;
+        let verified_size = usize::try_from(part.expanded_bytes)
+            .map_err(|_| std::io::Error::from(std::io::ErrorKind::OutOfMemory))?;
         let mut output = Vec::new();
+        output
+            .try_reserve_exact(verified_size)
+            .map_err(|_| std::io::Error::from(std::io::ErrorKind::OutOfMemory))?;
         stream_member(
             &mut file,
             Some(&mut output),
@@ -1502,6 +1507,16 @@ mod tests {
         let bytes = package.read_part_bytes(WORKBOOK_PART).unwrap();
         assert!(matches!(bytes, Cow::Owned(_)));
         assert_eq!(bytes.as_ref(), package.read_part(WORKBOOK_PART).unwrap());
+    }
+
+    #[test]
+    fn reread_reserves_verified_size_across_multiple_chunks() {
+        let data: Vec<u8> = (0..20_000u32).flat_map(u32::to_le_bytes).collect();
+        let bytes = minimal(&[("payload.bin", &data)]);
+        let package = Package::from_bytes(bytes, &Limits::default()).unwrap();
+        let output = package.read_part("payload.bin").unwrap();
+        assert_eq!(output, data);
+        assert_eq!(output.capacity(), data.len());
     }
 
     #[test]

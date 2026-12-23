@@ -19,6 +19,13 @@ struct Buffers {
     output: Vec<u8>,
 }
 
+impl Buffers {
+    fn reset_selection_and_output(&mut self) {
+        self.sheet_indices = None;
+        self.output = Vec::new();
+    }
+}
+
 thread_local! {
     static BUFFERS: RefCell<Buffers> = const {
         RefCell::new(Buffers { input: None, sheet_indices: None, output: Vec::new() })
@@ -65,7 +72,7 @@ pub extern "C" fn spreadsheet_input_buffer(len: u32, input_profile: u32) -> *mut
     let Some(limits) = spreadsheet_limits(input_profile) else {
         BUFFERS.with_borrow_mut(|buffers| {
             buffers.input = None;
-            buffers.sheet_indices = None;
+            buffers.reset_selection_and_output();
         });
         spreadsheet_error(Status::InvalidSelection, "Unknown input profile");
         return ptr::null_mut();
@@ -76,8 +83,7 @@ pub extern "C" fn spreadsheet_input_buffer(len: u32, input_profile: u32) -> *mut
 fn allocate_input(len: u32, max_bytes: u64) -> *mut u8 {
     BUFFERS.with_borrow_mut(|buffers| {
         buffers.input = None;
-        buffers.sheet_indices = None;
-        buffers.output.clear();
+        buffers.reset_selection_and_output();
         if let Err(error) = Limits::check("input bytes", u64::from(len), max_bytes) {
             buffers.output = error.to_string().into_bytes();
             return ptr::null_mut();
@@ -101,8 +107,7 @@ fn allocate_input(len: u32, max_bytes: u64) -> *mut u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn alloc_spreadsheet_sheets(count: u32) -> *mut u32 {
     BUFFERS.with_borrow_mut(|buffers| {
-        buffers.sheet_indices = None;
-        buffers.output.clear();
+        buffers.reset_selection_and_output();
         if buffers.input.is_none() {
             buffers.output = b"missing workbook input".to_vec();
             return ptr::null_mut();
@@ -393,7 +398,7 @@ fn read_spreadsheet_selection(
 ) -> u32 {
     use spreadsheet::{ProjectionError, ProjectionMode, Selection};
 
-    BUFFERS.with_borrow_mut(|buffers| buffers.sheet_indices = None);
+    BUFFERS.with_borrow_mut(Buffers::reset_selection_and_output);
     let mode = match mode {
         0 => ProjectionMode::All,
         1 => ProjectionMode::Metadata,
@@ -454,10 +459,7 @@ fn spreadsheet_read_status(snapshot: &spreadsheet::Spreadsheet) -> Status {
 #[unsafe(no_mangle)]
 pub extern "C" fn close_spreadsheet() {
     SPREADSHEET.with_borrow_mut(|snapshot| *snapshot = None);
-    BUFFERS.with_borrow_mut(|buffers| {
-        buffers.sheet_indices = None;
-        buffers.output = Vec::new();
-    });
+    BUFFERS.with_borrow_mut(Buffers::reset_selection_and_output);
 }
 
 fn spreadsheet_error(status: Status, error: impl std::fmt::Display) -> u32 {
