@@ -582,18 +582,18 @@ pub(crate) enum BoundedJsonError {
 pub(crate) fn write_bounded_json<T: Serialize>(
     value: &T,
     max_bytes: u64,
-    checkpoint: impl FnMut() -> Result<(), LimitError>,
+    mut checkpoint: impl FnMut() -> Result<(), LimitError>,
 ) -> Result<Vec<u8>, BoundedJsonError> {
     const CHECKPOINT_BYTES: u64 = 16 * 1024;
 
-    struct BoundedWriter<F> {
+    struct BoundedWriter<'a> {
         data: Vec<u8>,
         maximum: u64,
         next_checkpoint: u64,
-        checkpoint: F,
+        checkpoint: &'a mut dyn FnMut() -> Result<(), LimitError>,
         limit_error: Option<LimitError>,
     }
-    impl<F: FnMut() -> Result<(), LimitError>> std::io::Write for BoundedWriter<F> {
+    impl std::io::Write for BoundedWriter<'_> {
         fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
             self.write_all(bytes)?;
             Ok(bytes.len())
@@ -628,7 +628,7 @@ pub(crate) fn write_bounded_json<T: Serialize>(
             .checked_sub(1)
             .ok_or(BoundedJsonError::OutputLimit)?,
         next_checkpoint: CHECKPOINT_BYTES,
-        checkpoint,
+        checkpoint: &mut checkpoint,
         limit_error: None,
     };
     serde_json::to_writer(&mut writer, value).map_err(|error| {
@@ -649,6 +649,21 @@ pub(crate) fn write_bounded_json<T: Serialize>(
 mod bounded_json_tests {
     use super::*;
     use std::cell::Cell;
+
+    #[test]
+    fn checks_encoded_bytes_at_the_threshold_and_once_before_the_newline() {
+        for (encoded_len, expected_checks) in [(16 * 1024 - 1, 1), (16 * 1024, 2)] {
+            let value = "x".repeat(encoded_len - 2);
+            let mut checks = 0;
+            let bytes = write_bounded_json(&value, encoded_len as u64 + 1, || {
+                checks += 1;
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(checks, expected_checks);
+            assert_eq!(bytes, format!("\"{value}\"\n").as_bytes());
+        }
+    }
 
     #[test]
     fn processing_limit_interrupts_serialization_before_remaining_items() {
