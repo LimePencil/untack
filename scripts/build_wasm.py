@@ -17,6 +17,8 @@ def main():
                         help="Write smaller WASI binaries under release/optimized using Binaryen")
     parser.add_argument("--brotli", action="store_true",
                         help="Also compress the Node.js reactor using Node's Brotli encoder")
+    parser.add_argument("--reactor-only", action="store_true",
+                        help="Build only the multi-format Node.js module without CLI dependencies")
     args = parser.parse_args()
     cargo_home = (ROOT / Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo")).resolve()
     flags = [
@@ -25,7 +27,11 @@ def main():
         "-Clink-arg=--compress-relocations",
     ]
     command = ["cargo", "build", "--locked", "--release", "--target", "wasm32-wasip1",
-               "-p", "untack-cli", "-p", "untack-wasm"]
+               "-p", "untack-wasm"]
+    binaries = ["untack_markdown.wasm"]
+    if not args.reactor_only:
+        command.extend(["-p", "untack-cli"])
+        binaries.append("untack.wasm")
     if args.offline:
         command.append("--offline")
     subprocess.run(command, cwd=ROOT, env={
@@ -43,7 +49,7 @@ def main():
     if args.wasm_opt:
         optimized = release / "optimized"
         optimized.mkdir(exist_ok=True)
-        for name in ("untack.wasm", "untack_markdown.wasm"):
+        for name in binaries:
             subprocess.run([
                 "wasm-opt", release / name,
                 "--enable-bulk-memory", "--enable-sign-ext", "--enable-nontrapping-float-to-int",

@@ -44,6 +44,7 @@ pub use read_cells::{
 pub use sheet_inventory::{
     SheetInventory, SheetInventorySnapshot, SheetSummary, extract_sheet_inventory_path,
 };
+#[cfg(not(target_os = "wasi"))]
 pub(crate) use styles::{BaseNumberFormat, base_number_format};
 
 const SPREADSHEET_NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -739,7 +740,7 @@ fn clone_raw(value: &RawValue, budget: &mut Budget<'_>) -> Result<RawValue, Pack
 }
 
 fn legacy_content(
-    bytes: &[u8],
+    bytes: Vec<u8>,
     file_name: Option<String>,
     budget: &Budget<'_>,
 ) -> Result<crate::content::ContentWorkbook, PackageError> {
@@ -887,8 +888,7 @@ fn extract_input(
     if legacy_xml::matches(&bytes) {
         return legacy_xml::extract(&bytes, file_name, budget);
     }
-    let compound = bytes.starts_with(crate::legacy::cfb::MAGIC);
-    if compound || crate::legacy::is_raw_biff(&bytes) {
+    if bytes.starts_with(crate::legacy::cfb::MAGIC) || crate::legacy::is_raw_biff(&bytes) {
         use crate::legacy::CellRetention;
         let (cell_retention, omitted_cells) = match &mut budget.styled_blanks {
             StyledBlankRetention::Inventory(omitted) => {
@@ -900,13 +900,8 @@ fn extract_input(
             }
             _ => (None, None),
         };
-        let bytes = if compound && cell_retention.is_some() {
-            std::borrow::Cow::Owned(bytes)
-        } else {
-            std::borrow::Cow::Borrowed(bytes.as_slice())
-        };
         let result = crate::legacy::extract_bytes_with_options(
-            bytes,
+            bytes.into(),
             file_name,
             budget.limits,
             crate::legacy::ExtractOptions {
@@ -980,7 +975,7 @@ fn extract_content_input(
         return legacy_xml_content(&bytes, file_name, budget);
     }
     if bytes.starts_with(crate::legacy::cfb::MAGIC) || crate::legacy::is_raw_biff(&bytes) {
-        return legacy_content(&bytes, file_name, budget);
+        return legacy_content(bytes, file_name, budget);
     }
     let package = Package::from_bytes(bytes, budget.limits)
         .map_err(|error| global_time_error(error, budget))?;

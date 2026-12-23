@@ -8,14 +8,17 @@ license.workspace = true
 repository.workspace = true
 description = "Read-only spreadsheet extraction for Untack, including OOXML, BIFF, and HanCell Cell8"
 
+[features]
+default = ["encryption"]
+encryption = ["dep:cfb", "dep:msoffice-crypto"]
+
 [dependencies]
-calamine.workspace = true
-cfb.workspace = true
+cfb = { workspace = true, optional = true }
 encoding_rs.workspace = true
 flate2.workspace = true
 hex.workspace = true
-msoffice-crypto.workspace = true
-quick-xml.workspace = true
+msoffice-crypto = { workspace = true, optional = true }
+quick-xml = { workspace = true, features = ["encoding"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -23,3 +26,5 @@ thiserror.workspace = true
 unicode-normalization.workspace = true
 zip.workspace = true
 
+[target.'cfg(not(target_os = "wasi"))'.dependencies]
+calamine.workspace = true

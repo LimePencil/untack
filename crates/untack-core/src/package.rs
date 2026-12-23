@@ -826,6 +826,7 @@ impl Package {
         self.input_bytes
     }
     /// Give a secondary reader the same validated, hashed input snapshot.
+    #[cfg(not(target_os = "wasi"))]
     pub(crate) fn original_bytes(&self) -> Vec<u8> {
         self.archive.borrow().clone().into_inner().into_inner()
     }

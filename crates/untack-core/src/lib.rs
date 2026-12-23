@@ -5,6 +5,7 @@ mod annotations;
 pub mod chunks;
 pub mod content;
 mod date_display;
+#[cfg(feature = "encryption")]
 pub mod encryption;
 pub mod export;
 pub mod extract;
@@ -14,6 +15,7 @@ pub mod legacy;
 pub mod limits;
 pub mod model;
 pub mod package;
+#[cfg(feature = "encryption")]
 pub mod password;
 pub mod query;
 pub mod spreadsheet;
