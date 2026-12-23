@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## [0.1.10] (2026-12-23)
+
+- Reduce the size of the WASI CLI and Node.js module. The Node.js loaders
+  can also read a local Brotli-compressed module when the raw file is absent.
+- Build separate binary and XML readers for deployments that need fewer
+  formats. Pass `{ input }` to a Node.js loader to select an installed reader
+  from the workbook bytes. The release archive keeps the general module.
+- Retain only the saved values and metadata needed for repeated spreadsheet
+  reads. Expose the original sheet count as `snapshot.sourceSheetCount`
+  when `sheetLimit` truncates the workbook.
+
 ## [0.1.9] (2026-12-22)
 
 - Add optional `chunks --with-context` for sheet and table labels alongside unchanged cell citations.
@@ -147,6 +158,8 @@ set the new optional `name_raw` field.
   x86-64. The WASI archive includes the CLI and a Node.js module for exporting
   workbook bytes to Markdown.
 
+[0.1.10]: https://github.com/LimePencil/untack/releases/tag/v0.1.10
+[0.1.9]: https://github.com/LimePencil/untack/releases/tag/v0.1.9
 [0.1.8]: https://github.com/LimePencil/untack/releases/tag/v0.1.8
 [0.1.7]: https://github.com/LimePencil/untack/releases/tag/v0.1.7
 [0.1.6]: https://github.com/LimePencil/untack/releases/tag/v0.1.6
