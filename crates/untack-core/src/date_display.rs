@@ -1,5 +1,5 @@
 //! Bounded presentation only; never changes stored spreadsheet evidence.
-use crate::model::{CellStyle, DateSystem, NumberFormatOrigin, Workbook};
+use crate::model::{CellFormat, CellStyle, DateSystem, NumberFormatOrigin, Workbook};
 
 pub(crate) const EXCEL_1900_SERIAL_60: &str = "[Excel 1900 serial 60: fictitious leap day]";
 
@@ -16,20 +16,24 @@ pub(crate) fn cell_calendar_date(
     style: &CellStyle,
     workbook: &Workbook,
 ) -> Option<String> {
-    let format = display_format(style, workbook)?;
+    let format = display_format(style, &workbook.styles.cell_style_formats)?;
     normalized_date(value, format, workbook.date_system)
 }
 
 pub(crate) fn cell_date_or_time(
     value: f64,
     style: &CellStyle,
-    workbook: &Workbook,
+    system: DateSystem,
+    base_formats: &[CellFormat],
 ) -> Option<String> {
-    let format = display_format(style, workbook)?;
-    normalized_clean_value(value, format, workbook.date_system)
+    let format = display_format(style, base_formats)?;
+    normalized_clean_value(value, format, system)
 }
 
-fn display_format<'a>(style: &'a CellStyle, workbook: &Workbook) -> Option<DisplayFormat<'a>> {
+fn display_format<'a>(
+    style: &'a CellStyle,
+    base_formats: &[CellFormat],
+) -> Option<DisplayFormat<'a>> {
     if let Some(effective) = &style.effective_number_format {
         return Some(DisplayFormat {
             id: Some(effective.number_format_id),
@@ -40,15 +44,11 @@ fn display_format<'a>(style: &'a CellStyle, workbook: &Workbook) -> Option<Displ
     }
     let resolved = match style.xf_id {
         None => true,
-        Some(index) => workbook
-            .styles
-            .cell_style_formats
-            .get(index as usize)
-            .is_some_and(|base| {
-                base.number_format_id.unwrap_or(0) == style.number_format_id.unwrap_or(0)
-                    || base.number_format_id.unwrap_or(0) == 0
-                    || style.apply_number_format == Some(true)
-            }),
+        Some(index) => base_formats.get(index as usize).is_some_and(|base| {
+            base.number_format_id.unwrap_or(0) == style.number_format_id.unwrap_or(0)
+                || base.number_format_id.unwrap_or(0) == 0
+                || style.apply_number_format == Some(true)
+        }),
     };
     resolved.then_some(DisplayFormat {
         id: style.number_format_id,

@@ -15,6 +15,7 @@ original bytes → format detection / optional password decryption
                               → retrieval passages and citations → JSON Lines
                               → table discovery/rendering → Markdown/HTML
                               → content export → concise Markdown
+                              → saved spreadsheet snapshot → bounded JSON windows
 ```
 
 Password-aware entry points preserve the original encrypted input hash. A
@@ -62,6 +63,7 @@ Paths below are relative to [crates/untack-core/src](../crates/untack-core/src/)
 | `tables.rs`, `tables/html.rs`, `date_display.rs` | Table API and evidence-preserving rendering in Markdown and HTML, with calendar display. |
 | `tables/inference.rs` | Sparse table discovery, tentative headers, and sourced context. |
 | `content.rs` | Content-only projection and adaptive export reader selection. |
+| `spreadsheet.rs` | Move saved values, comments and display metadata into a sparse snapshot. Format only the cells in each requested window. |
 | `content/compact.rs` | Bounded worksheet scan and removal of simple blank records for content export. |
 | `chunks.rs`, `chunks/` | Build bounded JSON Lines passages with exact text offsets and source locations from the canonical workbook. |
 | `export.rs`, `export/merges.rs` | Content rendering and sparse merge sweeps. |
