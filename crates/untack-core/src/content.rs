@@ -174,6 +174,9 @@ impl ContentReader {
         actual_shared_strings: usize,
         limits: &Limits,
     ) -> Result<(), PackageError> {
+        if cfg!(target_os = "wasi") {
+            return Ok(());
+        }
         let started = Instant::now();
         match initialization_preflight(package, actual_shared_strings, limits) {
             Ok(expected_names) => self.reader = CalamineReader::Pending(expected_names),
@@ -202,6 +205,9 @@ impl ContentReader {
         &mut self,
         package: &Package,
     ) -> Result<Option<&mut ScalarReader>, PackageError> {
+        if cfg!(target_os = "wasi") {
+            return Ok(None);
+        }
         if let CalamineReader::Pending(expected) = &mut self.reader {
             let expected = std::mem::take(expected);
             self.reader = CalamineReader::Disabled;

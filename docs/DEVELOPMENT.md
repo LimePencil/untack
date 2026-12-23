@@ -117,7 +117,24 @@ The [legacy expansion report](LEGACY_EXPANSION.md) covers 284 additional origina
 Run `python3 scripts/build_wasm.py` with the pinned Rust toolchain and the
 `wasm32-wasip1` target. The script optimizes the CLI and reactor for size with
 fat LTO, one code generation unit, and compressed relocations. Native builds
-keep their Cargo profile.
+keep their Cargo profile. WASI reads stored values directly from the canonical
+OOXML parser after blank-cell compaction. This avoids a second scalar scan
+on sparse sheets. Native builds retain the independent scalar comparison.
+
+Two optional flags control the output under `target/wasm32-wasip1/release/`
+(or the same path under `CARGO_TARGET_DIR`).
+
+- `--wasm-opt` runs Binaryen's `wasm-opt` (tested with version 120) on both
+  binaries. Use the files in `optimized/` when packaging the smallest raw WASM.
+- `--brotli` uses Node.js to write `untack_markdown.wasm.br` alongside the
+  reactor. When both flags are present the compressed file is in `optimized/`.
+  Compare compressed sizes separately. Binaryen can increase the compressed size.
+
+For a compressed Node.js installation, copy the `.br` file and both `.mjs`
+files from `crates/untack-wasm/` into the same directory. Include the license
+notices with your distribution. The loaders prefer a raw reactor if present.
+Markdown, workbook and spreadsheet readers share the compiled module and
+create a new WASI instance for each workbook.
 
 ## Prepare release archives
 
