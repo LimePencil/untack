@@ -27,7 +27,7 @@ mod worksheet;
 
 use crate::{
     address::{CellAddress, CellRange},
-    limits::Limits,
+    limits::{Limits, SheetLimit},
     model::*,
     package::{PackageError, PackageFormat},
 };
@@ -37,7 +37,6 @@ use sha2::{Digest, Sha256};
 use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet},
-    num::NonZeroU32,
     ops::{Bound::Excluded, Bound::Unbounded, Range},
     time::Instant,
 };
@@ -255,7 +254,7 @@ pub(crate) struct ExtractOptions<'a> {
     pub include_charts: bool,
     pub recover_value_columns: bool,
     pub sheet_indices: Option<&'a [u32]>,
-    pub sheet_limit: Option<NonZeroU32>,
+    pub sheet_limit: Option<&'a mut SheetLimit>,
     pub cell_retention: Option<CellRetention>,
     pub omitted_cells: Option<&'a mut BTreeMap<u32, u64>>,
 }
@@ -828,22 +827,19 @@ fn parse_stream_with_pivots(
     if infos.is_empty() {
         return Err(malformed("workbook contains no BOUNDSHEET records"));
     }
-    let retained = options.sheet_limit.map_or(infos.len(), |limit| {
-        infos
-            .len()
-            .min(u64::from(limit.get()).min(limits.max_sheets) as usize)
-    });
-    if retained < infos.len() {
+    let retained = if let Some((retained, message)) = options
+        .sheet_limit
+        .and_then(|limit| limit.apply(infos.len()))
+    {
         budget.metadata_item()?;
-        let message = format!(
-            "Retained the first {retained} of {} workbook sheets",
-            infos.len()
-        );
         budget.text(&message)?;
-        let mut diagnostic = Diagnostic::new("sheet_limit_reached", Severity::Warning, message);
+        let mut diagnostic = Diagnostic::new(SheetLimit::CODE, Severity::Warning, message);
         diagnostic.part = Some(stream_name.into());
         workbook.diagnostics.push(diagnostic);
-    }
+        retained
+    } else {
+        infos.len()
+    };
     let mut offsets = BTreeSet::new();
     for info in &infos {
         budget.time()?;

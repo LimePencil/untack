@@ -115,6 +115,7 @@ fn sheet_limit_bounds_extraction_before_the_canonical_sheet_ceiling() {
     let expected_hash = hex::encode(Sha256::digest(&input));
     let book = spreadsheet::extract_bytes_with_options(input, &limits, options.clone()).unwrap();
     let view = projection(&book, Selection::default());
+    assert_eq!(book.source_sheet_count(), 257);
     assert_eq!(view["file_hash"], expected_hash);
     assert_eq!(view["sheet_count"], 100);
     assert_eq!(view["sheets"].as_array().unwrap().len(), 100);
@@ -122,7 +123,7 @@ fn sheet_limit_bounds_extraction_before_the_canonical_sheet_ceiling() {
     assert_eq!(view["sheets"][99]["order"], 99);
     assert!(view["diagnostics"].as_array().unwrap().iter().any(|value| {
         value["code"] == "sheet_limit_reached"
-            && value["message"].as_str().unwrap().contains("of 257")
+            && value["message"] == "Retained the first 100 of 257 workbook sheets"
     }));
 
     // The unselected part would fail if the package inventory parsed it again.
@@ -139,6 +140,7 @@ fn sheet_limit_bounds_extraction_before_the_canonical_sheet_ceiling() {
         },
     )
     .unwrap();
+    assert_eq!(book.source_sheet_count(), 2);
     assert_eq!(projection(&book, Selection::default())["sheet_count"], 1);
 }
 
@@ -528,6 +530,7 @@ fn shared_string_cells_without_an_index_keep_empty_values() {
     assert_eq!(markdown.trim(), "## Sheet1\n\nVisible");
     let book = spreadsheet::extract_bytes(input, &limits, false).unwrap();
     let view = projection(&book, Selection::default());
+    assert_eq!(book.source_sheet_count(), 1);
     assert_eq!(view["sheets"][0]["cells"], json!([[1, 1, "Visible"]]));
 }
 

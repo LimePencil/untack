@@ -1198,7 +1198,7 @@ pub(super) fn parse_sheet(
 ) -> Result<SheetRead, PackageError> {
     let styles = workbook_styles.source;
     budget.check_time()?;
-    let recover = budget.snapshot_options.recover_sheets;
+    let recover = budget.recover_sheets;
     let bytes = match package.read_part_bytes(&sheet.part) {
         Err(cause @ PackageError::MissingPart(_)) if recover => {
             return Ok(SheetRead::Unavailable {
@@ -1689,7 +1689,7 @@ fn parse_comments(
                 None => None,
                 Some(id) => match authors.get(id as usize) {
                     Some(author) => Some(copied(simple_text(author)?, budget)?),
-                    None if budget.snapshot_options.recover_sheets => {
+                    None if budget.recover_sheets => {
                         diagnostic(
                             &mut sheet.diagnostics,
                             budget,

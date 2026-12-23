@@ -1,9 +1,37 @@
 //! Bounded defaults shared by package extraction and agent responses.
 
 use serde::{Deserialize, Serialize};
-use std::{error::Error, fmt, time::Instant};
+use std::{error::Error, fmt, num::NonZeroU32, time::Instant};
 
 const MIB: u64 = 1024 * 1024;
+
+pub(crate) struct SheetLimit {
+    maximum: usize,
+    pub truncated_from: Option<usize>,
+}
+
+impl SheetLimit {
+    pub const CODE: &str = "sheet_limit_reached";
+
+    pub fn new(requested: NonZeroU32, limits: &Limits) -> Self {
+        Self {
+            maximum: u64::from(requested.get()).min(limits.max_sheets) as usize,
+            truncated_from: None,
+        }
+    }
+
+    pub fn apply(&mut self, count: usize) -> Option<(usize, String)> {
+        let retained = self.maximum;
+        if count <= retained {
+            return None;
+        }
+        self.truncated_from = Some(count);
+        Some((
+            retained,
+            format!("Retained the first {retained} of {count} workbook sheets"),
+        ))
+    }
+}
 
 /// Extraction and response budgets. These are work limits, not a hard RSS cap.
 ///

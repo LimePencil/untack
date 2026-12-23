@@ -196,6 +196,13 @@ try {
   assert.equal(capped.sheet_count, 1);
   assert.equal(capped.sheets[0].order, 0);
   assert.ok(capped.diagnostics.some(({ code }) => code === 'sheet_limit_reached'));
+  const prefix = extractSpreadsheet.open(settlementBytes, { recoverSheets: true, sheetLimit: 1 });
+  try {
+    assert.equal(prefix.sourceSheetCount, 2);
+    assert.deepEqual(prefix.read(), capped);
+  } finally {
+    prefix.close();
+  }
 
   const selected = extractSpreadsheet(settlementBytes, { sheetIndices: [1, 1, 99] });
   assert.equal(selected.file_hash, settlementHash);
@@ -211,6 +218,7 @@ try {
     sheetIndices: [], expectedFileHash: settlementHash,
   });
   try {
+    assert.equal(catalog.sourceSheetCount, 2);
     const inventory = catalog.read();
     assert.equal(inventory.file_hash, settlementHash);
     assert.equal(inventory.sheet_count, 2);
@@ -303,6 +311,7 @@ try {
   stageWorkbook();
   stageArchive();
   assert.equal(wasm.open_spreadsheet(0), 0);
+  assert.equal(wasm.spreadsheet_source_sheet_count(), 2);
   assert.equal(wasm.output_len(), 0);
   assert.equal(wasm.read_spreadsheet_file_hash(), 0);
   assert.equal(wasm.output_len(), 64);
@@ -310,6 +319,7 @@ try {
   assert.equal(wasm.read_spreadsheet(-1, 0, 0, 0, 8 * 1024 * 1024), 0);
   assert.deepEqual(JSON.parse(decodeOutput()), projection);
   wasm.close_spreadsheet();
+  assert.equal(wasm.spreadsheet_source_sheet_count(), 0);
   assert.equal(wasm.read_spreadsheet_file_hash(), 1);
 
   const cell8Hash = createHash('sha256').update(cell8).digest('hex');
@@ -324,6 +334,7 @@ try {
   const legacyHost = createUntackSpreadsheet(() => {
     const exports = { ...createExports() };
     delete exports.read_spreadsheet_file_hash;
+    delete exports.spreadsheet_source_sheet_count;
     return exports;
   });
   assert.deepEqual(legacyHost(settlementBytes), projection);

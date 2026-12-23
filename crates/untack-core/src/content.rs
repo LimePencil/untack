@@ -41,6 +41,7 @@ use {
 #[derive(Debug)]
 pub struct ContentWorkbook {
     pub(crate) workbook: Workbook,
+    pub(crate) source_sheet_count: usize,
     pub(crate) report: ContentReadReport,
 }
 

@@ -333,6 +333,15 @@ fn open_staged_spreadsheet(
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn spreadsheet_source_sheet_count() -> usize {
+    SPREADSHEET.with_borrow(|snapshot| {
+        snapshot
+            .as_ref()
+            .map_or(0, spreadsheet::Spreadsheet::source_sheet_count)
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn read_spreadsheet_file_hash() -> u32 {
     SPREADSHEET.with_borrow(|spreadsheet| {
         let Some(snapshot) = spreadsheet.as_ref() else {
