@@ -5,25 +5,34 @@
 //! records are relevant. Original numeric spellings and formula cache presence
 //! remain available to the content renderer.
 
+#[cfg(not(target_os = "wasi"))]
 mod compact;
 
 use crate::{
-    address::{CellAddress, CellRange},
+    address::CellRange,
     limits::Limits,
-    model::{CellValue, RawValue, Sheet, Styles, Workbook},
-    package::{Package, PackageError, TargetMode},
+    model::{CellValue, Sheet, Styles, Workbook},
+    package::{Package, PackageError},
     spreadsheet::OpenOptions,
-    xml::{OFFICE_REL_NS, STRICT_OFFICE_REL_NS},
 };
-use calamine::{DataRef, Reader as _, Xlsx};
-use compact::{Compaction, compact_sheet};
-use quick_xml::{events::Event, name::ResolveResult, reader::NsReader};
 use serde::Serialize;
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    io::Cursor,
-    path::Path,
-    time::Instant,
+use std::{path::Path, time::Instant};
+
+#[cfg(not(target_os = "wasi"))]
+use {
+    crate::{
+        address::CellAddress,
+        model::RawValue,
+        package::TargetMode,
+        xml::{OFFICE_REL_NS, STRICT_OFFICE_REL_NS},
+    },
+    calamine::{DataRef, Reader as _, Xlsx},
+    compact::{Compaction, compact_sheet},
+    quick_xml::{events::Event, name::ResolveResult, reader::NsReader},
+    std::{
+        collections::{BTreeMap, BTreeSet},
+        io::Cursor,
+    },
 };
 
 /// The workbook inside this wrapper is a content projection, with simple blank
@@ -139,8 +148,10 @@ pub(crate) fn micros(start: Instant) -> u64 {
     start.elapsed().as_micros().min(u64::MAX as u128) as u64
 }
 
+#[cfg(not(target_os = "wasi"))]
 type ScalarReader = Xlsx<Cursor<Vec<u8>>>;
 
+#[cfg(not(target_os = "wasi"))]
 #[derive(Default)]
 enum CalamineReader {
     #[default]
@@ -151,7 +162,9 @@ enum CalamineReader {
 
 #[derive(Default)]
 pub(crate) struct ContentReader {
+    #[cfg(not(target_os = "wasi"))]
     reader: CalamineReader,
+    #[cfg(not(target_os = "wasi"))]
     safe_blank_formats: Option<Vec<bool>>,
     pub report: ContentReadReport,
 }
@@ -161,33 +174,13 @@ pub(crate) struct PreparedSheet {
     pub bytes: Vec<u8>,
     pub omitted: u64,
     pub observed_bounds: Option<CellRange>,
+    #[cfg(not(target_os = "wasi"))]
     cells: u64,
+    #[cfg(not(target_os = "wasi"))]
     values: Option<BTreeMap<CellAddress, CellValue>>,
 }
 
-const MIN_CALAMINE_OMISSIONS: u64 = 4096;
-
 impl ContentReader {
-    pub fn open(
-        &mut self,
-        package: &Package,
-        actual_shared_strings: usize,
-        limits: &Limits,
-    ) -> Result<(), PackageError> {
-        if cfg!(target_os = "wasi") {
-            return Ok(());
-        }
-        let started = Instant::now();
-        match initialization_preflight(package, actual_shared_strings, limits) {
-            Ok(expected_names) => self.reader = CalamineReader::Pending(expected_names),
-            Err(CalamineError::Fallback(reason)) => self.fallback(None, reason),
-            Err(CalamineError::Package(error)) => return Err(error),
-        }
-        self.report.calamine_open_micros = micros(started);
-        self.finish_report();
-        Ok(())
-    }
-
     pub fn finish_report(&mut self) {
         self.report.backend = if self.report.calamine_sheets != 0 {
             "calamine-with-ooxml-content-metadata"
@@ -201,13 +194,74 @@ impl ContentReader {
         .into();
     }
 
+    pub fn apply(&mut self, sheet: &mut Sheet, _prepared: Option<PreparedSheet>) {
+        #[cfg(not(target_os = "wasi"))]
+        if let Some(values) = _prepared.and_then(|prepared| prepared.values) {
+            return self.apply_values(sheet, values);
+        }
+        self.report.canonical_sheets += 1;
+        self.report.canonical_values += sheet
+            .cells
+            .iter()
+            .filter(|cell| {
+                let value = cell
+                    .formula
+                    .as_ref()
+                    .map_or(cell.stored.value.as_ref(), |formula| {
+                        formula.cache.value.as_ref()
+                    });
+                matches!(value, Some(value) if !matches!(value, CellValue::Blank))
+            })
+            .count() as u64;
+    }
+}
+
+#[cfg(target_os = "wasi")]
+impl ContentReader {
+    pub fn open(&mut self, _: &Package, _: usize, _: &Limits) -> Result<(), PackageError> {
+        Ok(())
+    }
+
+    pub fn prepare(
+        &mut self,
+        _: &Package,
+        _: &[u8],
+        _: &Sheet,
+        _: &Styles,
+        _: &Limits,
+        _: u64,
+        _: Instant,
+    ) -> Result<Option<PreparedSheet>, PackageError> {
+        Ok(None)
+    }
+}
+
+#[cfg(not(target_os = "wasi"))]
+const MIN_CALAMINE_OMISSIONS: u64 = 4096;
+
+#[cfg(not(target_os = "wasi"))]
+impl ContentReader {
+    pub fn open(
+        &mut self,
+        package: &Package,
+        actual_shared_strings: usize,
+        limits: &Limits,
+    ) -> Result<(), PackageError> {
+        let started = Instant::now();
+        match initialization_preflight(package, actual_shared_strings, limits) {
+            Ok(expected_names) => self.reader = CalamineReader::Pending(expected_names),
+            Err(CalamineError::Fallback(reason)) => self.fallback(None, reason),
+            Err(CalamineError::Package(error)) => return Err(error),
+        }
+        self.report.calamine_open_micros = micros(started);
+        self.finish_report();
+        Ok(())
+    }
+
     fn ensure_reader(
         &mut self,
         package: &Package,
     ) -> Result<Option<&mut ScalarReader>, PackageError> {
-        if cfg!(target_os = "wasi") {
-            return Ok(None);
-        }
         if let CalamineReader::Pending(expected) = &mut self.reader {
             let expected = std::mem::take(expected);
             self.reader = CalamineReader::Disabled;
@@ -445,24 +499,7 @@ impl ContentReader {
     /// lexical parser. Differences (notably whitespace and text escapes) retain
     /// the canonical value and are reported; raw numbers and cache state never
     /// come from f64 formatting or an inferred empty value.
-    pub fn apply(&mut self, sheet: &mut Sheet, prepared: Option<PreparedSheet>) {
-        let Some(mut values) = prepared.and_then(|prepared| prepared.values) else {
-            self.report.canonical_sheets += 1;
-            self.report.canonical_values += sheet
-                .cells
-                .iter()
-                .filter(|cell| {
-                    let value = cell
-                        .formula
-                        .as_ref()
-                        .map_or(cell.stored.value.as_ref(), |formula| {
-                            formula.cache.value.as_ref()
-                        });
-                    matches!(value, Some(value) if !matches!(value, CellValue::Blank))
-                })
-                .count() as u64;
-            return;
-        };
+    fn apply_values(&mut self, sheet: &mut Sheet, mut values: BTreeMap<CellAddress, CellValue>) {
         let mut differences = 0u64;
         for cell in &mut sheet.cells {
             let value = if let Some(formula) = &mut cell.formula {
@@ -497,16 +534,19 @@ impl ContentReader {
     }
 }
 
+#[cfg(not(target_os = "wasi"))]
 enum CalamineError {
     Fallback(String),
     Package(PackageError),
 }
+#[cfg(not(target_os = "wasi"))]
 impl From<PackageError> for CalamineError {
     fn from(value: PackageError) -> Self {
         Self::Package(value)
     }
 }
 
+#[cfg(not(target_os = "wasi"))]
 /// Calamine resolves several initialization parts by fixed filename rather than
 /// workbook relationships, and trusts SST/@uniqueCount as Vec::reserve input.
 /// Permit it only when those reads refer to already validated canonical parts
@@ -603,6 +643,7 @@ fn initialization_preflight(
     plain_initialization_xml(&workbook, "workbook", actual_strings, limits).map_err(Fallback)
 }
 
+#[cfg(not(target_os = "wasi"))]
 fn plain_initialization_xml(
     bytes: &[u8],
     root: &str,
@@ -755,6 +796,7 @@ fn plain_initialization_xml(
     Ok(names)
 }
 
+#[cfg(not(target_os = "wasi"))]
 fn check_time(limits: &Limits, started: Instant) -> Result<(), PackageError> {
     let elapsed = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
     Limits::check(

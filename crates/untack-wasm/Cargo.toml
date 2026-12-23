@@ -13,4 +13,4 @@ name = "untack_markdown"
 crate-type = ["cdylib"]
 
 [target.wasm32-wasip1.dependencies]
-untack-core = { path = "../untack-core" }
+untack-core = { path = "../untack-core", default-features = false }

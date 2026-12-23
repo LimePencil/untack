@@ -142,7 +142,7 @@ pub(crate) fn is_picture_part(package: &Package, path: &str) -> bool {
 /// Reads the bytes of extracted images from one workbook.
 ///
 /// `workbook_bytes` are the bytes that extraction read. For an encrypted
-/// workbook, give the decrypted bytes from [`crate::encryption::decrypt_bytes`].
+/// workbook, give the decrypted bytes from `crate::encryption::decrypt_bytes`.
 /// Each result agrees with `image.sha256` when the workbook did not change.
 /// The reader opens the package or the picture store on the first read and
 /// keeps it for the later ones.

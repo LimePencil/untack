@@ -117,13 +117,17 @@ The [legacy expansion report](LEGACY_EXPANSION.md) covers 284 additional origina
 Run `python3 scripts/build_wasm.py` with the pinned Rust toolchain and the
 `wasm32-wasip1` target. The script optimizes the CLI and reactor for size with
 fat LTO, one code generation unit, and compressed relocations. Native builds
-keep their Cargo profile. WASI reads stored values directly from the canonical
-OOXML parser after blank-cell compaction. This avoids a second scalar scan
-on sparse sheets. Native builds retain the independent scalar comparison.
+keep their Cargo profile. WASI uses the canonical OOXML worksheet parser
+for both dense and sparse sheets. Native builds also have blank-cell
+compaction and independent scalar comparison.
 
-Two optional flags control the output under `target/wasm32-wasip1/release/`
+Optional flags control the output under `target/wasm32-wasip1/release/`
 (or the same path under `CARGO_TARGET_DIR`).
 
+- `--reactor-only` builds the full Node.js API without the CLI. This keeps
+  CLI password handling and its dependencies out of the reactor build.
+  The Rust library's default `encryption` feature and the CLI retain password
+  support. The reactor still reports encrypted workbooks to callers.
 - `--wasm-opt` runs Binaryen's `wasm-opt` (tested with version 120) on both
   binaries. Use the files in `optimized/` when packaging the smallest raw WASM.
 - `--brotli` uses Node.js to write `untack_markdown.wasm.br` alongside the

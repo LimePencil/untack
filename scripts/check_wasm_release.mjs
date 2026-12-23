@@ -107,6 +107,8 @@ try {
   );
   const extractWorkbook = await loadUntackWorkbook();
   const extractSpreadsheet = await loadUntackSpreadsheet();
+  const protectedCell = await readFile(new URL('../fixtures/hancell/protected-native.cell', import.meta.url));
+  assert.throws(() => extractSpreadsheet(protectedCell), { code: 'encrypted' });
   const evidence = await cli(['extract', '/workbooks/settlement.cell']);
   assert.equal(evidence.status, 0, evidence.stderr);
   const expectedSettlement = JSON.parse(evidence.stdout);
