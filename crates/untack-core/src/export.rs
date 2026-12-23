@@ -6,8 +6,8 @@ use crate::{
     date_display::cell_date_or_time,
     limits::{LimitError, Limits},
     model::{
-        Cell, CellStorageType, CellValue, Comment, ImageFormat, ImageSource, RawValue, Sheet,
-        SheetImage, SheetVisibility, ThreadedComment, Workbook,
+        Cell, CellFormat, CellStorageType, CellStyle, CellValue, Comment, DateSystem, ImageFormat,
+        ImageSource, RawValue, Sheet, SheetImage, SheetVisibility, ThreadedComment, Workbook,
     },
     query::VisibilityIndex,
     tables::{MAX_HTML_COLUMN_SPAN, MAX_HTML_ROW_SPAN},
@@ -330,53 +330,80 @@ pub(crate) fn saved_scalar(cell: &Cell) -> (Option<&CellValue>, &RawValue) {
     )
 }
 
-pub(crate) fn saved_cell_text<'a>(cell: &'a Cell, workbook: &Workbook) -> Option<Cow<'a, str>> {
-    let (value, raw) = saved_scalar(cell);
-    if value.is_none()
-        && cell.stored.storage_type == CellStorageType::SharedString
-        && matches!(raw, RawValue::Text(_))
-    {
-        return None;
-    }
-    if cell.formula.is_some()
-        && matches!(
-            (value, raw),
-            (_, RawValue::Missing) | (None, RawValue::Empty)
-        )
-    {
-        return None;
-    }
-    if let (Some(CellValue::Number(number)), Some(style)) = (value, cell.style.as_ref()) {
-        if let Some(date_or_time) = cell_date_or_time(*number, style, workbook) {
-            return Some(date_or_time.into());
+pub(crate) struct SavedValue<'a> {
+    pub value: Option<&'a CellValue>,
+    pub raw: &'a RawValue,
+    pub source_text: Option<&'a str>,
+    pub storage_type: CellStorageType,
+    pub has_formula: bool,
+    pub style: Option<&'a CellStyle>,
+}
+
+impl<'a> SavedValue<'a> {
+    pub(crate) fn text(
+        self,
+        system: DateSystem,
+        base_formats: &[CellFormat],
+    ) -> Option<Cow<'a, str>> {
+        let Self {
+            value,
+            raw,
+            source_text,
+            storage_type,
+            has_formula,
+            style,
+        } = self;
+        if value.is_none()
+            && storage_type == CellStorageType::SharedString
+            && matches!(raw, RawValue::Text(_))
+        {
+            return None;
         }
-    }
-    Some(match value {
-        Some(CellValue::Blank) => "".into(),
-        Some(CellValue::String(text) | CellValue::Date(text) | CellValue::Error(text)) => {
-            text.as_str().into()
+        if has_formula
+            && matches!(
+                (value, raw),
+                (_, RawValue::Missing) | (None, RawValue::Empty)
+            )
+        {
+            return None;
         }
-        Some(CellValue::Number(number)) => raw
-            .as_text()
-            .map(Cow::Borrowed)
-            .unwrap_or_else(|| number.to_string().into()),
-        Some(CellValue::Boolean(true)) => "true".into(),
-        Some(CellValue::Boolean(false)) => "false".into(),
-        Some(CellValue::Unsupported {
-            raw: Some(text), ..
-        }) => text.as_str().into(),
-        _ => raw
-            .as_text()
-            .or(cell.stored.source_text.as_deref())
-            .unwrap_or_default()
-            .into(),
-    })
+        if let (Some(CellValue::Number(number)), Some(style)) = (value, style) {
+            if let Some(date_or_time) = cell_date_or_time(*number, style, system, base_formats) {
+                return Some(date_or_time.into());
+            }
+        }
+        Some(match value {
+            Some(CellValue::Blank) => "".into(),
+            Some(CellValue::String(text) | CellValue::Date(text) | CellValue::Error(text)) => {
+                text.as_str().into()
+            }
+            Some(CellValue::Number(number)) => raw
+                .as_text()
+                .map(Cow::Borrowed)
+                .unwrap_or_else(|| number.to_string().into()),
+            Some(CellValue::Boolean(true)) => "true".into(),
+            Some(CellValue::Boolean(false)) => "false".into(),
+            Some(CellValue::Unsupported {
+                raw: Some(text), ..
+            }) => text.as_str().into(),
+            _ => raw.as_text().or(source_text).unwrap_or_default().into(),
+        })
+    }
 }
 
 fn cell_text(cell: &Cell, workbook: &Workbook) -> String {
-    saved_cell_text(cell, workbook)
-        .map(Cow::into_owned)
-        .unwrap_or_else(|| "[Result unavailable]".into())
+    let (value, raw) = saved_scalar(cell);
+    SavedValue {
+        value,
+        raw,
+        source_text: cell.stored.source_text.as_deref(),
+        storage_type: cell.stored.storage_type,
+        has_formula: cell.formula.is_some(),
+        style: cell.style.as_ref(),
+    }
+    .text(workbook.date_system, &workbook.styles.cell_style_formats)
+    .map(Cow::into_owned)
+    .unwrap_or_else(|| "[Result unavailable]".into())
 }
 
 fn append_detail(text: &mut String, detail: &str) {

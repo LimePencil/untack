@@ -290,7 +290,13 @@ impl<'a> SavedValue<'a> {
                     .filter(|serial| serial.len() <= MAX_SAVED_NUMBER_METADATA_BYTES)
                     .zip(cell.style.as_ref())
                     .and_then(|(serial, style)| {
-                        cell_date_or_time(*number, style, workbook).map(|display| (serial, display))
+                        cell_date_or_time(
+                            *number,
+                            style,
+                            workbook.date_system,
+                            &workbook.styles.cell_style_formats,
+                        )
+                        .map(|display| (serial, display))
                     });
                 let text = if let Some((serial, display)) = normalized {
                     saved.saved_number = Some(serial);

@@ -2,11 +2,13 @@
 
 use crate::{
     address::{CellAddress, CellRange, MAX_COLUMNS, MAX_ROWS},
-    export::{saved_cell_text, saved_scalar},
+    export::SavedValue,
     limits::{LimitError, Limits},
     model::{
-        Cell, CellValue, Comment, CoverageStatus, Diagnostic, ExtractionStatus, FileHash,
-        Hyperlink, RawValue, Severity, Sheet, ThreadedComment, Workbook,
+        Cell, CellFormat, CellStorageType, CellStyle, CellValue, Chart, Comment, CoreProperties,
+        CoverageStatus, DateSystem, DetectedFormat, Diagnostic, DrawingText, ExtractionStatus,
+        FeatureCoverage, FileHash, Hyperlink, RawValue, Severity, Sheet, SheetVisibility,
+        ThreadedComment,
     },
     package::PackageError,
     query::{BoundedJsonError, write_bounded_json},
@@ -19,8 +21,115 @@ use std::{num::NonZeroU32, ops::RangeInclusive, time::Instant};
 
 /// A saved-content snapshot that can be read repeatedly without reopening the source.
 pub struct Spreadsheet {
-    workbook: Workbook,
     source_sheet_count: usize,
+    file_hash: FileHash,
+    format: DetectedFormat,
+    date_system: DateSystem,
+    extraction_status: ExtractionStatus,
+    core_properties: Option<CoreProperties>,
+    number_formats: Vec<NumberFormat>,
+    base_formats: Vec<CellFormat>,
+    diagnostics: Vec<Diagnostic>,
+    coverage: Vec<FeatureCoverage>,
+    sheets: Vec<SavedSheet>,
+}
+
+#[derive(Serialize)]
+struct NumberFormat {
+    id: u32,
+    code: String,
+}
+
+struct SavedSheet {
+    id: String,
+    name: String,
+    order: u32,
+    part: String,
+    visibility: SheetVisibility,
+    observed_bounds: Option<CellRange>,
+    cells: Vec<SavedCell>,
+    merges: Vec<CellRange>,
+    hyperlinks: Vec<Hyperlink>,
+    comments: Vec<(CellAddress, Comment)>,
+    threaded_comments: Vec<ThreadedComment>,
+    drawing_text: Vec<DrawingText>,
+    charts: Vec<Chart>,
+    diagnostics: Vec<Diagnostic>,
+}
+
+struct SavedCell {
+    address: CellAddress,
+    value: Option<CellValue>,
+    raw: RawValue,
+    source_text: Option<String>,
+    storage_type: CellStorageType,
+    formula: Option<String>,
+    style: Option<CellStyle>,
+}
+
+impl From<Sheet> for SavedSheet {
+    fn from(sheet: Sheet) -> Self {
+        let mut comments = Vec::new();
+        let cells = sheet
+            .cells
+            .into_iter()
+            .filter_map(|cell| {
+                let keep = has_saved_content(&cell);
+                let address = cell.address;
+                for comment in cell.comments {
+                    comments.push((address, comment));
+                }
+                if !keep {
+                    return None;
+                }
+                let stored = cell.stored;
+                let (formula, value, raw) = match cell.formula {
+                    Some(formula) => (Some(formula.text), formula.cache.value, formula.cache.raw),
+                    None => (None, stored.value, stored.raw_value),
+                };
+                let style = cell
+                    .style
+                    .filter(|_| matches!(value, Some(CellValue::Number(_))));
+                let source_text = match (&value, &raw) {
+                    (None | Some(CellValue::Unsupported { raw: None, .. }), RawValue::Missing) => {
+                        stored.source_text
+                    }
+                    _ => None,
+                };
+                Some(SavedCell {
+                    address,
+                    value,
+                    raw,
+                    source_text,
+                    storage_type: stored.storage_type,
+                    formula,
+                    style,
+                })
+            })
+            .collect();
+        comments.extend(
+            sheet
+                .unattached_comments
+                .into_iter()
+                .map(|entry| (entry.address, entry.comment)),
+        );
+        Self {
+            id: sheet.id,
+            name: sheet.name,
+            order: sheet.order,
+            part: sheet.part,
+            visibility: sheet.visibility,
+            observed_bounds: sheet.observed_bounds,
+            cells,
+            merges: sheet.merges.into_iter().map(|merge| merge.range).collect(),
+            hyperlinks: sheet.hyperlinks,
+            comments,
+            threaded_comments: sheet.threaded_comments,
+            drawing_text: sheet.drawing_text,
+            charts: sheet.charts,
+            diagnostics: sheet.diagnostics,
+        }
+    }
 }
 
 /// Options for opening a compact spreadsheet snapshot.
@@ -108,11 +217,41 @@ pub fn extract_bytes_with_options(
     limits: &Limits,
     options: OpenOptions,
 ) -> Result<Spreadsheet, PackageError> {
+    let started = Instant::now();
     let content = crate::content::extract_saved_values_bytes_with_options(bytes, limits, options)?;
-    Ok(Spreadsheet {
+    let workbook = content.workbook;
+    let snapshot = Spreadsheet {
         source_sheet_count: content.source_sheet_count,
-        workbook: content.workbook,
-    })
+        file_hash: workbook.source.sha256,
+        format: workbook.format,
+        date_system: workbook.date_system,
+        extraction_status: workbook.extraction_status,
+        core_properties: workbook.core_properties,
+        number_formats: workbook
+            .styles
+            .number_formats
+            .into_iter()
+            .map(|format| NumberFormat {
+                id: format.id,
+                code: format.decoded_code.unwrap_or(format.format_code),
+            })
+            .collect(),
+        base_formats: workbook.styles.cell_style_formats,
+        diagnostics: workbook.diagnostics,
+        coverage: workbook
+            .coverage
+            .into_iter()
+            .filter(|scope| {
+                matches!(
+                    scope.status,
+                    CoverageStatus::PresentButUnsupported | CoverageStatus::Unverified
+                )
+            })
+            .collect(),
+        sheets: workbook.sheets.into_iter().map(SavedSheet::from).collect(),
+    };
+    limits.check_processing_time(started)?;
+    Ok(snapshot)
 }
 
 impl Spreadsheet {
@@ -123,11 +262,11 @@ impl Spreadsheet {
 
     /// SHA-256 of the original workbook bytes, independent of sheet selection.
     pub fn file_hash(&self) -> &FileHash {
-        &self.workbook.source.sha256
+        &self.file_hash
     }
 
     pub fn extraction_status(&self) -> ExtractionStatus {
-        self.workbook.extraction_status
+        self.extraction_status
     }
 
     /// Serialize the requested projection within the encoded byte budget.
@@ -164,19 +303,17 @@ impl Spreadsheet {
         limits: &Limits,
     ) -> Result<Vec<u8>, ProjectionError> {
         let started = Instant::now();
-        let workbook = &self.workbook;
         limits.check_processing_time(started)?;
         let sheets = match selection.sheet_index {
             Some(index) => std::slice::from_ref(
-                workbook
-                    .sheets
+                self.sheets
                     .get(index)
                     .ok_or(ProjectionError::SheetIndex(index))?,
             ),
             None if selection.start_row.is_some() || selection.end_row.is_some() => {
                 return Err(ProjectionError::MissingSheet);
             }
-            None => &workbook.sheets,
+            None => &self.sheets,
         };
         let start = selection.start_row.unwrap_or(1);
         let end = selection.end_row.unwrap_or(MAX_ROWS);
@@ -184,7 +321,7 @@ impl Spreadsheet {
             return Err(ProjectionError::RowBounds);
         }
         let view = WorkbookView {
-            workbook,
+            workbook: self,
             sheets,
             start,
             end,
@@ -222,8 +359,8 @@ fn when<T>(included: bool, items: &[T]) -> &[T] {
 }
 
 struct WorkbookView<'a> {
-    workbook: &'a Workbook,
-    sheets: &'a [Sheet],
+    workbook: &'a Spreadsheet,
+    sheets: &'a [SavedSheet],
     start: u32,
     end: u32,
     columns: Option<RangeInclusive<u32>>,
@@ -238,7 +375,7 @@ impl Serialize for WorkbookView<'_> {
         let mut output = serializer
             .serialize_struct("Spreadsheet", 10 + usize::from(core_properties.is_some()))?;
         output.serialize_field("schema_version", &1)?;
-        output.serialize_field("file_hash", &workbook.source.sha256)?;
+        output.serialize_field("file_hash", &workbook.file_hash)?;
         output.serialize_field("format", &workbook.format)?;
         output.serialize_field("date_system", &workbook.date_system)?;
         output.serialize_field("extraction_status", &workbook.extraction_status)?;
@@ -246,20 +383,7 @@ impl Serialize for WorkbookView<'_> {
         if let Some(properties) = core_properties {
             output.serialize_field("core_properties", properties)?;
         }
-        output.serialize_field(
-            "number_formats",
-            &Items(
-                when(metadata, &workbook.styles.number_formats)
-                    .iter()
-                    .map(|format| NumberFormatView {
-                        id: format.id,
-                        code: format
-                            .decoded_code
-                            .as_deref()
-                            .unwrap_or(&format.format_code),
-                    }),
-            ),
-        )?;
+        output.serialize_field("number_formats", when(metadata, &workbook.number_formats))?;
         output.serialize_field(
             "diagnostics",
             &Items(
@@ -268,15 +392,7 @@ impl Serialize for WorkbookView<'_> {
                     .map(DiagnosticView::from),
             ),
         )?;
-        output.serialize_field(
-            "coverage",
-            &Items(when(metadata, &workbook.coverage).iter().filter(|scope| {
-                matches!(
-                    scope.status,
-                    CoverageStatus::PresentButUnsupported | CoverageStatus::Unverified
-                )
-            })),
-        )?;
+        output.serialize_field("coverage", when(metadata, &workbook.coverage))?;
         output.serialize_field(
             "sheets",
             &Items(
@@ -289,14 +405,8 @@ impl Serialize for WorkbookView<'_> {
     }
 }
 
-#[derive(Serialize)]
-struct NumberFormatView<'a> {
-    id: u32,
-    code: &'a str,
-}
-
 struct SheetView<'a> {
-    sheet: &'a Sheet,
+    sheet: &'a SavedSheet,
     scope: &'a WorkbookView<'a>,
 }
 
@@ -337,7 +447,6 @@ impl Serialize for SheetView<'_> {
                             .as_ref()
                             .is_none_or(|columns| columns.contains(&cell.address.column()))
                     })
-                    .filter(has_saved_content)
                     .map(|cell| CellView(cell, scope.workbook)),
             ),
         )?;
@@ -346,8 +455,7 @@ impl Serialize for SheetView<'_> {
             &Items(
                 when(metadata, &sheet.merges)
                     .iter()
-                    .filter(|merge| intersects(merge.range))
-                    .map(|merge| merge.range),
+                    .filter(|range| intersects(**range)),
             ),
         )?;
         output.serialize_field(
@@ -362,19 +470,10 @@ impl Serialize for SheetView<'_> {
         output.serialize_field(
             "comments",
             &Items(
-                when(metadata, cells)
+                when(metadata, &sheet.comments)
                     .iter()
-                    .flat_map(|cell| {
-                        cell.comments
-                            .iter()
-                            .map(move |comment| CommentView::new(cell.address, comment))
-                    })
-                    .chain(
-                        when(metadata, &sheet.unattached_comments)
-                            .iter()
-                            .filter(|entry| in_rows(entry.address))
-                            .map(|entry| CommentView::new(entry.address, &entry.comment)),
-                    ),
+                    .filter(|(address, _)| in_rows(*address))
+                    .map(|(address, comment)| CommentView::new(*address, comment)),
             ),
         )?;
         output.serialize_field(
@@ -417,14 +516,14 @@ impl Serialize for SheetView<'_> {
     }
 }
 
-fn cells_between(cells: &[Cell], start: (u32, u32), end: (u32, u32)) -> &[Cell] {
-    let position = |cell: &Cell| (cell.address.row(), cell.address.column());
+fn cells_between(cells: &[SavedCell], start: (u32, u32), end: (u32, u32)) -> &[SavedCell] {
+    let position = |cell: &SavedCell| (cell.address.row(), cell.address.column());
     let first = cells.partition_point(|cell| position(cell) < start);
     let last = cells.partition_point(|cell| position(cell) <= end);
     &cells[first..last]
 }
 
-fn has_saved_content(cell: &&Cell) -> bool {
+fn has_saved_content(cell: &Cell) -> bool {
     cell.formula.is_some()
         || !matches!(cell.stored.value, None | Some(CellValue::Blank))
         || matches!(cell.stored.raw_value, RawValue::Text(_))
@@ -466,13 +565,22 @@ impl CellDetails<'_> {
     }
 }
 
-struct CellView<'a>(&'a Cell, &'a Workbook);
+struct CellView<'a>(&'a SavedCell, &'a Spreadsheet);
 
 impl Serialize for CellView<'_> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let Self(cell, workbook) = *self;
-        let display = saved_cell_text(cell, workbook);
-        let (value, raw) = saved_scalar(cell);
+        let value = cell.value.as_ref();
+        let raw = &cell.raw;
+        let display = SavedValue {
+            value,
+            raw,
+            source_text: cell.source_text.as_deref(),
+            storage_type: cell.storage_type,
+            has_formula: cell.formula.is_some(),
+            style: cell.style.as_ref(),
+        }
+        .text(workbook.date_system, &workbook.base_formats);
         let kind = match value {
             Some(CellValue::String(_)) => None,
             Some(CellValue::Number(_)) => Some(CellKind::Number),
@@ -489,10 +597,7 @@ impl Serialize for CellView<'_> {
         let raw = raw
             .as_text()
             .filter(|raw| kind.is_some() && Some(*raw) != display.as_deref());
-        let style = match kind {
-            Some(CellKind::Number) => cell.style.as_ref(),
-            _ => None,
-        };
+        let style = cell.style.as_ref();
         let number_format_id = style
             .and_then(|style| style.number_format_id)
             .filter(|id| *id != 0);
@@ -502,9 +607,8 @@ impl Serialize for CellView<'_> {
             .filter(|id| *id != number_format_id.unwrap_or(0));
         let formula = cell
             .formula
-            .as_ref()
-            .filter(|_| display.as_deref().is_none_or(str::is_empty))
-            .map(|formula| formula.text.as_str());
+            .as_deref()
+            .filter(|_| display.as_deref().is_none_or(str::is_empty));
         let details = CellDetails {
             kind,
             raw,
