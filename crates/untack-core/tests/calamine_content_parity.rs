@@ -848,6 +848,8 @@ fn density_threshold_uses_actual_removable_records_and_includes_exactly_half() {
         let route = report.routes.first().unwrap();
         assert_eq!(route.inspected_cells, 4096);
         assert_eq!(route.omittable_blank_cells, u64::from(blanks));
+        assert_eq!(route.omitted_blank_cells, report.omitted_blank_cells);
+        assert_eq!(report.density_routed_sheets, 1);
         if blanks == 2047 {
             assert_eq!(route.route, "canonical_dense_sample");
             assert!(!route.complete_scan);
@@ -904,6 +906,9 @@ fn small_low_omission_sheets_keep_original_records() {
         assert_eq!(report.canonical_sheets, 1);
         let route = report.routes.first().unwrap();
         assert!(route.complete_scan);
+        assert_eq!(route.omittable_blank_cells, 1);
+        assert_eq!(route.omitted_blank_cells, report.omitted_blank_cells);
+        assert_eq!(report.density_routed_sheets, 1);
         if values == 3 {
             assert_eq!(route.route, "canonical_compact_values");
             assert_eq!(report.omitted_blank_cells, 1);
@@ -921,6 +926,7 @@ fn sufficiently_large_exactly_half_blank_sheet_still_uses_calamine() {
     let (_, projection) = parity(bytes(density_parts(&[(4096, true), (4096, false)])));
     let report = projection.report();
     assert_eq!(report.calamine_sheets, 1);
+    assert_eq!(report.density_routed_sheets, 0);
     assert_eq!(report.omitted_blank_cells, 4096);
     assert_eq!(projection.workbook().sheets[0].cells.len(), 4096);
     let route = report

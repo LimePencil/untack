@@ -241,6 +241,14 @@ impl ContentReader {
 const MIN_CALAMINE_OMISSIONS: u64 = 4096;
 
 #[cfg(not(target_os = "wasi"))]
+enum NativeRoute {
+    DenseSample,
+    NoCompaction,
+    CompactValues,
+    SparseValues,
+}
+
+#[cfg(not(target_os = "wasi"))]
 impl ContentReader {
     pub fn open(
         &mut self,
@@ -289,23 +297,24 @@ impl ContentReader {
     fn route(
         &mut self,
         sheet: &Sheet,
-        route: &str,
+        route: NativeRoute,
         cells: u64,
         omitted: u64,
-        complete: bool,
-        reason: &str,
+        reason: impl Into<String>,
     ) {
+        let (label, complete_scan, omitted_blank_cells) = match route {
+            NativeRoute::DenseSample => ("canonical_dense_sample", false, 0),
+            NativeRoute::NoCompaction => ("canonical_no_compaction", true, 0),
+            NativeRoute::CompactValues => ("canonical_compact_values", true, omitted),
+            NativeRoute::SparseValues => ("calamine_sparse_values", true, omitted),
+        };
         self.report.routes.push(ContentRoute {
             sheet_id: sheet.id.clone(),
-            route: route.into(),
+            route: label.into(),
             inspected_cells: cells,
-            omitted_blank_cells: if complete && route != "canonical_no_compaction" {
-                omitted
-            } else {
-                0
-            },
+            omitted_blank_cells,
             omittable_blank_cells: omitted,
-            complete_scan: complete,
+            complete_scan,
             reason: reason.into(),
         });
     }
@@ -349,11 +358,12 @@ impl ContentReader {
                 self.report.density_routed_sheets += 1;
                 self.route(
                     sheet,
-                    "canonical_dense_sample",
+                    NativeRoute::DenseSample,
                     inspected,
                     omittable,
-                    false,
-                    "fewer than half of the first 4096 cells are safely removable blanks",
+                    format!(
+                        "fewer than half of the first {inspected} cells are safely removable blanks"
+                    ),
                 );
                 return Ok(None);
             }
@@ -372,11 +382,10 @@ impl ContentReader {
             self.report.density_routed_sheets += 1;
             self.route(
                 sheet,
-                "canonical_no_compaction",
+                NativeRoute::NoCompaction,
                 prepared.cells,
                 prepared.omitted,
-                true,
-                "fewer than 4096 blanks and less than 25 percent safe omission",
+                format!("fewer than {MIN_CALAMINE_OMISSIONS} blanks and less than 25 percent safe omission"),
             );
             return Ok(None);
         }
@@ -385,17 +394,23 @@ impl ContentReader {
             || prepared.omitted < prepared.cells.div_ceil(2)
         {
             self.report.density_routed_sheets += 1;
-            self.route(sheet, "canonical_compact_values", prepared.cells, prepared.omitted, true,
-                "Calamine scalar reread requires at least 4096 omitted blanks and 50 percent omission");
+            self.route(
+                sheet,
+                NativeRoute::CompactValues,
+                prepared.cells,
+                prepared.omitted,
+                format!(
+                    "Calamine scalar reread requires at least {MIN_CALAMINE_OMISSIONS} omitted blanks and 50 percent omission"
+                ),
+            );
             return Ok(Some(prepared));
         }
         let Some(reader) = self.ensure_reader(package)? else {
             self.route(
                 sheet,
-                "canonical_compact_values",
+                NativeRoute::CompactValues,
                 prepared.cells,
                 prepared.omitted,
-                true,
                 "Calamine unavailable; compact XML retains canonical scalar parsing",
             );
             return Ok(Some(prepared));
@@ -405,34 +420,26 @@ impl ContentReader {
         let name = sheet.name_raw.as_deref().unwrap_or(&sheet.name);
         let result = Self::read_values(reader, name, limits, started);
         self.report.calamine_values_micros += micros(read_started);
-        match result {
+        let (route, reason) = match result {
             Ok(values) => {
                 prepared.values = Some(values);
                 self.report.calamine_sheets += 1;
-                self.route(
-                    sheet,
-                    "calamine_sparse_values",
-                    prepared.cells,
-                    prepared.omitted,
-                    true,
+                (
+                    NativeRoute::SparseValues,
                     "sufficient measured blank omission for sparse scalar verification",
-                );
-                Ok(Some(prepared))
+                )
             }
             Err(CalamineError::Fallback(reason)) => {
                 self.fallback(Some(sheet.id.clone()), reason);
-                self.route(
-                    sheet,
-                    "canonical_compact_values",
-                    prepared.cells,
-                    prepared.omitted,
-                    true,
+                (
+                    NativeRoute::CompactValues,
                     "Calamine scalar failure; compact XML retains canonical scalar parsing",
-                );
-                Ok(Some(prepared))
+                )
             }
-            Err(CalamineError::Package(error)) => Err(error),
-        }
+            Err(CalamineError::Package(error)) => return Err(error),
+        };
+        self.route(sheet, route, prepared.cells, prepared.omitted, reason);
+        Ok(Some(prepared))
     }
 
     fn read_values(
