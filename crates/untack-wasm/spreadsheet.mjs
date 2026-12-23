@@ -180,13 +180,7 @@ export function createUntackSpreadsheet(createExports) {
       }
     }
 
-    return {
-      read(options = {}) {
-        return readWithArguments(readArguments(options));
-      },
-      close,
-      readWithArguments,
-    };
+    return { readWithArguments, close, sourceSheetCount: wasm.spreadsheet_source_sheet_count?.() };
 
     function close() {
       wasm?.close_spreadsheet();
@@ -215,8 +209,14 @@ export function createUntackSpreadsheet(createExports) {
   }
 
   extractSpreadsheet.open = function openSpreadsheet(bytes, options) {
-    const { read, close } = open(bytes, options);
-    return { read, close };
+    const { readWithArguments, close, sourceSheetCount } = open(bytes, options);
+    return {
+      sourceSheetCount,
+      read(options = {}) {
+        return readWithArguments(readArguments(options));
+      },
+      close,
+    };
   };
   return extractSpreadsheet;
 }

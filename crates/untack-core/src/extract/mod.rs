@@ -1,7 +1,8 @@
 //! Sparse, read-only OOXML extraction. Values are stored evidence, never recalculated.
 
 use crate::address::{CellAddress, CellRange};
-use crate::limits::Limits;
+use crate::content::{ContentReadReport, ContentWorkbook};
+use crate::limits::{Limits, SheetLimit};
 use crate::model::*;
 use crate::package::{Package, PackageError, Relationship, TargetMode, read_input_bytes};
 use crate::spreadsheet::{OpenOptions, includes_sheet};
@@ -79,7 +80,9 @@ struct Budget<'a> {
     decoded_escape_contexts: BTreeMap<String, u64>,
     derive_formula_text: bool,
     include_charts: bool,
-    snapshot_options: OpenOptions,
+    recover_sheets: bool,
+    sheet_indices: Option<Vec<u32>>,
+    sheet_limit: Option<SheetLimit>,
     unavailable_optional_parts: BTreeSet<String>,
     observed_xml_parts: inventory::ObservedXmlParts,
     styled_blanks: StyledBlankRetention,
@@ -100,13 +103,28 @@ impl<'a> Budget<'a> {
             decoded_escape_contexts: BTreeMap::new(),
             derive_formula_text: true,
             include_charts: false,
-            snapshot_options: OpenOptions::default(),
+            recover_sheets: false,
+            sheet_indices: None,
+            sheet_limit: None,
             unavailable_optional_parts: BTreeSet::new(),
             observed_xml_parts: inventory::ObservedXmlParts::default(),
             styled_blanks: StyledBlankRetention::All,
             merge_counts: None,
             canonical_numbers_remaining: None,
             canonical_compact_numbers: false,
+        }
+    }
+
+    fn finish_content(&self, workbook: Workbook, mut report: ContentReadReport) -> ContentWorkbook {
+        report.total_micros = crate::content::micros(self.started);
+        ContentWorkbook {
+            source_sheet_count: self
+                .sheet_limit
+                .as_ref()
+                .and_then(|limit| limit.truncated_from)
+                .unwrap_or(workbook.sheets.len()),
+            workbook,
+            report,
         }
     }
 
@@ -124,7 +142,7 @@ impl<'a> Budget<'a> {
     }
 
     fn includes_sheet(&self, order: u32) -> bool {
-        includes_sheet(self.snapshot_options.sheet_indices.as_deref(), order)
+        includes_sheet(self.sheet_indices.as_deref(), order)
     }
 
     fn text(&mut self, value: &str) -> Result<(), PackageError> {
@@ -439,12 +457,7 @@ fn optional_workbook_resource<'a>(
     diagnostics: &mut Vec<Diagnostic>,
     budget: &mut Budget<'_>,
 ) -> Result<Option<WorkbookResource<'a>>, PackageError> {
-    let result = workbook_resource(
-        package,
-        relationships,
-        kind,
-        budget.snapshot_options.recover_sheets,
-    );
+    let result = workbook_resource(package, relationships, kind, budget.recover_sheets);
     match result {
         Ok(resource) => Ok(resource),
         Err(cause) if can_recover_part(&cause, budget) => {
@@ -473,7 +486,7 @@ fn optional_workbook_resource<'a>(
 }
 
 fn can_recover_part(cause: &PackageError, budget: &Budget<'_>) -> bool {
-    budget.snapshot_options.recover_sheets
+    budget.recover_sheets
         && matches!(
             cause,
             PackageError::MissingPart(_)
@@ -742,24 +755,22 @@ fn clone_raw(value: &RawValue, budget: &mut Budget<'_>) -> Result<RawValue, Pack
 fn legacy_content(
     bytes: Vec<u8>,
     file_name: Option<String>,
-    budget: &Budget<'_>,
-) -> Result<crate::content::ContentWorkbook, PackageError> {
+    budget: &mut Budget<'_>,
+) -> Result<ContentWorkbook, PackageError> {
     let mut workbook = crate::legacy::extract_bytes_with_options(
         bytes.into(),
         file_name,
         budget.limits,
         crate::legacy::ExtractOptions {
             include_charts: budget.include_charts,
-            recover_value_columns: budget.snapshot_options.recover_sheets,
-            sheet_indices: budget.snapshot_options.sheet_indices.as_deref(),
-            sheet_limit: budget.snapshot_options.sheet_limit,
+            recover_value_columns: budget.recover_sheets,
+            sheet_indices: budget.sheet_indices.as_deref(),
+            sheet_limit: budget.sheet_limit.as_mut(),
             ..Default::default()
         },
     )
     .map_err(|error| global_time_error(error, budget))?;
-    if workbook.format == DetectedFormat::BiffSpreadsheet
-        && budget.snapshot_options.sheet_indices.is_some()
-    {
+    if workbook.format == DetectedFormat::BiffSpreadsheet && budget.sheet_indices.is_some() {
         // Older BIFF workspaces interpret embedded worksheets while building
         // the catalog. Keep the same output scope after that traversal.
         for sheet in &mut workbook.sheets {
@@ -778,49 +789,25 @@ fn legacy_content(
         }
     }
     budget.check_time()?;
-    let canonical_values = workbook
-        .sheets
-        .iter()
-        .flat_map(|sheet| &sheet.cells)
-        .filter(|cell| cell.stored.value.is_some())
-        .count() as u64;
-    Ok(crate::content::ContentWorkbook {
-        workbook,
-        report: crate::content::ContentReadReport {
-            backend: "sparse-legacy-records".into(),
-            canonical_values,
-            fallbacks: vec![crate::content::ContentFallback {
-                sheet_id: None,
-                reason: "CFB Workbook content uses the native sparse legacy record reader".into(),
-            }],
-            total_micros: crate::content::micros(budget.started),
-            ..Default::default()
-        },
-    })
+    let mut report = legacy_report(&workbook, &workbook.extractor.backend);
+    report.fallbacks.push(crate::content::ContentFallback {
+        sheet_id: None,
+        reason: "CFB Workbook content uses the native sparse legacy record reader".into(),
+    });
+    Ok(budget.finish_content(workbook, report))
 }
 
-fn legacy_xml_content(
-    bytes: &[u8],
-    file_name: Option<String>,
-    budget: &mut Budget<'_>,
-) -> Result<crate::content::ContentWorkbook, PackageError> {
-    let workbook = legacy_xml::extract(bytes, file_name, budget)?;
-    let canonical_values = workbook
-        .sheets
-        .iter()
-        .flat_map(|s| &s.cells)
-        .filter(|cell| cell.stored.value.is_some())
-        .count() as u64;
-    budget.check_time()?;
-    Ok(crate::content::ContentWorkbook {
-        workbook,
-        report: crate::content::ContentReadReport {
-            backend: "sparse-spreadsheetml-2003".into(),
-            canonical_values,
-            total_micros: crate::content::micros(budget.started),
-            ..Default::default()
-        },
-    })
+fn legacy_report(workbook: &Workbook, backend: &str) -> ContentReadReport {
+    ContentReadReport {
+        backend: backend.into(),
+        canonical_values: workbook
+            .sheets
+            .iter()
+            .flat_map(|sheet| &sheet.cells)
+            .filter(|cell| cell.stored.value.is_some())
+            .count() as u64,
+        ..Default::default()
+    }
 }
 
 /// Optional evidence to retain during canonical extraction.
@@ -926,7 +913,7 @@ pub(crate) fn extract_content_path(
     limits: &Limits,
     derive_formula_text: bool,
     options: OpenOptions,
-) -> Result<crate::content::ContentWorkbook, PackageError> {
+) -> Result<ContentWorkbook, PackageError> {
     let mut budget = content_budget(limits, derive_formula_text, options)?;
     let bytes = read_input_bytes(path, limits.max_input_bytes)
         .map_err(|error| global_time_error(error, &budget))?;
@@ -941,7 +928,7 @@ pub(crate) fn extract_content_bytes(
     limits: &Limits,
     derive_formula_text: bool,
     options: OpenOptions,
-) -> Result<crate::content::ContentWorkbook, PackageError> {
+) -> Result<ContentWorkbook, PackageError> {
     let mut budget = content_budget(limits, derive_formula_text, options)?;
     Limits::check("input bytes", bytes.len() as u64, limits.max_input_bytes)?;
     extract_content_input(bytes, None, &mut budget)
@@ -962,7 +949,11 @@ fn content_budget(
         indices.dedup();
         budget.check_time()?;
     }
-    budget.snapshot_options = options;
+    budget.recover_sheets = options.recover_sheets;
+    budget.sheet_indices = options.sheet_indices;
+    budget.sheet_limit = options
+        .sheet_limit
+        .map(|limit| SheetLimit::new(limit, limits));
     Ok(budget)
 }
 
@@ -970,9 +961,12 @@ fn extract_content_input(
     bytes: Vec<u8>,
     file_name: Option<String>,
     budget: &mut Budget<'_>,
-) -> Result<crate::content::ContentWorkbook, PackageError> {
+) -> Result<ContentWorkbook, PackageError> {
     if legacy_xml::matches(&bytes) {
-        return legacy_xml_content(&bytes, file_name, budget);
+        let workbook = legacy_xml::extract(&bytes, file_name, budget)?;
+        let report = legacy_report(&workbook, "sparse-spreadsheetml-2003");
+        budget.check_time()?;
+        return Ok(budget.finish_content(workbook, report));
     }
     if bytes.starts_with(crate::legacy::cfb::MAGIC) || crate::legacy::is_raw_biff(&bytes) {
         return legacy_content(bytes, file_name, budget);
@@ -986,7 +980,7 @@ fn extract_content_package(
     package: &Package,
     file_name: Option<String>,
     budget: &mut Budget<'_>,
-) -> Result<crate::content::ContentWorkbook, PackageError> {
+) -> Result<ContentWorkbook, PackageError> {
     let mut content = crate::content::ContentReader::default();
     content.report.package_micros = crate::content::micros(budget.started);
     let mut workbook = extract_package(package, file_name, budget, Some(&mut content))?;
@@ -1010,11 +1004,7 @@ fn extract_content_package(
             )?);
         }
     }
-    content.report.total_micros = crate::content::micros(budget.started);
-    Ok(crate::content::ContentWorkbook {
-        workbook,
-        report: content.report,
-    })
+    Ok(budget.finish_content(workbook, content.report))
 }
 
 fn extract_package(
@@ -1098,7 +1088,7 @@ fn extract_package(
         });
         mark(&mut features, "calculation_properties", part, false);
     }
-    let recover_declared = budget.snapshot_options.recover_sheets;
+    let recover_declared = budget.recover_sheets;
     if let Some(resource) = optional_workbook_resource(
         package,
         &relationships,
@@ -1151,7 +1141,7 @@ fn extract_package(
         .into_iter()
         .flat_map(|sheets| children(sheets, "sheet"));
     let sheet_count = sheet_nodes.clone().count();
-    let has_selection = budget.snapshot_options.sheet_indices.is_some();
+    let has_selection = budget.sheet_indices.is_some();
     let sheet_relationships: BTreeMap<_, _> = relationships
         .iter()
         .map(|rel| (rel.id.as_str(), rel))
@@ -1249,29 +1239,31 @@ fn extract_package(
     } else {
         BTreeSet::new()
     };
-    let retained_sheets = if let Some(requested) = budget.snapshot_options.sheet_limit {
-        let ceiling = u64::from(requested.get()).min(budget.limits.max_sheets) as usize;
-        let retained = sheet_count.min(ceiling);
-        if retained < sheet_count {
-            diagnostic(
-                &mut workbook.diagnostics,
-                budget,
-                "sheet_limit_reached",
-                &format!("Retained the first {retained} of {sheet_count} workbook sheets"),
-                part,
-                None,
-                Severity::Warning,
-            )?;
-            for (index, node) in sheet_nodes.clone().enumerate().skip(retained) {
-                budget.check_time()?;
-                if let Some(target) = known_target(index, node) {
-                    unavailable_sheet_parts.insert(target.to_owned());
-                }
+    if budget.sheet_limit.is_none() {
+        Limits::check("sheets", sheet_count as u64, budget.limits.max_sheets)?;
+    }
+    let retained_sheets = if let Some((retained, message)) = budget
+        .sheet_limit
+        .as_mut()
+        .and_then(|limit| limit.apply(sheet_count))
+    {
+        diagnostic(
+            &mut workbook.diagnostics,
+            budget,
+            SheetLimit::CODE,
+            &message,
+            part,
+            None,
+            Severity::Warning,
+        )?;
+        for (index, node) in sheet_nodes.clone().enumerate().skip(retained) {
+            budget.check_time()?;
+            if let Some(target) = known_target(index, node) {
+                unavailable_sheet_parts.insert(target.to_owned());
             }
         }
         retained
     } else {
-        Limits::check("sheets", sheet_count as u64, budget.limits.max_sheets)?;
         sheet_count
     };
     if let Some(reader) = content.as_deref_mut()
@@ -1415,10 +1407,7 @@ fn extract_package(
                 )?;
             }
             if rel.is_none_or(|rel| standard_relationship(rel, "worksheet")) {
-                let placeholder = budget
-                    .snapshot_options
-                    .recover_sheets
-                    .then(|| sheet.clone());
+                let placeholder = budget.recover_sheets.then(|| sheet.clone());
                 let mut provisional = Features::new();
                 let sheet_features = if placeholder.is_some() {
                     &mut provisional

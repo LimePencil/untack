@@ -20,6 +20,7 @@ use std::{num::NonZeroU32, ops::RangeInclusive, time::Instant};
 /// A saved-content snapshot that can be read repeatedly without reopening the source.
 pub struct Spreadsheet {
     workbook: Workbook,
+    source_sheet_count: usize,
 }
 
 /// Options for opening a compact spreadsheet snapshot.
@@ -109,11 +110,17 @@ pub fn extract_bytes_with_options(
 ) -> Result<Spreadsheet, PackageError> {
     let content = crate::content::extract_saved_values_bytes_with_options(bytes, limits, options)?;
     Ok(Spreadsheet {
+        source_sheet_count: content.source_sheet_count,
         workbook: content.workbook,
     })
 }
 
 impl Spreadsheet {
+    /// Number of source sheets before applying the snapshot's sheet limit.
+    pub fn source_sheet_count(&self) -> usize {
+        self.source_sheet_count
+    }
+
     /// SHA-256 of the original workbook bytes, independent of sheet selection.
     pub fn file_hash(&self) -> &FileHash {
         &self.workbook.source.sha256

@@ -88,7 +88,9 @@ content to build the catalog.
 
 For OOXML, BIFF8, and Cell8 input, pass `sheetLimit` when opening to retain up
 to that many initial sheets, subject to the extraction sheet ceiling. When the
-limit truncates the workbook, `sheet_limit_reached` reports both counts.
+limit truncates the workbook, `snapshot.sourceSheetCount` gives the original
+count and `snapshot.read().sheet_count` gives the retained count. The
+`sheet_limit_reached` warning reports both counts for display.
 
 For OOXML input, pass `recoverSheets: true` to keep the original slots of missing or malformed
 worksheet parts when another selected sheet is usable. A failed slot has
@@ -162,6 +164,8 @@ Preview 1 instance of `untack_markdown.wasm` and returns its exports.
 Requests with `expectedFileHash` require the `read_spreadsheet_file_hash`
 export. The wrapper reports `unsupported` for a pinned request on an older
 reactor.
+With a reactor that lacks the `spreadsheet_source_sheet_count` export,
+`snapshot.sourceSheetCount` is `undefined`.
 
 ## Export Markdown
 

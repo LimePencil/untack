@@ -233,6 +233,7 @@ fn legacy_source_sheet_selection_keeps_slots_and_checks_encryption() {
                 .unwrap(),
         )
         .unwrap();
+        assert_eq!(snapshot.source_sheet_count(), 2);
         assert_eq!(view["sheet_count"], 2);
         assert_eq!(view["sheets"][0]["id"], "sheet1");
         assert_eq!(view["sheets"][0]["cells"], serde_json::json!([]));
@@ -276,6 +277,7 @@ fn legacy_snapshot_can_retain_a_prefix_of_an_over_limit_catalog() {
                 .unwrap(),
         )
         .unwrap();
+        assert_eq!(snapshot.source_sheet_count(), 257);
         assert_eq!(view["sheet_count"], 100);
         assert_eq!(view["sheets"][0]["cells"][0][2], "13");
         assert_eq!(view["sheets"][99]["cells"], serde_json::json!([]));
@@ -284,7 +286,8 @@ fn legacy_snapshot_can_retain_a_prefix_of_an_over_limit_catalog() {
                 .as_array()
                 .unwrap()
                 .iter()
-                .any(|item| item["code"] == "sheet_limit_reached")
+                .any(|item| item["code"] == "sheet_limit_reached"
+                    && item["message"] == "Retained the first 100 of 257 workbook sheets")
         );
     }
 }
