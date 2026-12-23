@@ -13,6 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--offline", action="store_true", help="Use Cargo's existing dependency cache")
+    parser.add_argument("--wasm-opt", action="store_true",
+                        help="Write smaller WASI binaries under release/optimized using Binaryen")
+    parser.add_argument("--brotli", action="store_true",
+                        help="Also compress the Node.js reactor using Node's Brotli encoder")
     args = parser.parse_args()
     cargo_home = (ROOT / Path(os.environ.get("CARGO_HOME") or Path.home() / ".cargo")).resolve()
     flags = [
@@ -33,6 +37,29 @@ def main():
         "CARGO_HOME": str(cargo_home),
         "CARGO_ENCODED_RUSTFLAGS": "\x1f".join(flags),
     }, check=True)
+
+    target = ROOT / os.environ.get("CARGO_TARGET_DIR", "target")
+    release = target / "wasm32-wasip1" / "release"
+    if args.wasm_opt:
+        optimized = release / "optimized"
+        optimized.mkdir(exist_ok=True)
+        for name in ("untack.wasm", "untack_markdown.wasm"):
+            subprocess.run([
+                "wasm-opt", release / name,
+                "--enable-bulk-memory", "--enable-sign-ext", "--enable-nontrapping-float-to-int",
+                "--enable-multivalue", "--enable-reference-types",
+                "-Oz", "--merge-similar-functions", "--code-folding",
+                "--duplicate-function-elimination", "--reorder-functions", "--reorder-locals",
+                "--optimize-stack-ir", "-o", optimized / name,
+            ], check=True)
+        release = optimized
+    if args.brotli:
+        subprocess.run([
+            "node", "-e",
+            'const fs = require("node:fs"), path = process.argv[1];'
+            'fs.writeFileSync(path + ".br", require("node:zlib").brotliCompressSync(fs.readFileSync(path)))',
+            release / "untack_markdown.wasm",
+        ], check=True)
 
 
 if __name__ == "__main__":

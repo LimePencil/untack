@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WASI } from 'node:wasi';
+import { brotliCompressSync } from 'node:zlib';
 
 const [, , directory, version] = process.argv;
 const folder = resolve(directory);
@@ -224,7 +225,8 @@ try {
   }
 
   // Exercise pending input and sheet indices on one reactor, independent of the loader.
-  const reactor = await WebAssembly.compile(await readFile(join(folder, 'untack_markdown.wasm')));
+  const reactorBytes = await readFile(join(folder, 'untack_markdown.wasm'));
+  const reactor = await WebAssembly.compile(reactorBytes);
   function createExports() {
     const wasi = new WASI({ version: 'preview1', returnOnExit: true });
     const instance = new WebAssembly.Instance(reactor, wasi.getImportObject());
@@ -413,9 +415,27 @@ try {
   const readme = await readFile(join(folder, 'README.md'), 'utf8');
   const examples = [...readme.matchAll(/^```js\r?\n([\s\S]*?)^```$/gm)];
   assert.ok(examples.length >= 2);
-  for (const file of ['untack.mjs', 'spreadsheet.mjs', 'untack_markdown.wasm', 'settlement.cell']) {
+  for (const file of ['untack.mjs', 'spreadsheet.mjs', 'settlement.cell']) {
     await copyFile(join(folder, file), join(scratch, file));
   }
+  const rawPath = join(scratch, 'untack_markdown.wasm');
+  const compressed = await import(pathToFileURL(join(scratch, 'untack.mjs')));
+  const packed = brotliCompressSync(reactorBytes);
+  console.log(`WASI reactor: ${reactorBytes.length} bytes raw, ${packed.length} bytes Brotli`);
+  await writeFile(rawPath + '.br', packed);
+  await writeFile(rawPath, 'invalid wasm');
+  await assert.rejects(compressed.loadUntack(), WebAssembly.CompileError);
+  await rm(rawPath);
+  const [markdown, workbook, spreadsheet] = await Promise.all([
+    compressed.loadUntack(), compressed.loadUntackWorkbook(), compressed.loadUntackSpreadsheet(),
+  ]);
+  assert.deepEqual(markdown(cell8), partial);
+  assert.deepEqual(workbook(cell8, chartOptions), expectedWorkbook);
+  assert.deepEqual(spreadsheet(settlementBytes), projection);
+  await rm(rawPath + '.br');
+  assert.deepEqual((await compressed.loadUntackWorkbook())(settlementBytes), expectedSettlement);
+
+  await writeFile(rawPath, reactorBytes);
   const examplePath = join(scratch, 'README-example.mjs');
   for (const [, example] of examples) {
     await writeFile(examplePath, example);
@@ -424,7 +444,7 @@ try {
   await rm(join(scratch, 'spreadsheet.mjs'));
   await writeFile(examplePath, examples[0][1]);
   execFileSync(process.execPath, [examplePath], { cwd: scratch, stdio: 'pipe' });
-  console.log('Verified WASI CLI, Markdown, canonical and compact extraction, limit recovery, and README examples.');
+  console.log('Verified WASI CLI, raw and Brotli loaders, Markdown, canonical and compact extraction, limit recovery, and README examples.');
 } finally {
   await rm(scratch, { recursive: true, force: true });
 }

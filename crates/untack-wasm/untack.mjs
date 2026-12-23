@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { types } from 'node:util';
+import { promisify, types } from 'node:util';
 import { WASI } from 'node:wasi';
 
 const COMPLETE = 0;
@@ -51,10 +51,27 @@ export async function loadUntackSpreadsheet() {
   return createUntackSpreadsheet(() => createExports(module));
 }
 
-async function loadModule() {
-  return WebAssembly.compile(
-    await readFile(new URL('./untack_markdown.wasm', import.meta.url)),
-  );
+async function readModuleBytes() {
+  const url = new URL('./untack_markdown.wasm', import.meta.url);
+  try {
+    return await readFile(url);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  const { brotliDecompress } = await import('node:zlib');
+  const compressed = await readFile(new URL(url.href + '.br'));
+  return promisify(brotliDecompress)(compressed, { maxOutputLength: 4 * 1024 * 1024 });
+}
+
+let modulePromise;
+function loadModule() {
+  modulePromise ??= readModuleBytes()
+    .then(bytes => WebAssembly.compile(bytes))
+    .catch(error => {
+      modulePromise = undefined;
+      throw error;
+    });
+  return modulePromise;
 }
 
 function createExports(module) {
