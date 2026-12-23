@@ -12,5 +12,9 @@ description = "WASI Markdown and structured workbook exports for Untack"
 name = "untack_markdown"
 crate-type = ["cdylib"]
 
+[features]
+binary-reader = ["untack-core/binary-reader"]
+xml-reader = ["untack-core/xml-reader"]
+
 [target.wasm32-wasip1.dependencies]
 untack-core = { path = "../untack-core", default-features = false }
