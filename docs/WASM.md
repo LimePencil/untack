@@ -4,35 +4,6 @@ Extract the `wasm32-wasip1` release archive. Use Node.js 20 or later with
 built-in WASI Preview 1. Keep `untack.mjs` and `untack_markdown.wasm` in the
 same directory. For compact extraction, also keep `spreadsheet.mjs` there.
 
-## Load a reader by file contents
-
-The default loaders use the general module in the release archive. If a
-deployment only reads certain formats, [build a reader](DEVELOPMENT.md#build-wasi-modules)
-and put its `.wasm` or `.wasm.br` file beside the JavaScript files.
-
-| Reader | Inputs |
-| --- | --- |
-| `untack_binary` | Cell8, OLE compound files and raw BIFF |
-| `untack_xml` | OOXML and Excel 2003 XML spreadsheets |
-
-Pass the workbook bytes to any of the three loaders to select a reader
-before opening the workbook. The same extension can cover both formats.
-
-```js
-import { readFile } from 'node:fs/promises';
-import { loadUntackSpreadsheet } from './untack.mjs';
-
-const input = await readFile(process.argv[2]);
-const read = await loadUntackSpreadsheet({ input });
-const workbook = read(input);
-```
-
-Call the loader again for each new input format. All three APIs share a
-compiled module per reader. Missing files produce a local file error.
-The loader never downloads a reader or falls back to another module.
-Installing both readers costs more disk space than installing the general
-module because each includes shared code.
-
 ## Extract structured workbook data
 
 Save the following as `example.mjs` beside the module. Run `node example.mjs`.
@@ -195,6 +166,30 @@ export. The wrapper reports `unsupported` for a pinned request on an older
 reactor.
 With a reactor that lacks the `spreadsheet_source_sheet_count` export,
 `snapshot.sourceSheetCount` is `undefined`.
+
+## Load a reader by file contents
+
+The default loaders use the general module in the release archive. If a
+deployment only reads certain formats, [build a reader](https://github.com/LimePencil/untack/blob/main/docs/DEVELOPMENT.md#build-wasi-modules)
+and put its `.wasm` or `.wasm.br` file beside the JavaScript files.
+
+| Reader | Inputs |
+| --- | --- |
+| `untack_binary` | Cell8, OLE compound files and raw BIFF |
+| `untack_xml` | OOXML and Excel 2003 XML spreadsheets |
+
+When using these separate builds, read the workbook bytes first. In the
+spreadsheet example above, move the loader call below the `bytes` declaration
+and use `const extractSpreadsheet = await loadUntackSpreadsheet({ input: bytes });`.
+The same option works with `loadUntackWorkbook` and `loadUntack`. The loaders
+choose the reader from the file contents, even when both formats use the
+same extension.
+
+Call the loader again for each new input format. All three APIs share a
+compiled module per reader. Missing files produce a local file error.
+The loader never downloads a reader or falls back to another module.
+Installing both readers costs more disk space than installing the general
+module because each includes shared code.
 
 ## Export Markdown
 
